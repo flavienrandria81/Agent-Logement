@@ -12,8 +12,10 @@ import com.example.data.model.Message
 import com.example.data.model.Notification
 import com.example.data.model.Property
 import com.example.data.model.PropertyImage
+import com.example.data.model.PropertyInquiry
 import com.example.data.model.PropertyView
 import com.example.data.model.Report
+import com.example.data.model.SecurityAuditLog
 import com.example.data.model.User
 import com.example.data.model.VisitRequest
 
@@ -25,37 +27,32 @@ import com.example.data.model.VisitRequest
         PropertyImage::class,
         Favorite::class,
         VisitRequest::class,
+        PropertyInquiry::class,
         Conversation::class,
         ConversationParticipant::class,
         Message::class,
         Notification::class,
         Report::class,
-        PropertyView::class
+        PropertyView::class,
+        SecurityAuditLog::class
     ],
-    version = 3,
+    version = 7,
     exportSchema = false
 )
 abstract class AppDatabase : RoomDatabase() {
     abstract fun userDao(): UserDao
     abstract fun propertyDao(): PropertyDao
     abstract fun interactionDao(): InteractionDao
+    abstract fun securityDao(): SecurityDao
 
     companion object {
-        @Volatile
-        private var INSTANCE: AppDatabase? = null
+        const val DATABASE_NAME = "logement_database.db"
 
+        /**
+         * Délègue la récupération de l'instance unique au module d'injection [com.example.di.DatabaseModule].
+         */
         fun getDatabase(context: Context): AppDatabase {
-            return INSTANCE ?: synchronized(this) {
-                val instance = Room.databaseBuilder(
-                    context.applicationContext,
-                    AppDatabase::class.java,
-                    "logement_database.db"
-                )
-                    .fallbackToDestructiveMigration()
-                    .build()
-                INSTANCE = instance
-                instance
-            }
+            return com.example.di.DatabaseModule.provideDatabase(context)
         }
     }
 }

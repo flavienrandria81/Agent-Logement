@@ -31,6 +31,43 @@ enum class PropertyStatus(val label: String) {
     ARCHIVED("Archivé")
 }
 
+enum class PropertyCategory(val label: String) {
+    ALL("Tous"),
+    HOUSES("Maisons"),
+    APARTMENTS("Appartements"),
+    LANDS("Terrains"),
+    COMMERCIAL("Commercial");
+
+    fun matches(type: PropertyType): Boolean = when (this) {
+        ALL -> true
+        HOUSES -> type == PropertyType.HOUSE || type == PropertyType.VILLA
+        APARTMENTS -> type == PropertyType.APARTMENT || type == PropertyType.STUDIO
+        LANDS -> type == PropertyType.LAND
+        COMMERCIAL -> type == PropertyType.COMMERCIAL
+    }
+}
+
+enum class AvailabilityFilter(val label: String) {
+    ALL("Tous"),
+    AVAILABLE("Disponibles"),
+    FOR_SALE("À vendre"),
+    FOR_RENT("À louer"),
+    SOLD("Vendus"),
+    RENTED("Loués"),
+    HISTORY("Historique");
+
+    fun matches(property: Property): Boolean = when (this) {
+        ALL -> true
+        AVAILABLE -> property.status == PropertyStatus.PUBLISHED
+        FOR_SALE -> property.status == PropertyStatus.PUBLISHED && property.transactionType == TransactionType.SALE
+        FOR_RENT -> property.status == PropertyStatus.PUBLISHED && property.transactionType == TransactionType.RENT
+        SOLD -> property.status == PropertyStatus.SOLD
+        RENTED -> property.status == PropertyStatus.RENTED
+        HISTORY -> property.status == PropertyStatus.SOLD || property.status == PropertyStatus.RENTED
+    }
+}
+
+
 @Entity(
     tableName = "properties",
     indices = [
@@ -38,7 +75,8 @@ enum class PropertyStatus(val label: String) {
         Index(value = ["managedByAgentId"]),
         Index(value = ["city"]),
         Index(value = ["status"]),
-        Index(value = ["transactionType"])
+        Index(value = ["transactionType"]),
+        Index(value = ["latitude", "longitude"])
     ],
     foreignKeys = [
         ForeignKey(
@@ -63,15 +101,15 @@ data class Property(
     val title: String,
     val description: String,
     val price: Double,
-    val currency: String = "€",
+    val currency: String = "Ar",
     val propertyType: PropertyType = PropertyType.APARTMENT,
     val transactionType: TransactionType = TransactionType.RENT,
     val status: PropertyStatus = PropertyStatus.DRAFT,
     val address: String = "",
     val city: String = "",
     val district: String = "",
-    val latitude: Double = 48.8566,
-    val longitude: Double = 2.3522,
+    val latitude: Double = -18.8792,
+    val longitude: Double = 47.5079,
     val area: Double = 0.0,
     val bedrooms: Int = 0,
     val bathrooms: Int = 0,
@@ -83,11 +121,7 @@ data class Property(
     val updatedAt: Long = System.currentTimeMillis()
 ) {
     val formattedPrice: String
-        get() {
-            val formatter = NumberFormat.getIntegerInstance(Locale.FRANCE)
-            val formatted = formatter.format(price.toInt())
-            return if (transactionType == TransactionType.RENT) "$formatted € / mois" else "$formatted €"
-        }
+        get() = com.example.util.CurrencyFormatter.formatPrice(price, transactionType, currency)
 }
 
 @Entity(

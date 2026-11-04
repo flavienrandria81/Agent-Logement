@@ -6,19 +6,29 @@ import android.net.Uri
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.example.data.auth.AuthRepository
+import com.example.data.auth.ForbiddenException
 import com.example.data.auth.LoginRequest
 import com.example.data.auth.RegisterRequest
+import com.example.data.auth.UnauthorizedException
 import com.example.data.model.AccountStatus
 import com.example.data.model.Agency
 import com.example.data.model.ConversationWithDetails
 import com.example.data.model.Message
 import com.example.data.model.Notification
 import com.example.data.model.Property
+import com.example.data.model.PropertyImage
+import com.example.data.model.AvailabilityFilter
+import com.example.data.model.PropertyCategory
+import com.example.data.model.PropertyInquiry
+import com.example.data.model.PropertyInquiryWithDetails
+import com.example.data.model.InquiryStatus
+import com.example.data.model.InquiryType
 import com.example.data.model.PropertyStatus
 import com.example.data.model.PropertyType
 import com.example.data.model.PropertyWithDetails
 import com.example.data.model.ReportStatus
 import com.example.data.model.ReportWithDetails
+import com.example.data.model.SecurityAuditLog
 import com.example.data.model.TransactionType
 import com.example.data.model.User
 import com.example.data.model.UserRole
@@ -28,6 +38,7 @@ import com.example.data.model.VisitStatus
 import com.example.data.model.AdminStats
 import com.example.data.model.OwnerStats
 import com.example.data.model.AgentStats
+import com.example.data.repository.PropertyRepository
 import com.example.data.repository.RealEstateRepository
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -38,6 +49,7 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import java.io.File
@@ -71,16 +83,21 @@ enum class SearchDisplayMode {
 
 data class SearchFilter(
     val query: String = "",
+    val category: PropertyCategory = PropertyCategory.ALL,
+    val availability: AvailabilityFilter = AvailabilityFilter.AVAILABLE,
     val propertyType: PropertyType? = null,
     val transactionType: TransactionType? = null,
+    val status: PropertyStatus? = null,
     val maxPrice: Double? = null,
     val minBedrooms: Int? = null,
     val hasParking: Boolean? = null
 )
 
+
 @OptIn(ExperimentalCoroutinesApi::class)
 class MainViewModel(application: Application) : AndroidViewModel(application) {
     private val repository = RealEstateRepository(application)
+    private val propertyRepository = repository.propertyRepository
     private val authRepository = AuthRepository(application)
 
     // Auth & Session States
@@ -90,7 +107,8 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     private val _isAuthenticated = MutableStateFlow(false)
     val isAuthenticated: StateFlow<Boolean> = _isAuthenticated.asStateFlow()
 
-    private val _isGuestMode = MutableStateFlow(false)
+    // Mode invité activé par défaut au démarrage pour garantir que tout le monde accède à la page d'accueil publique
+    private val _isGuestMode = MutableStateFlow(true)
     val isGuestMode: StateFlow<Boolean> = _isGuestMode.asStateFlow()
 
     private val _pendingAction = MutableStateFlow<PendingAction?>(null)
@@ -144,46 +162,43 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     private fun checkExistingSession() {
-        viewModelScope.launch {
+        viewModelScope.launch(Dispatchers.IO) {
             _isSessionChecking.value = true
+            repository.ensureDatabaseReady()
             val existingUser = authRepository.initializeSession()
             if (existingUser != null) {
                 _currentUserId.value = existingUser.id
                 _isAuthenticated.value = true
-                _currentTab.value = when (existingUser.role) {
-                    UserRole.ADMIN -> AppTab.ADMIN
-                    UserRole.OWNER, UserRole.AGENT -> {
-                        if (existingUser.isApproved) AppTab.MY_PROPERTIES else AppTab.HOME
-                    }
-                    UserRole.USER -> AppTab.HOME
-                }
+                // RÈGLE STRICTE AU DÉMARRAGE : Toujours afficher la page d'accueil publique (AppTab.HOME).
+                // Ne jamais rediriger automatiquement vers le tableau de bord Admin même si ADMIN est connecté.
+                _currentTab.value = AppTab.HOME
             } else {
-                // Par défaut au lancement initial sans session, initialiser automatiquement avec le compte Administrateur
-                // afin que l'ensemble des interfaces et opérations CRUD soient immédiatement visibles et utilisables !
-                val adminLoginResult = authRepository.login(com.example.data.model.LoginRequest("sophie.bernard@logement-admin.fr", "admin123"))
-                if (adminLoginResult.isSuccess) {
-                    val adminUser = adminLoginResult.getOrNull()?.user
-                    if (adminUser != null) {
-                        _currentUserId.value = adminUser.id
-                        _isAuthenticated.value = true
-                        _currentTab.value = AppTab.ADMIN
-                    } else {
-                        _currentUserId.value = 0L
-                        _isAuthenticated.value = false
-                    }
-                } else {
-                    _currentUserId.value = 0L
-                    _isAuthenticated.value = false
-                }
+                // Visiteur non connecté : mode invité, aucune session active, et arrivée sur la page d'accueil publique
+                _currentUserId.value = 0L
+                _isAuthenticated.value = false
+                _isGuestMode.value = true
+                _currentTab.value = AppTab.HOME
             }
             _isSessionChecking.value = false
         }
     }
 
-    val allUsers: StateFlow<List<User>> = repository.getAllUsers()
+    val allUsers: StateFlow<List<User>> = currentUser
+        .flatMapLatest { user ->
+            if (user?.role == UserRole.ADMIN) repository.getAllUsers() else flowOf(emptyList())
+        }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
 
-    val pendingApprovalUsers: StateFlow<List<User>> = repository.getPendingApprovalUsers()
+    val pendingApprovalUsers: StateFlow<List<User>> = currentUser
+        .flatMapLatest { user ->
+            if (user?.role == UserRole.ADMIN) repository.getPendingApprovalUsers() else flowOf(emptyList())
+        }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+
+    val securityAuditLogs: StateFlow<List<SecurityAuditLog>> = currentUser
+        .flatMapLatest { user ->
+            if (user?.role == UserRole.ADMIN) repository.getSecurityAuditLogs(user) else flowOf(emptyList())
+        }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
 
     // Active Tab & Navigation
@@ -204,12 +219,22 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     private val _editingProperty = MutableStateFlow<Property?>(null)
     val editingProperty: StateFlow<Property?> = _editingProperty.asStateFlow()
 
+    private val _editingPropertyImages = MutableStateFlow<List<String>>(emptyList())
+    val editingPropertyImages: StateFlow<List<String>> = _editingPropertyImages.asStateFlow()
+
     // Search & Filter State
     private val _searchFilter = MutableStateFlow(SearchFilter())
     val searchFilter: StateFlow<SearchFilter> = _searchFilter.asStateFlow()
 
+    val searchQuery: StateFlow<String> = _searchFilter
+        .map { it.query }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), "")
+
     private val _searchDisplayMode = MutableStateFlow(SearchDisplayMode.LIST)
     val searchDisplayMode: StateFlow<SearchDisplayMode> = _searchDisplayMode.asStateFlow()
+
+    private val _mapFocusedPropertyId = MutableStateFlow<Long?>(null)
+    val mapFocusedPropertyId: StateFlow<Long?> = _mapFocusedPropertyId.asStateFlow()
 
     val publishedProperties: StateFlow<List<PropertyWithDetails>> = repository.getPublishedProperties()
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
@@ -218,8 +243,11 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         .flatMapLatest { filter ->
             repository.searchProperties(
                 query = filter.query,
+                category = filter.category,
+                availability = filter.availability,
                 propertyType = filter.propertyType,
                 transactionType = filter.transactionType,
+                status = filter.status,
                 maxPrice = filter.maxPrice,
                 minBedrooms = filter.minBedrooms,
                 hasParking = filter.hasParking
@@ -284,8 +312,15 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         .flatMapLatest { id -> repository.getUnreadNotificationCount(id) }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), 0)
 
-    // Reports (Admin)
-    val allReports: StateFlow<List<ReportWithDetails>> = repository.getAllReportsWithDetails()
+    // Reports (Admin - Role protected)
+    val allReports: StateFlow<List<ReportWithDetails>> = currentUser
+        .flatMapLatest { user ->
+            if (user?.role == UserRole.ADMIN) {
+                repository.getAllReportsWithDetails()
+            } else {
+                flowOf(emptyList())
+            }
+        }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
 
     // Agency for Agent
@@ -302,19 +337,29 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     val allMessages: StateFlow<List<Message>> = repository.getAllMessages()
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
 
+    val allInquiries: StateFlow<List<PropertyInquiry>> = repository.getAllInquiries()
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+
+    val inquiriesWithDetails: StateFlow<List<PropertyInquiryWithDetails>> = combine(_currentUserId, currentUser) { id, user ->
+        id to (user?.role ?: UserRole.USER)
+    }.flatMapLatest { (id, role) ->
+        repository.getInquiriesWithDetails(id, role)
+    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+
     // Statistics
     val adminStats: StateFlow<AdminStats> = combine(
         allProperties,
         allUsers,
         allReports,
         allVisits,
-        allMessages
-    ) { props, users, reports, visits, messages ->
+        allInquiries
+    ) { props, users, reports, visits, inqs ->
         val totalUsers = users.size
         val owners = users.count { it.role == UserRole.OWNER }
         val agents = users.count { it.role == UserRole.AGENT }
         val regular = users.count { it.role == UserRole.USER }
         val admins = users.count { it.role == UserRole.ADMIN }
+        val pendingPro = users.count { it.accountStatus == AccountStatus.PENDING_APPROVAL }
 
         val pending = props.count { it.property.status == PropertyStatus.PENDING }
         val published = props.count { it.property.status == PropertyStatus.PUBLISHED }
@@ -333,11 +378,8 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
         val views = props.sumOf { it.property.viewCount }
         val visitCount = visits.size
-        val rentalOrPurchaseOffers = messages.count { msg ->
-            msg.content.contains("candidature", ignoreCase = true) ||
-            msg.content.contains("offre d'achat", ignoreCase = true) ||
-            msg.content.contains("dossier de location", ignoreCase = true)
-        }
+        val rentalInqs = inqs.count { it.inquiryType == InquiryType.RENTAL }
+        val purchaseInqs = inqs.count { it.inquiryType == InquiryType.PURCHASE }
 
         AdminStats(
             totalUsersCount = totalUsers,
@@ -345,6 +387,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             agentsCount = agents,
             regularUsersCount = regular,
             adminsCount = admins,
+            pendingProAccountsCount = pendingPro,
             totalProperties = props.size,
             housesCount = houses,
             apartmentsCount = apartments,
@@ -358,40 +401,76 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             rentedCount = rented,
             soldCount = sold,
             archivedCount = archived,
+            rentalInquiriesCount = rentalInqs,
+            purchaseInquiriesCount = purchaseInqs,
             visitRequestsCount = visitCount,
-            rentalAndPurchaseRequestsCount = rentalOrPurchaseOffers,
+            rentalAndPurchaseRequestsCount = rentalInqs + purchaseInqs,
             totalReportsCount = reports.count { it.report.status == ReportStatus.PENDING },
             totalViewsCount = views
         )
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), AdminStats())
 
-    val ownerStats: StateFlow<OwnerStats> = combine(myProperties, visitRequests) { props, visits ->
+    val ownerStats: StateFlow<OwnerStats> = combine(myProperties, visitRequests, inquiriesWithDetails) { props, visits, inqs ->
         val total = props.size
         val pub = props.count { it.property.status == PropertyStatus.PUBLISHED }
         val pend = props.count { it.property.status == PropertyStatus.PENDING }
+        val rej = props.count { it.property.status == PropertyStatus.REJECTED }
+        val arch = props.count { it.property.status == PropertyStatus.ARCHIVED }
         val done = props.count { it.property.status == PropertyStatus.RENTED || it.property.status == PropertyStatus.SOLD }
         val views = props.sumOf { it.property.viewCount }
         val pendingVis = visits.count { it.request.status == VisitStatus.PENDING }
+
+        val rentalInqs = inqs.count { it.inquiry.inquiryType == InquiryType.RENTAL }
+        val purchaseInqs = inqs.count { it.inquiry.inquiryType == InquiryType.PURCHASE }
+        val pendReqs = inqs.count { it.inquiry.status == InquiryStatus.PENDING }
+        val accReqs = inqs.count { it.inquiry.status == InquiryStatus.ACCEPTED }
+        val rejReqs = inqs.count { it.inquiry.status == InquiryStatus.REJECTED }
 
         OwnerStats(
             totalProperties = total,
             publishedCount = pub,
             pendingCount = pend,
+            rejectedCount = rej,
+            archivedCount = arch,
             rentedOrSoldCount = done,
+            rentalInquiriesCount = rentalInqs,
+            purchaseInquiriesCount = purchaseInqs,
+            visitRequestsCount = visits.size,
+            pendingRequestsCount = pendReqs,
+            acceptedRequestsCount = accReqs,
+            rejectedRequestsCount = rejReqs,
             totalViews = views,
             pendingVisitsCount = pendingVis
         )
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), OwnerStats())
 
-    val agentStats: StateFlow<AgentStats> = combine(myProperties, visitRequests, conversations) { props, visits, convs ->
+    val agentStats: StateFlow<AgentStats> = combine(myProperties, visitRequests, inquiriesWithDetails, conversations) { props, visits, inqs, convs ->
         val total = props.size
         val pub = props.count { it.property.status == PropertyStatus.PUBLISHED }
+        val pend = props.count { it.property.status == PropertyStatus.PENDING }
+        val arch = props.count { it.property.status == PropertyStatus.ARCHIVED }
+
+        val assignedInqs = inqs.size
+        val pendingInqs = inqs.count { it.inquiry.status == InquiryStatus.PENDING }
+        val processedInqs = inqs.count { it.inquiry.status == InquiryStatus.ACCEPTED || it.inquiry.status == InquiryStatus.REJECTED }
+
+        val schedVis = visits.count { it.request.status == VisitStatus.PENDING || it.request.status == VisitStatus.ACCEPTED }
+        val compVis = visits.count { it.request.status == VisitStatus.COMPLETED }
+        val cancVis = visits.count { it.request.status == VisitStatus.CANCELLED }
         val pendingVis = visits.count { it.request.status == VisitStatus.PENDING }
         val views = props.sumOf { it.property.viewCount }
 
         AgentStats(
             managedPropertiesCount = total,
             publishedCount = pub,
+            pendingCount = pend,
+            archivedCount = arch,
+            assignedInquiriesCount = assignedInqs,
+            pendingInquiriesCount = pendingInqs,
+            processedInquiriesCount = processedInqs,
+            scheduledVisitsCount = schedVis,
+            completedVisitsCount = compVis,
+            cancelledVisitsCount = cancVis,
             pendingVisitsCount = pendingVis,
             activeConversationsCount = convs.size,
             totalViews = views
@@ -421,6 +500,27 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 AppTab.PUBLISH -> {
                     _showPublishAuthPrompt.value = true
                 }
+                AppTab.ADMIN -> {
+                    // Tentative d'accès non connecté à l'espace ADMIN : journalisation de la menace et redirection vers login ADMIN
+                    viewModelScope.launch {
+                        repository.securityDao.insertLog(
+                            com.example.data.model.SecurityAuditLog(
+                                userId = null,
+                                userEmail = null,
+                                userRole = "ANONYMOUS",
+                                action = "UNAUTHORIZED_ADMIN_NAVIGATION",
+                                resource = "/admin",
+                                statusCode = 401,
+                                details = "Tentative d'accès anonyme à l'espace ADMIN bloquée.",
+                                isThreat = true
+                            )
+                        )
+                    }
+                    _uiMessage.value = "Accès refusé : vous n'avez pas les autorisations nécessaires."
+                    _isGuestMode.value = false
+                    _selectedPropertyId.value = null
+                    _requestedAuthMode.value = "ADMIN_LOGIN"
+                }
                 else -> {
                     _pendingAction.value = PendingAction.NavigateToTab(tab)
                     _isGuestMode.value = false
@@ -434,7 +534,26 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         val user = currentUser.value
         // Protection checks for restricted tabs:
         if (tab == AppTab.ADMIN && user?.role != UserRole.ADMIN) {
-            _uiMessage.value = "Accès refusé : espace réservé aux administrateurs."
+            // Tentative d'accès avec un rôle insuffisant (USER, OWNER, AGENT)
+            viewModelScope.launch {
+                repository.securityDao.insertLog(
+                    com.example.data.model.SecurityAuditLog(
+                        userId = user?.id,
+                        userEmail = user?.email,
+                        userRole = user?.role?.name ?: "UNKNOWN",
+                        action = "FORBIDDEN_ADMIN_NAVIGATION",
+                        resource = "/admin",
+                        statusCode = 403,
+                        details = "Tentative d'accès non autorisé à l'espace ADMIN avec le rôle ${user?.role?.name}.",
+                        isThreat = true
+                    )
+                )
+            }
+            _uiMessage.value = "Accès refusé : vous n'avez pas les autorisations nécessaires."
+            // Redirection vers son espace autorisé (Accueil ou Mes Biens)
+            if (_currentTab.value == AppTab.ADMIN) {
+                _currentTab.value = AppTab.HOME
+            }
             return
         }
         if (tab == AppTab.MY_PROPERTIES) {
@@ -454,6 +573,30 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
         _currentTab.value = tab
         _selectedPropertyId.value = null
+    }
+
+    /**
+     * Enregistre immédiatement une tentative d'accès interdite directe à une ressource administrative.
+     */
+    fun recordUnauthorizedAccessAttempt(resource: String, attemptedRole: String) {
+        viewModelScope.launch {
+            val user = currentUser.value
+            val isUnauth = user == null
+            val statusCode = if (isUnauth) 401 else 403
+            val role = user?.role?.name ?: attemptedRole
+            repository.securityDao.insertLog(
+                com.example.data.model.SecurityAuditLog(
+                    userId = user?.id,
+                    userEmail = user?.email,
+                    userRole = role,
+                    action = if (isUnauth) "UNAUTHORIZED_DIRECT_ACCESS" else "FORBIDDEN_DIRECT_ACCESS",
+                    resource = resource,
+                    statusCode = statusCode,
+                    details = "Tentative d'accès direct illégitime à $resource bloquée. Rôle: $role.",
+                    isThreat = true
+                )
+            )
+        }
     }
 
     fun setGuestMode(enabled: Boolean) {
@@ -515,7 +658,9 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                     handlePendingAction(pending, authResult.user)
                 } else {
                     _currentTab.value = when (authResult.user.role) {
-                        UserRole.ADMIN -> AppTab.ADMIN
+                        // RÈGLE : Ne jamais rediriger automatiquement vers le tableau de bord Admin
+                        // L'administrateur reste ou arrive sur la page d'accueil et navigue vers l'Admin de manière volontaire
+                        UserRole.ADMIN -> AppTab.HOME
                         UserRole.OWNER, UserRole.AGENT -> {
                             if (authResult.user.isApproved) AppTab.MY_PROPERTIES else AppTab.HOME
                         }
@@ -525,6 +670,8 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
                 if (!authResult.user.isApproved && (authResult.user.role == UserRole.OWNER || authResult.user.role == UserRole.AGENT)) {
                     _uiMessage.value = "Votre compte est en attente de validation par l'administrateur."
+                } else if (authResult.user.role == UserRole.ADMIN) {
+                    _uiMessage.value = "Bienvenue Administrateur ${authResult.user.firstName} ! Vous pouvez accéder au dashboard via l'onglet dédié."
                 } else {
                     _uiMessage.value = "Bienvenue ${authResult.user.firstName} !"
                 }
@@ -564,6 +711,41 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
+    /**
+     * Demande de réinitialisation du mot de passe
+     */
+    fun requestPasswordReset(email: String, onResult: (Boolean, String) -> Unit) {
+        viewModelScope.launch {
+            val result = authRepository.requestPasswordReset(email)
+            result.onSuccess { msg ->
+                _uiMessage.value = msg
+                onResult(true, msg)
+            }.onFailure { err ->
+                val errorMsg = err.message ?: "Échec de la demande de réinitialisation"
+                _uiMessage.value = errorMsg
+                onResult(false, errorMsg)
+            }
+        }
+    }
+
+    /**
+     * Réinitialisation effective du mot de passe
+     */
+    fun resetPassword(email: String, newPassword: String, onResult: (Boolean, String) -> Unit) {
+        viewModelScope.launch {
+            val result = authRepository.resetPassword(email, newPassword)
+            result.onSuccess {
+                val msg = "Mot de passe réinitialisé avec succès ! Vous pouvez maintenant vous connecter."
+                _uiMessage.value = msg
+                onResult(true, msg)
+            }.onFailure { err ->
+                val errorMsg = err.message ?: "Impossible de réinitialiser le mot de passe."
+                _uiMessage.value = errorMsg
+                onResult(false, errorMsg)
+            }
+        }
+    }
+
     fun register(firstName: String, lastName: String, email: String, phone: String, password: String, role: UserRole) {
         viewModelScope.launch {
             _authLoading.value = true
@@ -597,7 +779,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             is PendingAction.ToggleFavorite -> {
                 openPropertyDetail(action.propertyId)
                 toggleFavorite(action.propertyId)
-                _uiMessage.value = "Logement ajouté aux favoris !"
+                _uiMessage.value = "Bien ajouté aux favoris !"
             }
             is PendingAction.ContactOwner -> {
                 openPropertyDetail(action.propertyId)
@@ -647,9 +829,9 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             val recipientId = prop?.managedByAgentId ?: prop?.ownerId
             val actionName = if (transactionType == TransactionType.RENT) "Dossier de location" else "Offre d'achat"
             val body = if (transactionType == TransactionType.RENT) {
-                "Bonjour,\nJe vous transmets ma candidature officielle de location pour ce logement :\n- Date souhaitée d'entrée : $desiredDateOrFinancing\n- Loyer proposé : ${proposedPrice.toInt()} €/mois\n- Notes du candidat : $applicantMessage\n\nCoordonnées du candidat : ${user.fullName} (${user.email}, ${user.phone})"
+                "Bonjour,\nJe vous transmets ma candidature officielle de location pour ce bien immobilier :\n- Date souhaitée d'entrée : $desiredDateOrFinancing\n- Loyer proposé : ${com.example.util.CurrencyFormatter.formatRent(proposedPrice)}\n- Notes du candidat : $applicantMessage\n\nCoordonnées du candidat : ${user.fullName} (${user.email}, ${user.phone})"
             } else {
-                "Bonjour,\nJe vous transmets mon offre d'achat officielle pour ce logement :\n- Montant proposé : ${proposedPrice.toInt()} €\n- Plan de financement : $desiredDateOrFinancing\n- Notes de l'acquéreur : $applicantMessage\n\nCoordonnées de l'acquéreur : ${user.fullName} (${user.email}, ${user.phone})"
+                "Bonjour,\nJe vous transmets mon offre d'achat officielle pour ce bien immobilier :\n- Montant proposé : ${com.example.util.CurrencyFormatter.formatSale(proposedPrice)}\n- Plan de financement : $desiredDateOrFinancing\n- Notes de l'acquéreur : $applicantMessage\n\nCoordonnées de l'acquéreur : ${user.fullName} (${user.email}, ${user.phone})"
             }
 
             if (recipientId != null) {
@@ -676,7 +858,8 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
     fun approveUser(targetUserId: Long) {
         viewModelScope.launch {
-            val result = repository.approveUser(_currentUserId.value, targetUserId)
+            val token = authRepository.getAccessToken()
+            val result = repository.approveUser(_currentUserId.value, targetUserId, token = token)
             result.onSuccess {
                 _uiMessage.value = "Compte validé et autorisé avec succès !"
             }.onFailure { err ->
@@ -687,7 +870,8 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
     fun rejectUser(targetUserId: Long) {
         viewModelScope.launch {
-            val result = repository.rejectUser(_currentUserId.value, targetUserId)
+            val token = authRepository.getAccessToken()
+            val result = repository.rejectUser(_currentUserId.value, targetUserId, token = token)
             result.onSuccess {
                 _uiMessage.value = "Compte refusé."
             }.onFailure { err ->
@@ -779,6 +963,17 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         _selectedPropertyId.value = null
     }
 
+    fun focusPropertyOnMap(propertyId: Long) {
+        _selectedPropertyId.value = null
+        _mapFocusedPropertyId.value = propertyId
+        _searchDisplayMode.value = SearchDisplayMode.MAP
+        _currentTab.value = AppTab.SEARCH
+    }
+
+    fun clearMapFocusedProperty() {
+        _mapFocusedPropertyId.value = null
+    }
+
     // Editing
     fun startEditingProperty(property: Property) {
         val user = currentUser.value
@@ -791,16 +986,80 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             return
         }
         _editingProperty.value = property
+        _editingPropertyImages.value = emptyList()
+        viewModelScope.launch {
+            val imgs = repository.getPropertyImages(property.id)
+            _editingPropertyImages.value = imgs.map { it.imageUrl }
+        }
         _currentTab.value = AppTab.PUBLISH
     }
 
     fun cancelEditingProperty() {
         _editingProperty.value = null
+        _editingPropertyImages.value = emptyList()
+    }
+
+    fun importPropertyImages(context: Context, uris: List<Uri>, onImagesImported: (List<String>) -> Unit) {
+        viewModelScope.launch {
+            _isUploadingPhoto.value = true
+            _photoUploadError.value = null
+            try {
+                val propertyImagesDir = File(context.filesDir, "property_images")
+                if (!propertyImagesDir.exists()) {
+                    propertyImagesDir.mkdirs()
+                }
+
+                val savedPaths = mutableListOf<String>()
+                for (uri in uris) {
+                    val inputStream = context.contentResolver.openInputStream(uri) ?: continue
+                    val bytes = inputStream.use { it.readBytes() }
+                    if (bytes.size > 15 * 1024 * 1024) { // 15MB max
+                        continue
+                    }
+                    val targetFile = File(
+                        propertyImagesDir,
+                        "prop_${System.currentTimeMillis()}_${java.util.UUID.randomUUID().toString().take(8)}.jpg"
+                    )
+                    targetFile.writeBytes(bytes)
+                    savedPaths.add("file://${targetFile.absolutePath}")
+                }
+                if (savedPaths.isNotEmpty()) {
+                    onImagesImported(savedPaths)
+                }
+            } catch (e: Exception) {
+                _photoUploadError.value = "Erreur lors de l'import des images : ${e.message}"
+            } finally {
+                _isUploadingPhoto.value = false
+            }
+        }
     }
 
     // Search filters
     fun updateSearchQuery(query: String) {
         _searchFilter.value = _searchFilter.value.copy(query = query)
+    }
+
+    /**
+     * Recherche et filtre les logements par ville ou par mot-clé (titre, ville, quartier, adresse, description).
+     */
+    fun searchByCityOrKeyword(query: String) {
+        updateSearchQuery(query)
+    }
+
+    fun filterByCityOrKeyword(query: String) {
+        updateSearchQuery(query)
+    }
+
+    fun onSearchQueryChanged(query: String) {
+        updateSearchQuery(query)
+    }
+
+    fun updateCategory(category: PropertyCategory) {
+        _searchFilter.value = _searchFilter.value.copy(category = category)
+    }
+
+    fun updateAvailability(availability: AvailabilityFilter) {
+        _searchFilter.value = _searchFilter.value.copy(availability = availability)
     }
 
     fun updatePropertyType(type: PropertyType?) {
@@ -892,6 +1151,43 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
+    fun editMessage(messageId: Long, newContent: String) {
+        val trimmed = newContent.trim()
+        if (trimmed.isBlank()) {
+            _uiMessage.value = "Le message ne peut pas être vide."
+            return
+        }
+        viewModelScope.launch {
+            val result = repository.editMessage(messageId, _currentUserId.value, trimmed)
+            result.onSuccess {
+                _uiMessage.value = "Message modifié avec succès."
+            }.onFailure { err ->
+                _uiMessage.value = err.message ?: "Impossible de modifier le message."
+            }
+        }
+    }
+
+    fun deleteMessage(messageId: Long) {
+        viewModelScope.launch {
+            val result = repository.deleteMessage(messageId, _currentUserId.value)
+            result.onSuccess {
+                _uiMessage.value = "Message supprimé avec succès."
+            }.onFailure { err ->
+                _uiMessage.value = err.message ?: "Impossible de supprimer le message."
+            }
+        }
+    }
+
+    fun deleteConversation(conversationId: Long) {
+        viewModelScope.launch {
+            repository.deleteConversation(conversationId)
+            if (_activeConversationId.value == conversationId) {
+                _activeConversationId.value = null
+            }
+            _uiMessage.value = "Discussion supprimée avec succès."
+        }
+    }
+
     // Notifications
     fun markNotificationRead(id: Long) {
         viewModelScope.launch {
@@ -909,7 +1205,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     fun reportProperty(propertyId: Long, reason: String, description: String) {
         viewModelScope.launch {
             repository.createReport(_currentUserId.value, propertyId, reason, description)
-            _uiMessage.value = "Logement signalé aux administrateurs. Merci pour votre vigilance."
+            _uiMessage.value = "Bien signalé aux administrateurs. Merci pour votre vigilance."
         }
     }
 
@@ -932,6 +1228,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         floor: Int,
         parking: Boolean,
         images: List<String>,
+        primaryImageIndex: Int = 0,
         submitForValidation: Boolean
     ) {
         viewModelScope.launch {
@@ -954,15 +1251,17 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 floor = floor,
                 parking = parking,
                 images = images,
+                primaryImageIndex = primaryImageIndex,
                 submitForValidation = submitForValidation
             )
             result.onSuccess {
-                _uiMessage.value = if (submitForValidation) {
-                    "Annonce créée et soumise pour validation par les administrateurs !"
-                } else {
-                    "Annonce enregistrée en tant que brouillon !"
-                }
                 val user = currentUser.value
+                val isDirectlyPublished = user?.role == UserRole.ADMIN || (user?.isApproved == true && submitForValidation)
+                _uiMessage.value = when {
+                    !submitForValidation -> "Annonce enregistrée en tant que brouillon !"
+                    isDirectlyPublished -> "Annonce publiée avec succès ! Elle est immédiatement visible en ligne."
+                    else -> "Annonce créée et soumise pour validation par les administrateurs !"
+                }
                 _currentTab.value = when (user?.role) {
                     UserRole.OWNER, UserRole.AGENT -> AppTab.MY_PROPERTIES
                     UserRole.ADMIN -> AppTab.ADMIN
@@ -991,6 +1290,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         floor: Int,
         parking: Boolean,
         images: List<String>,
+        primaryImageIndex: Int = 0,
         submitForValidation: Boolean
     ) {
         viewModelScope.launch {
@@ -1012,11 +1312,13 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 floor = floor,
                 parking = parking,
                 images = images,
+                primaryImageIndex = primaryImageIndex,
                 submitForValidation = submitForValidation
             )
             result.onSuccess {
                 _uiMessage.value = "Modifications enregistrées avec succès !"
                 _editingProperty.value = null
+                _editingPropertyImages.value = emptyList()
                 val userRole = currentUser.value?.role
                 _currentTab.value = if (userRole == UserRole.ADMIN) AppTab.ADMIN else AppTab.MY_PROPERTIES
             }.onFailure {
@@ -1036,6 +1338,40 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
+    fun finalizeSale(propertyId: Long) {
+        viewModelScope.launch {
+            val result = repository.finalizeSale(_currentUserId.value, propertyId)
+            result.onSuccess {
+                _uiMessage.value = "Vente finalisée avec succès ! Le bien est marqué VENDU."
+            }.onFailure {
+                _uiMessage.value = it.message ?: "Erreur lors de la finalisation de la vente"
+            }
+        }
+    }
+
+    fun finalizeRental(propertyId: Long) {
+        viewModelScope.launch {
+            val result = repository.finalizeRental(_currentUserId.value, propertyId)
+            result.onSuccess {
+                _uiMessage.value = "Location finalisée avec succès ! Le bien est marqué LOUÉ."
+            }.onFailure {
+                _uiMessage.value = it.message ?: "Erreur lors de la finalisation de la location"
+            }
+        }
+    }
+
+    fun reopenProperty(propertyId: Long) {
+        viewModelScope.launch {
+            val result = repository.reopenProperty(_currentUserId.value, propertyId)
+            result.onSuccess {
+                _uiMessage.value = "Bien remis en disponibilité !"
+            }.onFailure {
+                _uiMessage.value = it.message ?: "Erreur lors de la remise en disponibilité"
+            }
+        }
+    }
+
+
     fun deleteProperty(propertyId: Long) {
         viewModelScope.launch {
             val result = repository.deleteProperty(_currentUserId.value, propertyId)
@@ -1050,10 +1386,11 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
-    // Admin Specific
+    // Admin Specific Operations (Guarded by JWT token & Database checks)
     fun resolveReport(reportId: Long, status: ReportStatus) {
         viewModelScope.launch {
-            val result = repository.resolveReport(_currentUserId.value, reportId, status)
+            val token = authRepository.getAccessToken()
+            val result = repository.resolveReport(_currentUserId.value, reportId, status, token = token)
             result.onSuccess {
                 _uiMessage.value = "Signalement traité (${status.label})"
             }.onFailure {
@@ -1064,7 +1401,8 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
     fun toggleUserVerification(targetUserId: Long) {
         viewModelScope.launch {
-            val result = repository.toggleUserVerification(_currentUserId.value, targetUserId)
+            val token = authRepository.getAccessToken()
+            val result = repository.toggleUserVerification(_currentUserId.value, targetUserId, token = token)
             result.onSuccess {
                 _uiMessage.value = "Statut de vérification utilisateur modifié"
             }.onFailure {
@@ -1075,7 +1413,8 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
     fun toggleUserSuspension(targetUserId: Long) {
         viewModelScope.launch {
-            val result = repository.toggleUserSuspension(_currentUserId.value, targetUserId)
+            val token = authRepository.getAccessToken()
+            val result = repository.toggleUserSuspension(_currentUserId.value, targetUserId, token = token)
             result.onSuccess {
                 _uiMessage.value = "Statut de suspension de l'utilisateur mis à jour"
             }.onFailure {
@@ -1086,7 +1425,8 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
     fun updateUserRole(targetUserId: Long, newRole: UserRole) {
         viewModelScope.launch {
-            val result = repository.updateUserRole(_currentUserId.value, targetUserId, newRole)
+            val token = authRepository.getAccessToken()
+            val result = repository.updateUserRole(_currentUserId.value, targetUserId, newRole, token = token)
             result.onSuccess {
                 _uiMessage.value = "Rôle mis à jour : ${newRole.name}"
             }.onFailure {
@@ -1097,7 +1437,8 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
     fun deleteUser(targetUserId: Long) {
         viewModelScope.launch {
-            val result = repository.deleteUser(_currentUserId.value, targetUserId)
+            val token = authRepository.getAccessToken()
+            val result = repository.deleteUser(_currentUserId.value, targetUserId, token = token)
             result.onSuccess {
                 _uiMessage.value = "Utilisateur supprimé de la base de données"
             }.onFailure {
@@ -1108,7 +1449,8 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
     fun adminDeleteReportedProperty(reportId: Long, propertyId: Long) {
         viewModelScope.launch {
-            val result = repository.adminDeleteReportedProperty(_currentUserId.value, reportId, propertyId)
+            val token = authRepository.getAccessToken()
+            val result = repository.adminDeleteReportedProperty(_currentUserId.value, reportId, propertyId, token = token)
             result.onSuccess {
                 _uiMessage.value = "Bien supprimé et signalement résolu !"
             }.onFailure {
@@ -1116,4 +1458,102 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             }
         }
     }
+
+    fun submitInquiry(
+        propertyId: Long,
+        inquiryType: InquiryType,
+        applicantName: String,
+        applicantEmail: String,
+        applicantPhone: String,
+        message: String,
+        proposedPrice: Double? = null,
+        monthlyIncome: Double? = null,
+        guarantorAvailable: Boolean = false,
+        onSuccess: () -> Unit = {}
+    ) {
+        viewModelScope.launch {
+            val result = repository.createInquiry(
+                userId = _currentUserId.value,
+                propertyId = propertyId,
+                inquiryType = inquiryType,
+                applicantName = applicantName,
+                applicantEmail = applicantEmail,
+                applicantPhone = applicantPhone,
+                message = message,
+                proposedPrice = proposedPrice,
+                monthlyIncome = monthlyIncome,
+                guarantorAvailable = guarantorAvailable
+            )
+            result.onSuccess {
+                _uiMessage.value = "Votre demande a été transmise avec succès !"
+                onSuccess()
+            }.onFailure {
+                _uiMessage.value = it.message ?: "Erreur lors de l'envoi de la demande"
+            }
+        }
+    }
+
+    fun updateInquiryStatus(inquiryId: Long, status: InquiryStatus, reason: String? = null) {
+        viewModelScope.launch {
+            val result = repository.updateInquiryStatus(_currentUserId.value, inquiryId, status, reason)
+            result.onSuccess {
+                _uiMessage.value = "Demande mise à jour : ${status.label}"
+            }.onFailure {
+                _uiMessage.value = it.message ?: "Erreur de mise à jour de la demande"
+            }
+        }
+    }
+
+    fun deleteInquiry(inquiryId: Long) {
+        viewModelScope.launch {
+            val result = repository.deleteInquiry(_currentUserId.value, inquiryId)
+            result.onSuccess {
+                _uiMessage.value = "Demande supprimée."
+            }.onFailure {
+                _uiMessage.value = it.message ?: "Erreur de suppression"
+            }
+        }
+    }
+
+    fun archiveProperty(propertyId: Long) {
+        viewModelScope.launch {
+            val result = repository.archiveProperty(_currentUserId.value, propertyId)
+            result.onSuccess {
+                _uiMessage.value = "Annonce archivée avec succès."
+            }.onFailure {
+                _uiMessage.value = it.message ?: "Impossible d'archiver l'annonce"
+            }
+        }
+    }
+
+    fun adminCreateUser(
+        firstName: String,
+        lastName: String,
+        email: String,
+        phone: String,
+        role: UserRole,
+        agencyId: Long? = null,
+        onSuccess: () -> Unit = {}
+    ) {
+        viewModelScope.launch {
+            val token = authRepository.getAccessToken()
+            val result = repository.adminCreateUser(
+                adminId = _currentUserId.value,
+                firstName = firstName,
+                lastName = lastName,
+                email = email,
+                phone = phone,
+                role = role,
+                agencyId = agencyId,
+                token = token
+            )
+            result.onSuccess {
+                _uiMessage.value = "Utilisateur $firstName $lastName créé avec succès."
+                onSuccess()
+            }.onFailure {
+                _uiMessage.value = it.message ?: "Erreur lors de la création de l'utilisateur"
+            }
+        }
+    }
 }
+

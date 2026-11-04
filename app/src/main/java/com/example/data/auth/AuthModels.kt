@@ -36,6 +36,23 @@ data class AuthResult(
     val tokens: AuthTokens
 )
 
+/**
+ * Exception levée lorsqu'une requête manque d'authentification valide (HTTP 401 Unauthorized).
+ */
+class UnauthorizedException(
+    message: String = "Non authentifié : veuillez vous connecter.",
+    val statusCode: Int = 401
+) : SecurityException(message)
+
+/**
+ * Exception levée lorsqu'un utilisateur n'a pas les permissions requises (HTTP 403 Forbidden).
+ */
+class ForbiddenException(
+    message: String = "Accès refusé : vous n'avez pas les autorisations nécessaires.",
+    val statusCode: Int = 403,
+    val attemptedRole: UserRole? = null
+) : SecurityException(message)
+
 data class JwtPayload(
     val sub: String, // User ID as string
     val email: String,
@@ -62,26 +79,8 @@ object JwtManager {
         val accessTokenExp = now + ACCESS_TOKEN_VALIDITY_MS
         val refreshTokenExp = now + REFRESH_TOKEN_VALIDITY_MS
 
-        val accessPayload = JSONObject().apply {
-            put("sub", user.id.toString())
-            put("email", user.email)
-            put("role", user.role.name)
-            put("status", user.accountStatus.name)
-            put("name", user.fullName)
-            put("iat", now / 1000)
-            put("exp", accessTokenExp / 1000)
-            put("type", "access")
-        }
-
-        val refreshPayload = JSONObject().apply {
-            put("sub", user.id.toString())
-            put("email", user.email)
-            put("role", user.role.name)
-            put("status", user.accountStatus.name)
-            put("iat", now / 1000)
-            put("exp", refreshTokenExp / 1000)
-            put("type", "refresh")
-        }
+        val accessPayload = """{"sub":"${user.id}","email":"${escapeJson(user.email)}","role":"${user.role.name}","status":"${user.accountStatus.name}","name":"${escapeJson(user.fullName)}","iat":${now / 1000},"exp":${accessTokenExp / 1000},"type":"access"}"""
+        val refreshPayload = """{"sub":"${user.id}","email":"${escapeJson(user.email)}","role":"${user.role.name}","status":"${user.accountStatus.name}","iat":${now / 1000},"exp":${refreshTokenExp / 1000},"type":"refresh"}"""
 
         val accessToken = signJwt(accessPayload)
         val refreshToken = signJwt(refreshPayload)
@@ -93,14 +92,28 @@ object JwtManager {
         )
     }
 
-    private fun signJwt(payload: JSONObject): String {
-        val header = JSONObject().apply {
-            put("alg", "HS256")
-            put("typ", "JWT")
-        }
+    private fun escapeJson(str: String): String {
+        return str.replace("\\", "\\\\")
+            .replace("\"", "\\\"")
+            .replace("\n", "\\n")
+            .replace("\r", "\\r")
+    }
 
-        val headerBase64 = base64UrlEncode(header.toString().toByteArray(StandardCharsets.UTF_8))
-        val payloadBase64 = base64UrlEncode(payload.toString().toByteArray(StandardCharsets.UTF_8))
+    private fun extractJsonString(json: String, key: String, default: String = ""): String {
+        val regex = Regex("\"$key\"\\s*:\\s*\"([^\"]*)\"")
+        return regex.find(json)?.groupValues?.get(1) ?: default
+    }
+
+    private fun extractJsonLong(json: String, key: String, default: Long = 0L): Long {
+        val regex = Regex("\"$key\"\\s*:\\s*([0-9]+)")
+        return regex.find(json)?.groupValues?.get(1)?.toLongOrNull() ?: default
+    }
+
+    private fun signJwt(payloadString: String): String {
+        val header = """{"alg":"HS256","typ":"JWT"}"""
+
+        val headerBase64 = base64UrlEncode(header.toByteArray(StandardCharsets.UTF_8))
+        val payloadBase64 = base64UrlEncode(payloadString.toByteArray(StandardCharsets.UTF_8))
         val contentToSign = "$headerBase64.$payloadBase64"
 
         val signature = hmacSha256(contentToSign, JWT_SECRET)
@@ -122,23 +135,28 @@ object JwtManager {
 
         return try {
             val payloadJson = String(base64UrlDecode(parts[1]), StandardCharsets.UTF_8)
-            val json = JSONObject(payloadJson)
-            val exp = json.optLong("exp", 0)
+            val exp = extractJsonLong(payloadJson, "exp", 0L)
             val nowSec = System.currentTimeMillis() / 1000
 
             if (exp > 0 && exp < nowSec) {
                 return null // Expired
             }
 
+            val sub = extractJsonString(payloadJson, "sub", "")
+            val email = extractJsonString(payloadJson, "email", "")
+            if (sub.isBlank() || email.isBlank()) {
+                return null
+            }
+
             JwtPayload(
-                sub = json.getString("sub"),
-                email = json.getString("email"),
-                role = json.optString("role", UserRole.USER.name),
-                status = json.optString("status", "ACTIVE"),
-                name = json.optString("name", ""),
+                sub = sub,
+                email = email,
+                role = extractJsonString(payloadJson, "role", UserRole.USER.name),
+                status = extractJsonString(payloadJson, "status", "ACTIVE"),
+                name = extractJsonString(payloadJson, "name", ""),
                 exp = exp,
-                iat = json.optLong("iat", 0),
-                type = json.optString("type", "access")
+                iat = extractJsonLong(payloadJson, "iat", 0L),
+                type = extractJsonString(payloadJson, "type", "access")
             )
         } catch (e: Exception) {
             null
@@ -159,11 +177,19 @@ object JwtManager {
     }
 
     private fun base64UrlEncode(bytes: ByteArray): String {
-        return Base64.encodeToString(bytes, Base64.URL_SAFE or Base64.NO_WRAP or Base64.NO_PADDING)
+        return try {
+            Base64.encodeToString(bytes, Base64.URL_SAFE or Base64.NO_WRAP or Base64.NO_PADDING)
+        } catch (e: Throwable) {
+            java.util.Base64.getUrlEncoder().withoutPadding().encodeToString(bytes)
+        }
     }
 
     private fun base64UrlDecode(str: String): ByteArray {
-        return Base64.decode(str, Base64.URL_SAFE or Base64.NO_WRAP)
+        return try {
+            Base64.decode(str, Base64.URL_SAFE or Base64.NO_WRAP)
+        } catch (e: Throwable) {
+            java.util.Base64.getUrlDecoder().decode(str)
+        }
     }
 }
 

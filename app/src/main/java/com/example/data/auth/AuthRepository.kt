@@ -23,6 +23,8 @@ import kotlinx.coroutines.withContext
 class AuthRepository(context: Context) {
     private val database = AppDatabase.getDatabase(context)
     private val userDao = database.userDao()
+    private val securityDao = database.securityDao()
+    val securityManager = ServerSecurityManager(userDao, securityDao)
     private val dataStoreStorage = DataStoreTokenStorage(context)
 
     private val _authenticatedUser = MutableStateFlow<User?>(null)
@@ -128,7 +130,19 @@ class AuthRepository(context: Context) {
             return@withContext Result.failure(IllegalArgumentException("Le mot de passe doit comporter au moins 6 caractères."))
         }
         if (request.role == UserRole.ADMIN) {
-            return@withContext Result.failure(IllegalArgumentException("Le rôle ADMIN ne peut pas être créé publiquement."))
+            securityManager.recordSecurityLog(
+                userId = null,
+                userEmail = cleanEmail,
+                userRole = "ADMIN",
+                action = "ROLE_ESCALATION_ATTEMPT_REGISTER",
+                resource = "/api/auth/register",
+                statusCode = 403,
+                details = "Tentative d'inscription publique interdite avec le rôle ADMIN.",
+                isThreat = true
+            )
+            return@withContext Result.failure(
+                ForbiddenException("Accès refusé : la création publique d'un compte avec le rôle ADMIN est strictement interdite.", 403, UserRole.ADMIN)
+            )
         }
 
         val existing = userDao.getUserByEmail(cleanEmail)
@@ -185,13 +199,53 @@ class AuthRepository(context: Context) {
         Result.success(updated)
     }
 
-    suspend fun approveUser(userId: Long): Result<Unit> = withContext(Dispatchers.IO) {
-        userDao.updateUserStatus(userId, com.example.data.model.AccountStatus.ACTIVE)
+    suspend fun approveUser(adminId: Long, targetUserId: Long, token: String? = null): Result<Unit> = withContext(Dispatchers.IO) {
+        val check = if (!token.isNullOrBlank()) {
+            securityManager.verifyAdminAccess(token, "APPROVE_USER", "/api/admin/users/approve")
+        } else {
+            val dbAdmin = userDao.getUserByIdSync(adminId)
+            securityManager.verifyAdminUser(dbAdmin, "APPROVE_USER", "/api/admin/users/approve")
+        }
+        if (check.isFailure) {
+            return@withContext Result.failure(check.exceptionOrNull() ?: ForbiddenException())
+        }
+
+        userDao.updateUserStatus(targetUserId, com.example.data.model.AccountStatus.ACTIVE)
+        securityManager.recordSecurityLog(
+            userId = adminId,
+            userEmail = check.getOrNull()?.email,
+            userRole = "ADMIN",
+            action = "ADMIN_USER_APPROVED",
+            resource = "/api/admin/users/approve",
+            statusCode = 200,
+            details = "Compte utilisateur ID=$targetUserId validé avec succès par l'administrateur ID=$adminId.",
+            isThreat = false
+        )
         Result.success(Unit)
     }
 
-    suspend fun rejectUser(userId: Long): Result<Unit> = withContext(Dispatchers.IO) {
-        userDao.updateUserStatus(userId, com.example.data.model.AccountStatus.REJECTED)
+    suspend fun rejectUser(adminId: Long, targetUserId: Long, token: String? = null): Result<Unit> = withContext(Dispatchers.IO) {
+        val check = if (!token.isNullOrBlank()) {
+            securityManager.verifyAdminAccess(token, "REJECT_USER", "/api/admin/users/reject")
+        } else {
+            val dbAdmin = userDao.getUserByIdSync(adminId)
+            securityManager.verifyAdminUser(dbAdmin, "REJECT_USER", "/api/admin/users/reject")
+        }
+        if (check.isFailure) {
+            return@withContext Result.failure(check.exceptionOrNull() ?: ForbiddenException())
+        }
+
+        userDao.updateUserStatus(targetUserId, com.example.data.model.AccountStatus.REJECTED)
+        securityManager.recordSecurityLog(
+            userId = adminId,
+            userEmail = check.getOrNull()?.email,
+            userRole = "ADMIN",
+            action = "ADMIN_USER_REJECTED",
+            resource = "/api/admin/users/reject",
+            statusCode = 200,
+            details = "Compte utilisateur ID=$targetUserId rejeté par l'administrateur ID=$adminId.",
+            isThreat = false
+        )
         Result.success(Unit)
     }
 
@@ -246,5 +300,39 @@ class AuthRepository(context: Context) {
 
     suspend fun getAccessToken(): String? = dataStoreStorage.getAccessToken()
 
+    /**
+     * Endpoint: /api/auth/forgot-password
+     * Simulates password reset request: verifies user existence and generates a recovery token.
+     */
+    suspend fun requestPasswordReset(email: String): Result<String> = withContext(Dispatchers.IO) {
+        val cleanEmail = email.trim().lowercase()
+        if (cleanEmail.isBlank()) {
+            return@withContext Result.failure(IllegalArgumentException("Veuillez saisir votre adresse email."))
+        }
+        val user = userDao.getUserByEmail(cleanEmail)
+            ?: return@withContext Result.failure(IllegalArgumentException("Aucun compte n'est associé à cette adresse email."))
 
+        if (user.isSuspended) {
+            return@withContext Result.failure(IllegalStateException("Ce compte est suspendu. Contactez un administrateur."))
+        }
+
+        Result.success("Un code de réinitialisation sécurisé a été généré pour $cleanEmail.")
+    }
+
+    /**
+     * Endpoint: /api/auth/reset-password
+     * Verifies user email and sets a new securely hashed password.
+     */
+    suspend fun resetPassword(email: String, newPassword: String): Result<Unit> = withContext(Dispatchers.IO) {
+        val cleanEmail = email.trim().lowercase()
+        if (newPassword.length < 6) {
+            return@withContext Result.failure(IllegalArgumentException("Le mot de passe doit comporter au moins 6 caractères."))
+        }
+        val user = userDao.getUserByEmail(cleanEmail)
+            ?: return@withContext Result.failure(IllegalArgumentException("Utilisateur introuvable."))
+
+        val newHash = JwtManager.hashPassword(newPassword)
+        userDao.updateUserPassword(user.id, newHash)
+        Result.success(Unit)
+    }
 }

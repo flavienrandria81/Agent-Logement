@@ -74,6 +74,7 @@ import androidx.compose.material3.TabRowDefaults.tabIndicatorOffset
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -99,6 +100,7 @@ import com.example.data.model.PropertyType
 import com.example.data.model.PropertyWithDetails
 import com.example.data.model.ReportStatus
 import com.example.data.model.ReportWithDetails
+import com.example.data.model.SecurityAuditLog
 import com.example.data.model.User
 import com.example.data.model.UserRole
 import com.example.data.model.VisitRequestWithDetails
@@ -127,6 +129,7 @@ fun AdminScreen(
     val allUsers by viewModel.allUsers.collectAsStateWithLifecycle()
     val pendingApprovalUsers by viewModel.pendingApprovalUsers.collectAsStateWithLifecycle()
     val visitRequests by viewModel.visitRequests.collectAsStateWithLifecycle()
+    val securityAuditLogs by viewModel.securityAuditLogs.collectAsStateWithLifecycle()
 
     var selectedAdminTab by remember { mutableIntStateOf(0) }
     var propertyToDelete by remember { mutableStateOf<Property?>(null) }
@@ -145,8 +148,16 @@ fun AdminScreen(
     var visitsStatusFilter by remember { mutableStateOf<VisitStatus?>(null) }
     var visitsSubTab by remember { mutableIntStateOf(0) }
 
+    // Search and filters for security logs tab
+    var securityThreatFilterOnly by remember { mutableStateOf(false) }
+
     // Règle stricte d'accès : Seul le rôle ADMIN authentifié peut accéder à cet écran
     if (currentUser?.role != UserRole.ADMIN) {
+        // Enregistrement automatique de la tentative d'accès interdite
+        LaunchedEffect(currentUser) {
+            viewModel.recordUnauthorizedAccessAttempt("/admin", currentUser?.role?.name ?: "ANONYMOUS")
+        }
+
         Column(
             modifier = modifier
                 .fillMaxSize()
@@ -171,24 +182,36 @@ fun AdminScreen(
             }
             Spacer(modifier = Modifier.height(Spacing.lg))
             Text(
-                text = "Accès Refusé",
-                style = MaterialTheme.typography.headlineSmall,
+                text = "Accès refusé : vous n'avez pas les autorisations nécessaires.",
+                style = MaterialTheme.typography.titleMedium,
                 fontWeight = FontWeight.Bold,
-                color = MaterialTheme.colorScheme.onBackground
+                color = DesignColors.Error,
+                textAlign = androidx.compose.ui.text.style.TextAlign.Center
             )
             Spacer(modifier = Modifier.height(Spacing.xs))
             Text(
-                text = "Cet espace de supervision est strictement réservé aux comptes avec le rôle Administrateur.",
+                text = "L'espace d'administration et la supervision globale sont strictement réservés aux comptes avec le rôle Administrateur. Cette tentative a été consignée dans le journal d'audit de sécurité.",
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 textAlign = androidx.compose.ui.text.style.TextAlign.Center
             )
             Spacer(modifier = Modifier.height(Spacing.xl))
-            OutlinedButton(
-                onClick = { viewModel.navigateToTab(AppTab.HOME) },
-                shape = RoundedCornerShape(CornerRadius.md)
-            ) {
-                Text("Retour à l'accueil", fontWeight = FontWeight.SemiBold)
+            Row(horizontalArrangement = Arrangement.spacedBy(Spacing.md)) {
+                OutlinedButton(
+                    onClick = { viewModel.navigateToTab(AppTab.HOME) },
+                    shape = RoundedCornerShape(CornerRadius.md)
+                ) {
+                    Text("Retour à l'espace autorisé", fontWeight = FontWeight.SemiBold)
+                }
+                if (currentUser == null) {
+                    Button(
+                        onClick = { viewModel.requestAuth("ADMIN_LOGIN") },
+                        shape = RoundedCornerShape(CornerRadius.md),
+                        colors = ButtonDefaults.buttonColors(containerColor = DesignColors.Error)
+                    ) {
+                        Text("Connexion Admin", fontWeight = FontWeight.Bold, color = Color.White)
+                    }
+                }
             }
         }
         return
@@ -343,6 +366,19 @@ fun AdminScreen(
                         text = "Signalements ($pendingReportsCount)",
                         fontWeight = if (selectedAdminTab == 4) FontWeight.Bold else FontWeight.Medium,
                         fontSize = 12.sp
+                    )
+                }
+            )
+            Tab(
+                selected = selectedAdminTab == 5,
+                onClick = { selectedAdminTab = 5 },
+                text = {
+                    val threatCount = securityAuditLogs.count { it.isThreat || it.statusCode in listOf(401, 403) }
+                    Text(
+                        text = "Sécurité & Audit (${securityAuditLogs.size})" + if (threatCount > 0) " • ⚠️ $threatCount" else "",
+                        fontWeight = if (selectedAdminTab == 5) FontWeight.Bold else FontWeight.Medium,
+                        fontSize = 12.sp,
+                        color = if (threatCount > 0 && selectedAdminTab == 5) DesignColors.Error else Color.Unspecified
                     )
                 }
             )
@@ -1067,6 +1103,136 @@ fun AdminScreen(
                     }
                 }
             }
+
+            // =========================================================================
+            // TAB 5 : SÉCURITÉ & AUDIT (JOURNAUX D'ACCÈS, TENTATIVES BLOQUÉES & POLITIQUES RBAC)
+            // =========================================================================
+            5 -> {
+                val displayedLogs = remember(securityAuditLogs, securityThreatFilterOnly) {
+                    if (securityThreatFilterOnly) {
+                        securityAuditLogs.filter { it.isThreat || it.statusCode in listOf(401, 403) }
+                    } else {
+                        securityAuditLogs
+                    }
+                }
+
+                val threatCount = remember(securityAuditLogs) {
+                    securityAuditLogs.count { it.isThreat || it.statusCode in listOf(401, 403) }
+                }
+
+                LazyColumn(
+                    contentPadding = PaddingValues(Spacing.lg),
+                    verticalArrangement = Arrangement.spacedBy(Spacing.md),
+                    modifier = Modifier.fillMaxSize().testTag("admin_security_logs_list")
+                ) {
+                    // Carte de synthèse de la politique de sécurité
+                    item {
+                        Card(
+                            shape = RoundedCornerShape(CornerRadius.md),
+                            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+                            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.15f)),
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Column(modifier = Modifier.padding(Spacing.md)) {
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Row(verticalAlignment = Alignment.CenterVertically) {
+                                        Surface(
+                                            shape = CircleShape,
+                                            color = if (threatCount > 0) DesignColors.Warning.copy(alpha = 0.15f) else DesignColors.Success.copy(alpha = 0.15f),
+                                            modifier = Modifier.size(34.dp)
+                                        ) {
+                                            Box(contentAlignment = Alignment.Center) {
+                                                Icon(
+                                                    imageVector = Icons.Default.Security,
+                                                    contentDescription = null,
+                                                    tint = if (threatCount > 0) DesignColors.Warning else DesignColors.Success,
+                                                    modifier = Modifier.size(18.dp)
+                                                )
+                                            }
+                                        }
+                                        Spacer(modifier = Modifier.width(Spacing.sm))
+                                        Column {
+                                            Text(
+                                                text = "Sécurité & Contrôle d'Accès",
+                                                fontWeight = FontWeight.Bold,
+                                                fontSize = 14.sp
+                                            )
+                                            Text(
+                                                text = "Protection Zero-Trust & Traçabilité Complète",
+                                                fontSize = 11.sp,
+                                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                                            )
+                                        }
+                                    }
+                                    StatusPill(
+                                        text = if (threatCount > 0) "$threatCount Menaces" else "Système Sûr",
+                                        backgroundColor = if (threatCount > 0) DesignColors.Warning.copy(alpha = 0.2f) else DesignColors.Success.copy(alpha = 0.2f),
+                                        contentColor = if (threatCount > 0) DesignColors.Warning else DesignColors.Success
+                                    )
+                                }
+
+                                Spacer(modifier = Modifier.height(Spacing.md))
+
+                                // Badges des mécanismes actifs
+                                Row(
+                                    modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                                    horizontalArrangement = Arrangement.spacedBy(Spacing.xs)
+                                ) {
+                                    SecurityFeatureBadge("HMAC-SHA256 JWT")
+                                    SecurityFeatureBadge("RBAC Room SQLite")
+                                    SecurityFeatureBadge("Hachage SHA-256")
+                                    SecurityFeatureBadge("Anti-Escalade Rôle")
+                                    SecurityFeatureBadge("Isolation des Requêtes")
+                                }
+                            }
+                        }
+                    }
+
+                    // Filtres d'audit
+                    item {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(Spacing.xs)
+                        ) {
+                            FilterChip(
+                                selected = !securityThreatFilterOnly,
+                                onClick = { securityThreatFilterOnly = false },
+                                label = { Text("Tous les journaux (${securityAuditLogs.size})", fontSize = 11.sp) },
+                                shape = RoundedCornerShape(CornerRadius.pill)
+                            )
+                            FilterChip(
+                                selected = securityThreatFilterOnly,
+                                onClick = { securityThreatFilterOnly = true },
+                                label = { Text("Menaces & Refus ($threatCount)", fontSize = 11.sp) },
+                                shape = RoundedCornerShape(CornerRadius.pill),
+                                colors = FilterChipDefaults.filterChipColors(
+                                    selectedContainerColor = DesignColors.Error.copy(alpha = 0.15f),
+                                    selectedLabelColor = DesignColors.Error
+                                )
+                            )
+                        }
+                    }
+
+                    if (displayedLogs.isEmpty()) {
+                        item {
+                            EmptyStateView(
+                                icon = Icons.Default.Security,
+                                title = "Aucun événement d'audit",
+                                description = "Aucune tentative d'accès interdite ni journal à afficher avec les filtres sélectionnés.",
+                                modifier = Modifier.fillMaxWidth().padding(Spacing.xxl)
+                            )
+                        }
+                    } else {
+                        items(displayedLogs, key = { it.id }) { log ->
+                            SecurityLogCard(log = log)
+                        }
+                    }
+                }
+            }
         }
     }
 
@@ -1487,3 +1653,123 @@ private fun UserManagementCard(
         }
     }
 }
+
+@Composable
+private fun SecurityFeatureBadge(label: String) {
+    Surface(
+        shape = RoundedCornerShape(CornerRadius.pill),
+        color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.6f),
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.3f))
+    ) {
+        Row(
+            modifier = Modifier.padding(horizontal = Spacing.sm, vertical = 3.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Icon(
+                imageVector = Icons.Default.CheckCircle,
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.primary,
+                modifier = Modifier.size(11.dp)
+            )
+            Spacer(modifier = Modifier.width(3.dp))
+            Text(
+                text = label,
+                fontSize = 10.sp,
+                fontWeight = FontWeight.Bold,
+                color = MaterialTheme.colorScheme.primary
+            )
+        }
+    }
+}
+
+@Composable
+private fun SecurityLogCard(log: SecurityAuditLog) {
+    val isThreat = log.isThreat || log.statusCode in listOf(401, 403)
+    val statusColor = when (log.statusCode) {
+        200 -> DesignColors.Success
+        401 -> DesignColors.Error
+        403 -> DesignColors.Error
+        else -> DesignColors.Warning
+    }
+
+    Card(
+        shape = RoundedCornerShape(CornerRadius.md),
+        colors = CardDefaults.cardColors(
+            containerColor = if (isThreat) DesignColors.Error.copy(alpha = 0.04f) else MaterialTheme.colorScheme.surface
+        ),
+        border = BorderStroke(
+            1.dp,
+            if (isThreat) DesignColors.Error.copy(alpha = 0.35f) else MaterialTheme.colorScheme.outline.copy(alpha = 0.15f)
+        ),
+        modifier = Modifier.fillMaxWidth().testTag("security_log_card_${log.id}")
+    ) {
+        Column(modifier = Modifier.padding(Spacing.md)) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(Spacing.xs)
+                ) {
+                    Surface(
+                        shape = RoundedCornerShape(CornerRadius.xs),
+                        color = statusColor.copy(alpha = 0.15f)
+                    ) {
+                        Text(
+                            text = "HTTP ${log.statusCode}",
+                            fontSize = 11.sp,
+                            fontWeight = FontWeight.ExtraBold,
+                            color = statusColor,
+                            modifier = Modifier.padding(horizontal = Spacing.xs, vertical = 2.dp)
+                        )
+                    }
+
+                    Text(
+                        text = log.action,
+                        fontWeight = FontWeight.Bold,
+                        fontSize = 13.sp,
+                        color = MaterialTheme.colorScheme.onSurface
+                    )
+                }
+
+                Text(
+                    text = java.text.SimpleDateFormat("dd/MM/yyyy HH:mm:ss", java.util.Locale.FRANCE).format(java.util.Date(log.timestamp)),
+                    fontSize = 10.sp,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+
+            Spacer(modifier = Modifier.height(Spacing.xs))
+
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(
+                    text = "Ressource : ${log.resource}",
+                    fontSize = 11.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    color = MaterialTheme.colorScheme.primary
+                )
+
+                Text(
+                    text = "Rôle: ${log.userRole ?: "ANONYMOUS"} ${if (!log.userEmail.isNullOrBlank()) "(${log.userEmail})" else ""}",
+                    fontSize = 11.sp,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+
+            Spacer(modifier = Modifier.height(Spacing.xs))
+
+            Text(
+                text = log.details,
+                fontSize = 12.sp,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+        }
+    }
+}
+

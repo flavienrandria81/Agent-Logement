@@ -1,11 +1,13 @@
 package com.example.ui.screens
 
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -25,6 +27,8 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ArrowForward
+import androidx.compose.material.icons.automirrored.filled.Login
 import androidx.compose.material.icons.automirrored.filled.TrendingUp
 import androidx.compose.material.icons.filled.Apartment
 import androidx.compose.material.icons.filled.CalendarMonth
@@ -34,6 +38,7 @@ import androidx.compose.material.icons.filled.Clear
 import androidx.compose.material.icons.filled.Business
 import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.filled.Lock
+import androidx.compose.material.icons.filled.Place
 import androidx.compose.material.icons.filled.Security
 import androidx.compose.material.icons.filled.HomeWork
 import androidx.compose.material.icons.filled.Map
@@ -83,15 +88,19 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.R
+import com.example.data.model.AvailabilityFilter
+import com.example.data.model.PropertyCategory
 import com.example.data.model.PropertyType
 import com.example.data.model.TransactionType
 import com.example.data.model.UserRole
 import com.example.ui.components.EmptyStateView
 import com.example.ui.components.FilterBottomSheet
 import com.example.ui.components.PropertyCard
+import com.example.ui.components.SearchableTextField
 import com.example.ui.components.SectionHeader
 import com.example.ui.theme.CornerRadius
 import com.example.ui.theme.DesignColors
+import com.example.ui.theme.Elevation
 import com.example.ui.theme.Spacing
 import com.example.ui.viewmodel.AppTab
 import com.example.ui.viewmodel.MainViewModel
@@ -132,20 +141,27 @@ fun HomeScreen(
 
     // Vérifier si un filtre personnalisé est actif
     val isFilteringActive = searchFilter.query.isNotBlank() ||
+            searchFilter.category != PropertyCategory.ALL ||
+            searchFilter.availability != AvailabilityFilter.AVAILABLE ||
             searchFilter.propertyType != null ||
             searchFilter.maxPrice != null ||
-            searchFilter.transactionType != null
+            searchFilter.transactionType != null ||
+            searchFilter.status != null
 
-    // Biens affichés : filtrés en direct si recherche/filtre actif, sinon populaires
-    val displayProperties = if (isFilteringActive) {
-        filteredProperties
-    } else {
-        publishedProperties.sortedByDescending { it.property.viewCount }
+    // Biens affichés : filtrés en direct si recherche/filtre actif, sinon populaires (mémorisé pour éviter tri répété)
+    val displayProperties = remember(isFilteringActive, filteredProperties, publishedProperties) {
+        if (isFilteringActive) {
+            filteredProperties
+        } else {
+            publishedProperties.sortedByDescending { it.property.viewCount }
+        }
     }
 
-    // Configuration des diapositives en haut selon le rôle
-    val slides = when (currentUser?.role) {
-        UserRole.OWNER -> listOf(
+    // Configuration des diapositives en haut selon le rôle (mémorisée pour éviter réallocations)
+    val userRole = currentUser?.role
+    val slides = remember(userRole) {
+        when (userRole) {
+            UserRole.OWNER -> listOf(
             HomeSlide(
                 id = "owner_create",
                 imageRes = R.drawable.hero_real_estate,
@@ -280,6 +296,20 @@ fun HomeScreen(
                 }
             ),
             HomeSlide(
+                id = "madagascar_map",
+                imageRes = R.drawable.hero_real_estate,
+                badge = "CARTE INTERACTIVE",
+                badgeColor = DesignColors.Primary,
+                title = "Explorez Madagascar sur la Carte",
+                subtitle = "Antananarivo, Nosy Be, Tamatave, Majunga... Localisez chaque bien en temps réel.",
+                ctaText = "Ouvrir la carte",
+                ctaIcon = Icons.Default.Map,
+                onClick = {
+                    viewModel.setSearchDisplayMode(SearchDisplayMode.MAP)
+                    viewModel.navigateToTab(AppTab.SEARCH)
+                }
+            ),
+            HomeSlide(
                 id = "user_search",
                 imageRes = R.drawable.hero_real_estate,
                 badge = "IMMOBILIER VÉRIFIÉ 100%",
@@ -302,6 +332,7 @@ fun HomeScreen(
                 onClick = { viewModel.navigateToTab(AppTab.VISITS) }
             )
         )
+        }
     }
 
     val pagerState = rememberPagerState(pageCount = { slides.size })
@@ -317,15 +348,20 @@ fun HomeScreen(
         }
     }
 
-    LazyColumn(
-        modifier = modifier
-            .fillMaxSize()
-            .background(MaterialTheme.colorScheme.background)
-            .testTag("home_screen_scroll"),
-        contentPadding = PaddingValues(bottom = Spacing.xxxl)
-    ) {
+    BoxWithConstraints(modifier = modifier.fillMaxSize()) {
+        val isTwoColumns = maxWidth >= 600.dp
+        val chunkedProperties = remember(displayProperties) { displayProperties.chunked(2) }
+
+        LazyColumn(
+            modifier = Modifier
+                .fillMaxSize()
+                .background(MaterialTheme.colorScheme.background)
+                .testTag("home_screen_scroll"),
+            contentPadding = PaddingValues(bottom = Spacing.xxxl)
+        ) {
         // Welcome Header Bar avec Logo épuré (symbole uniquement) et Persona
         item {
+            val isSmallScreen = maxWidth < 400.dp
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -333,11 +369,14 @@ fun HomeScreen(
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
+                Row(
+                    modifier = Modifier.weight(1f, fill = false),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
                     Surface(
                         shape = RoundedCornerShape(CornerRadius.sm),
                         color = MaterialTheme.colorScheme.surface,
-                        modifier = Modifier.size(42.dp)
+                        modifier = Modifier.size(if (isSmallScreen) 36.dp else 42.dp)
                     ) {
                         Image(
                             painter = painterResource(id = R.drawable.apex_realty_logo),
@@ -351,46 +390,81 @@ fun HomeScreen(
 
                     Spacer(modifier = Modifier.width(Spacing.sm))
 
-                    Column {
-                        val greetingTitle = when (currentUser?.role) {
-                            UserRole.OWNER -> "Bonjour 👋"
-                            UserRole.AGENT -> "Bonjour 👋"
-                            UserRole.ADMIN -> "Bonjour 👋"
-                            else -> "Bonjour 👋"
+                    Column(modifier = Modifier.weight(1f, fill = false)) {
+                        val greetingTitle = when {
+                            !isAuthenticated -> "Bienvenue sur MadaImmo 👋"
+                            currentUser?.role == UserRole.OWNER -> "Bonjour ${currentUser?.firstName ?: ""} 👋"
+                            currentUser?.role == UserRole.AGENT -> "Bonjour ${currentUser?.firstName ?: ""} 👋"
+                            currentUser?.role == UserRole.ADMIN -> "Bonjour ${currentUser?.firstName ?: ""} 👋"
+                            else -> "Bonjour ${currentUser?.firstName ?: ""} 👋"
                         }
-                        val greetingSubtitle = when (currentUser?.role) {
-                            UserRole.OWNER -> "Gérez vos biens"
-                            UserRole.AGENT -> "Votre activité immobilière"
-                            UserRole.ADMIN -> "Tableau de bord de la plateforme"
+                        val greetingSubtitle = when {
+                            !isAuthenticated -> "Consultez librement nos annonces"
+                            currentUser?.role == UserRole.OWNER -> "Gérez vos biens"
+                            currentUser?.role == UserRole.AGENT -> "Votre activité immobilière"
+                            currentUser?.role == UserRole.ADMIN -> "Supervision de la plateforme"
                             else -> "Trouvez votre prochain logement"
                         }
 
                         Text(
-                            text = "$greetingTitle ${currentUser?.firstName ?: ""}".trim(),
-                            style = MaterialTheme.typography.titleMedium,
+                            text = greetingTitle,
+                            style = if (isSmallScreen) MaterialTheme.typography.titleSmall else MaterialTheme.typography.titleMedium,
                             fontWeight = FontWeight.Bold,
-                            color = MaterialTheme.colorScheme.onBackground
+                            color = MaterialTheme.colorScheme.onBackground,
+                            maxLines = 1,
+                            overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis
                         )
                         Text(
                             text = greetingSubtitle,
                             style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            maxLines = 1,
+                            overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis
                         )
                     }
                 }
 
-                Surface(
-                    shape = RoundedCornerShape(CornerRadius.pill),
-                    color = DesignColors.PrimaryContainer,
-                    modifier = Modifier.clickable { viewModel.navigateToTab(AppTab.PROFILE) }
-                ) {
-                    Text(
-                        text = currentUser?.role?.name ?: "USER",
-                        color = DesignColors.Primary,
-                        fontSize = 10.sp,
-                        fontWeight = FontWeight.ExtraBold,
-                        modifier = Modifier.padding(horizontal = Spacing.md, vertical = Spacing.xs)
-                    )
+                Spacer(modifier = Modifier.width(Spacing.xs))
+
+                if (!isAuthenticated) {
+                    Button(
+                        onClick = { viewModel.requestAuth("LOGIN") },
+                        shape = RoundedCornerShape(CornerRadius.pill),
+                        colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.primary),
+                        contentPadding = PaddingValues(
+                            horizontal = if (isSmallScreen) Spacing.sm else Spacing.md,
+                            vertical = Spacing.xs
+                        ),
+                        modifier = Modifier
+                            .testTag("home_header_login_btn")
+                    ) {
+                        Icon(
+                            Icons.AutoMirrored.Filled.Login,
+                            contentDescription = null,
+                            modifier = Modifier.size(15.dp)
+                        )
+                        Spacer(modifier = Modifier.width(4.dp))
+                        Text(
+                            text = "Connexion",
+                            fontSize = if (isSmallScreen) 11.sp else 12.sp,
+                            fontWeight = FontWeight.Bold,
+                            maxLines = 1
+                        )
+                    }
+                } else {
+                    Surface(
+                        shape = RoundedCornerShape(CornerRadius.pill),
+                        color = DesignColors.PrimaryContainer,
+                        modifier = Modifier.clickable { viewModel.navigateToTab(AppTab.PROFILE) }
+                    ) {
+                        Text(
+                            text = currentUser?.role?.name ?: "USER",
+                            color = DesignColors.Primary,
+                            fontSize = 10.sp,
+                            fontWeight = FontWeight.ExtraBold,
+                            modifier = Modifier.padding(horizontal = Spacing.md, vertical = Spacing.xs)
+                        )
+                    }
                 }
             }
         }
@@ -405,73 +479,23 @@ fun HomeScreen(
                     .padding(horizontal = Spacing.lg)
                     .padding(bottom = Spacing.md)
             ) {
-                // Champ de recherche moderne
-                OutlinedTextField(
-                    value = searchFilter.query,
-                    onValueChange = { viewModel.updateSearchQuery(it) },
-                    placeholder = {
-                        Text(
-                            "Rechercher par ville, quartier, mot-clé...",
-                            fontSize = 13.sp,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                    },
-                    leadingIcon = {
-                        Icon(
-                            Icons.Default.Search,
-                            contentDescription = "Rechercher",
-                            tint = MaterialTheme.colorScheme.primary,
-                            modifier = Modifier.size(20.dp)
-                        )
-                    },
-                    trailingIcon = {
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            if (searchFilter.query.isNotEmpty()) {
-                                IconButton(
-                                    onClick = { viewModel.updateSearchQuery("") },
-                                    modifier = Modifier.size(32.dp)
-                                ) {
-                                    Icon(
-                                        Icons.Default.Clear,
-                                        contentDescription = "Effacer la recherche",
-                                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                                        modifier = Modifier.size(18.dp)
-                                    )
-                                }
-                            }
-                            IconButton(
-                                onClick = { showFilterSheet = true },
-                                modifier = Modifier.size(36.dp)
-                            ) {
-                                Icon(
-                                    Icons.Default.Tune,
-                                    contentDescription = "Tous les filtres",
-                                    tint = if (searchFilter.maxPrice != null || searchFilter.propertyType != null) {
-                                        MaterialTheme.colorScheme.primary
-                                    } else {
-                                        MaterialTheme.colorScheme.onSurfaceVariant
-                                    },
-                                    modifier = Modifier.size(20.dp)
-                                )
-                            }
-                        }
-                    },
-                    singleLine = true,
-                    shape = RoundedCornerShape(CornerRadius.lg),
-                    colors = OutlinedTextFieldDefaults.colors(
-                        focusedContainerColor = MaterialTheme.colorScheme.surface,
-                        unfocusedContainerColor = MaterialTheme.colorScheme.surface,
-                        focusedBorderColor = MaterialTheme.colorScheme.primary,
-                        unfocusedBorderColor = MaterialTheme.colorScheme.outline.copy(alpha = 0.25f)
-                    ),
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .testTag("home_search_bar")
+                // Champ de recherche SearchableTextField avec filtrage par ville ou mot-clé
+                SearchableTextField(
+                    query = searchFilter.query,
+                    onQueryChange = { viewModel.searchByCityOrKeyword(it) },
+                    onClearQuery = { viewModel.updateSearchQuery("") },
+                    onFilterClick = { showFilterSheet = true },
+                    isFilterActive = searchFilter.maxPrice != null || searchFilter.propertyType != null,
+                    placeholderText = "Rechercher par ville ou mot-clé (ex: Antananarivo, piscine...)",
+                    showQuickSuggestions = true,
+                    quickCities = listOf("Antananarivo", "Nosy Be", "Toamasina", "Mahajanga"),
+                    quickKeywords = listOf("Piscine", "Jardin", "Terrasse", "Balcon", "Meublé"),
+                    modifier = Modifier.fillMaxWidth()
                 )
 
                 Spacer(modifier = Modifier.height(Spacing.xs))
 
-                // Filtres rapides : Type de logement (Appartement, Maison) et Budget
+                // Ligne 1 : Catégories de biens (Tous, Maisons, Appartements, Terrains) & Budget
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -479,69 +503,36 @@ fun HomeScreen(
                     horizontalArrangement = Arrangement.spacedBy(Spacing.xs),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    // Filtre rapide : Appartement
-                    val isApartmentSelected = searchFilter.propertyType == PropertyType.APARTMENT
-                    FilterChip(
-                        selected = isApartmentSelected,
-                        onClick = {
-                            viewModel.updatePropertyType(if (isApartmentSelected) null else PropertyType.APARTMENT)
-                        },
-                        leadingIcon = {
-                            Icon(
-                                Icons.Default.Apartment,
-                                contentDescription = null,
-                                modifier = Modifier.size(16.dp),
-                                tint = if (isApartmentSelected) Color.White else MaterialTheme.colorScheme.primary
-                            )
-                        },
-                        label = { Text("Appartement", fontSize = 12.sp, fontWeight = FontWeight.SemiBold) },
-                        colors = FilterChipDefaults.filterChipColors(
-                            selectedContainerColor = MaterialTheme.colorScheme.primary,
-                            selectedLabelColor = Color.White
-                        ),
-                        shape = RoundedCornerShape(CornerRadius.pill),
-                        modifier = Modifier.testTag("home_filter_chip_apartment")
-                    )
-
-                    // Filtre rapide : Maison
-                    val isHouseSelected = searchFilter.propertyType == PropertyType.HOUSE
-                    FilterChip(
-                        selected = isHouseSelected,
-                        onClick = {
-                            viewModel.updatePropertyType(if (isHouseSelected) null else PropertyType.HOUSE)
-                        },
-                        leadingIcon = {
-                            Icon(
-                                Icons.Default.Home,
-                                contentDescription = null,
-                                modifier = Modifier.size(16.dp),
-                                tint = if (isHouseSelected) Color.White else MaterialTheme.colorScheme.primary
-                            )
-                        },
-                        label = { Text("Maison", fontSize = 12.sp, fontWeight = FontWeight.SemiBold) },
-                        colors = FilterChipDefaults.filterChipColors(
-                            selectedContainerColor = MaterialTheme.colorScheme.primary,
-                            selectedLabelColor = Color.White
-                        ),
-                        shape = RoundedCornerShape(CornerRadius.pill),
-                        modifier = Modifier.testTag("home_filter_chip_house")
-                    )
-
-                    // Filtre rapide : Terrain
-                    val isLandSelected = searchFilter.propertyType == PropertyType.LAND
-                    FilterChip(
-                        selected = isLandSelected,
-                        onClick = {
-                            viewModel.updatePropertyType(if (isLandSelected) null else PropertyType.LAND)
-                        },
-                        label = { Text("Terrain", fontSize = 12.sp, fontWeight = FontWeight.SemiBold) },
-                        colors = FilterChipDefaults.filterChipColors(
-                            selectedContainerColor = MaterialTheme.colorScheme.primary,
-                            selectedLabelColor = Color.White
-                        ),
-                        shape = RoundedCornerShape(CornerRadius.pill),
-                        modifier = Modifier.testTag("home_filter_chip_land")
-                    )
+                    PropertyCategory.entries.forEach { cat ->
+                        val isCatSelected = searchFilter.category == cat
+                        FilterChip(
+                            selected = isCatSelected,
+                            onClick = { viewModel.updateCategory(cat) },
+                            leadingIcon = {
+                                val icon = when (cat) {
+                                    PropertyCategory.ALL -> Icons.Default.Search
+                                    PropertyCategory.HOUSES -> Icons.Default.Home
+                                    PropertyCategory.APARTMENTS -> Icons.Default.Apartment
+                                    PropertyCategory.LANDS -> Icons.Default.Place
+                                    PropertyCategory.COMMERCIAL -> Icons.Default.Business
+                                }
+                                Icon(
+                                    icon,
+                                    contentDescription = null,
+                                    modifier = Modifier.size(15.dp),
+                                    tint = if (isCatSelected) Color.White else MaterialTheme.colorScheme.primary
+                                )
+                            },
+                            label = { Text(cat.label, fontSize = 12.sp, fontWeight = if (isCatSelected) FontWeight.Bold else FontWeight.Medium) },
+                            colors = FilterChipDefaults.filterChipColors(
+                                selectedContainerColor = MaterialTheme.colorScheme.primary,
+                                selectedLabelColor = Color.White
+                            ),
+                            border = BorderStroke(1.dp, if (isCatSelected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outline.copy(alpha = 0.2f)),
+                            shape = RoundedCornerShape(CornerRadius.pill),
+                            modifier = Modifier.testTag("home_cat_${cat.name.lowercase()}")
+                        )
+                    }
 
                     // Filtre rapide : Budget
                     val isBudgetActive = searchFilter.maxPrice != null
@@ -552,13 +543,17 @@ fun HomeScreen(
                             Icon(
                                 Icons.Default.Tune,
                                 contentDescription = null,
-                                modifier = Modifier.size(16.dp),
+                                modifier = Modifier.size(15.dp),
                                 tint = if (isBudgetActive) Color.White else DesignColors.Secondary
                             )
                         },
                         label = {
+                            val priceText = searchFilter.maxPrice?.let {
+                                if (it >= 1_000_000) "${(it / 1_000_000).toLong()}M Ar"
+                                else "${String.format("%,d", it.toLong()).replace(',', ' ')} Ar"
+                            }
                             Text(
-                                if (isBudgetActive) "Max ${searchFilter.maxPrice!!.toInt()} €" else "Budget max",
+                                if (isBudgetActive) "Max $priceText" else "Budget max",
                                 fontSize = 12.sp,
                                 fontWeight = FontWeight.SemiBold
                             )
@@ -567,39 +562,17 @@ fun HomeScreen(
                             selectedContainerColor = DesignColors.Secondary,
                             selectedLabelColor = Color.White
                         ),
+                        border = BorderStroke(1.dp, if (isBudgetActive) DesignColors.Secondary else MaterialTheme.colorScheme.outline.copy(alpha = 0.2f)),
                         shape = RoundedCornerShape(CornerRadius.pill),
                         modifier = Modifier.testTag("home_filter_chip_budget")
                     )
 
-                    // Paliers de budget directs
-                    val budgetPresets = listOf(
-                        800.0 to "≤ 800 €",
-                        1500.0 to "≤ 1 500 €",
-                        300000.0 to "≤ 300 k€"
-                    )
-                    budgetPresets.forEach { (price, label) ->
-                        val isPresetSelected = searchFilter.maxPrice == price
-                        FilterChip(
-                            selected = isPresetSelected,
-                            onClick = {
-                                viewModel.updateMaxPrice(if (isPresetSelected) null else price)
-                            },
-                            label = { Text(label, fontSize = 11.sp) },
-                            colors = FilterChipDefaults.filterChipColors(
-                                selectedContainerColor = MaterialTheme.colorScheme.secondaryContainer,
-                                selectedLabelColor = MaterialTheme.colorScheme.onSecondaryContainer
-                            ),
-                            shape = RoundedCornerShape(CornerRadius.pill)
-                        )
-                    }
-
-                    // Bouton Réinitialiser si des filtres sont actifs
                     if (isFilteringActive) {
                         SuggestionChip(
                             onClick = { viewModel.clearSearchFilters() },
                             label = { Text("Effacer filtres ✕", fontSize = 11.sp, color = DesignColors.Error) },
                             colors = SuggestionChipDefaults.suggestionChipColors(
-                                containerColor = DesignColors.Error.copy(alpha = 0.1f)
+                                containerColor = DesignColors.Error.copy(alpha = 0.12f)
                             ),
                             shape = RoundedCornerShape(CornerRadius.pill),
                             border = null,
@@ -607,6 +580,41 @@ fun HomeScreen(
                         )
                     }
                 }
+
+                Spacer(modifier = Modifier.height(Spacing.xs))
+
+                // Ligne 2 : Mode de transaction et Disponibilité (Disponibles, À vendre, À louer, Vendus, Loués, Historique)
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .horizontalScroll(rememberScrollState()),
+                    horizontalArrangement = Arrangement.spacedBy(Spacing.xs),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    AvailabilityFilter.entries.forEach { avail ->
+                        val isAvailSelected = searchFilter.availability == avail
+                        FilterChip(
+                            selected = isAvailSelected,
+                            onClick = { viewModel.updateAvailability(avail) },
+                            label = { Text(avail.label, fontSize = 11.sp, fontWeight = if (isAvailSelected) FontWeight.Bold else FontWeight.Medium) },
+                            colors = FilterChipDefaults.filterChipColors(
+                                selectedContainerColor = when (avail) {
+                                    AvailabilityFilter.FOR_SALE -> DesignColors.Sale
+                                    AvailabilityFilter.FOR_RENT -> DesignColors.Rent
+                                    AvailabilityFilter.SOLD -> DesignColors.Sold
+                                    AvailabilityFilter.RENTED -> DesignColors.Rented
+                                    AvailabilityFilter.HISTORY -> Color(0xFF475569)
+                                    else -> MaterialTheme.colorScheme.primary
+                                },
+                                selectedLabelColor = Color.White
+                            ),
+                            border = BorderStroke(1.dp, if (isAvailSelected) Color.Transparent else MaterialTheme.colorScheme.outline.copy(alpha = 0.18f)),
+                            shape = RoundedCornerShape(CornerRadius.pill),
+                            modifier = Modifier.testTag("home_avail_${avail.name.lowercase()}")
+                        )
+                    }
+                }
+
 
                 // Bannière de statut si recherche active
                 if (isFilteringActive) {
@@ -630,7 +638,10 @@ fun HomeScreen(
                                 color = MaterialTheme.colorScheme.onPrimaryContainer
                             )
                             TextButton(
-                                onClick = { viewModel.navigateToTab(AppTab.SEARCH) },
+                                onClick = {
+                                    viewModel.setSearchDisplayMode(SearchDisplayMode.MAP)
+                                    viewModel.navigateToTab(AppTab.SEARCH)
+                                },
                                 contentPadding = PaddingValues(horizontal = Spacing.xs, vertical = 0.dp)
                             ) {
                                 Icon(Icons.Default.Map, contentDescription = null, modifier = Modifier.size(14.dp))
@@ -827,269 +838,397 @@ fun HomeScreen(
         }
 
         // =========================================================================
-        // ACCÈS DIRECT AUX ESPACES PROFESSIONNELS & OPÉRATIONS CRUD
+        // ESPACES PROFESSIONNELS & GESTION (Accès rapide aux portails métier)
         // =========================================================================
         item {
-            Card(
-                shape = RoundedCornerShape(CornerRadius.lg),
-                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-                border = androidx.compose.foundation.BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.35f)),
-                elevation = CardDefaults.cardElevation(defaultElevation = Elevation.low),
+            Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = Spacing.lg, vertical = Spacing.md)
-                    .testTag("home_crud_spaces_card")
+                    .padding(top = Spacing.md)
             ) {
-                Column(modifier = Modifier.padding(Spacing.md)) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = Spacing.lg, vertical = Spacing.xs),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(
+                        text = "Espaces Métier & Portails",
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.Bold,
+                        color = MaterialTheme.colorScheme.onBackground
+                    )
+                    Text(
+                        text = "Accès rapide",
+                        style = MaterialTheme.typography.labelMedium,
+                        color = MaterialTheme.colorScheme.primary,
+                        fontWeight = FontWeight.SemiBold
+                    )
+                }
+
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .horizontalScroll(rememberScrollState())
+                        .padding(horizontal = Spacing.lg, vertical = Spacing.xs),
+                    horizontalArrangement = Arrangement.spacedBy(Spacing.sm)
+                ) {
+                    // Carte Portail Admin
+                    Card(
+                        shape = RoundedCornerShape(CornerRadius.md),
+                        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+                        border = BorderStroke(1.dp, DesignColors.Primary.copy(alpha = 0.35f)),
+                        elevation = CardDefaults.cardElevation(defaultElevation = Elevation.low),
+                        modifier = Modifier
+                            .width(180.dp)
+                            .clickable {
+                                if (currentUser?.role != UserRole.ADMIN) {
+                                    viewModel.login("sophie.bernard@logement-admin.fr", "admin123")
+                                }
+                                viewModel.navigateToTab(AppTab.ADMIN)
+                            }
+                            .testTag("home_shortcut_admin_btn")
                     ) {
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            Surface(
-                                shape = CircleShape,
-                                color = MaterialTheme.colorScheme.primary.copy(alpha = 0.15f),
-                                modifier = Modifier.size(32.dp)
+                        Column(modifier = Modifier.padding(Spacing.md)) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
                             ) {
-                                Box(contentAlignment = Alignment.Center) {
-                                    Icon(
-                                        Icons.Default.Security,
-                                        contentDescription = null,
-                                        tint = MaterialTheme.colorScheme.primary,
-                                        modifier = Modifier.size(18.dp)
+                                Surface(
+                                    shape = CircleShape,
+                                    color = DesignColors.Primary.copy(alpha = 0.12f),
+                                    modifier = Modifier.size(34.dp)
+                                ) {
+                                    Box(contentAlignment = Alignment.Center) {
+                                        Icon(
+                                            Icons.Default.Security,
+                                            contentDescription = null,
+                                            tint = DesignColors.Primary,
+                                            modifier = Modifier.size(18.dp)
+                                        )
+                                    }
+                                }
+                                Surface(
+                                    shape = RoundedCornerShape(CornerRadius.pill),
+                                    color = DesignColors.PrimaryContainer
+                                ) {
+                                    Text(
+                                        text = "SUPERVISION",
+                                        fontSize = 8.sp,
+                                        fontWeight = FontWeight.ExtraBold,
+                                        color = DesignColors.Primary,
+                                        modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
                                     )
                                 }
                             }
-                            Spacer(modifier = Modifier.width(Spacing.xs))
-                            Column {
-                                Text(
-                                    text = "Espaces Métier & Gestion CRUD",
-                                    style = MaterialTheme.typography.titleMedium,
-                                    fontWeight = FontWeight.Bold,
-                                    color = MaterialTheme.colorScheme.onSurface
-                                )
-                                Text(
-                                    text = "Accédez aux opérations CRUD selon chaque rôle :",
-                                    style = MaterialTheme.typography.bodySmall,
-                                    fontSize = 11.sp,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                                )
-                            }
+                            Spacer(modifier = Modifier.height(Spacing.sm))
+                            Text(
+                                text = "Administrateur",
+                                style = MaterialTheme.typography.titleSmall,
+                                fontWeight = FontWeight.Bold,
+                                color = MaterialTheme.colorScheme.onSurface
+                            )
+                            Text(
+                                text = "Modération, CRUD & stats",
+                                style = MaterialTheme.typography.bodySmall,
+                                fontSize = 11.sp,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
                         }
                     }
 
-                    Spacer(modifier = Modifier.height(Spacing.sm))
-
-                    Column(verticalArrangement = Arrangement.spacedBy(Spacing.xs)) {
-                        // 1. Bouton Espace ADMIN
-                        Surface(
-                            shape = RoundedCornerShape(CornerRadius.sm),
-                            color = DesignColors.PrimaryContainer.copy(alpha = 0.5f),
-                            border = androidx.compose.foundation.BorderStroke(1.dp, DesignColors.Primary.copy(alpha = 0.35f)),
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .clickable {
-                                    if (currentUser?.role != UserRole.ADMIN) {
-                                        viewModel.login("sophie.bernard@logement-admin.fr", "admin123")
-                                    }
-                                    viewModel.navigateToTab(AppTab.ADMIN)
+                    // Carte Espace Propriétaire
+                    Card(
+                        shape = RoundedCornerShape(CornerRadius.md),
+                        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+                        border = BorderStroke(1.dp, DesignColors.Accent.copy(alpha = 0.35f)),
+                        elevation = CardDefaults.cardElevation(defaultElevation = Elevation.low),
+                        modifier = Modifier
+                            .width(180.dp)
+                            .clickable {
+                                if (currentUser?.role != UserRole.OWNER) {
+                                    viewModel.login("claire.martin@proprietaire.fr", "password123")
                                 }
-                                .testTag("home_shortcut_admin_btn")
-                        ) {
+                                viewModel.navigateToTab(AppTab.MY_PROPERTIES)
+                            }
+                            .testTag("home_shortcut_owner_btn")
+                    ) {
+                        Column(modifier = Modifier.padding(Spacing.md)) {
                             Row(
-                                modifier = Modifier.padding(horizontal = Spacing.sm, vertical = 8.dp),
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
-                                Text("👑", fontSize = 18.sp)
-                                Spacer(modifier = Modifier.width(Spacing.sm))
-                                Column(modifier = Modifier.weight(1f)) {
-                                    Row(verticalAlignment = Alignment.CenterVertically) {
-                                        Text("ADMINISTRATEUR", fontWeight = FontWeight.Bold, fontSize = 12.sp, color = DesignColors.Primary)
-                                        Spacer(modifier = Modifier.width(4.dp))
-                                        Surface(
-                                            shape = RoundedCornerShape(CornerRadius.pill),
-                                            color = DesignColors.Primary
-                                        ) {
-                                            Text(
-                                                "CRUD COMPLET",
-                                                color = Color.White,
-                                                fontSize = 9.sp,
-                                                fontWeight = FontWeight.Bold,
-                                                modifier = Modifier.padding(horizontal = 4.dp, vertical = 1.dp)
-                                            )
-                                        }
+                                Surface(
+                                    shape = CircleShape,
+                                    color = DesignColors.Accent.copy(alpha = 0.12f),
+                                    modifier = Modifier.size(34.dp)
+                                ) {
+                                    Box(contentAlignment = Alignment.Center) {
+                                        Icon(
+                                            Icons.Default.HomeWork,
+                                            contentDescription = null,
+                                            tint = DesignColors.Accent,
+                                            modifier = Modifier.size(18.dp)
+                                        )
                                     }
-                                    Text("Gestion annonces (modérer, éditer, supprimer), utilisateurs, visites & graphiques", fontSize = 10.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
                                 }
-                                Icon(Icons.Default.ChevronRight, contentDescription = null, tint = DesignColors.Primary, modifier = Modifier.size(18.dp))
+                                Surface(
+                                    shape = RoundedCornerShape(CornerRadius.pill),
+                                    color = DesignColors.AccentContainer
+                                ) {
+                                    Text(
+                                        text = "BAILLEUR",
+                                        fontSize = 8.sp,
+                                        fontWeight = FontWeight.ExtraBold,
+                                        color = DesignColors.Accent,
+                                        modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
+                                    )
+                                }
                             }
+                            Spacer(modifier = Modifier.height(Spacing.sm))
+                            Text(
+                                text = "Propriétaire",
+                                style = MaterialTheme.typography.titleSmall,
+                                fontWeight = FontWeight.Bold,
+                                color = MaterialTheme.colorScheme.onSurface
+                            )
+                            Text(
+                                text = "Mes biens & locataires",
+                                style = MaterialTheme.typography.bodySmall,
+                                fontSize = 11.sp,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
                         }
+                    }
 
-                        // 2. Bouton Espace OWNER (Mes biens)
-                        Surface(
-                            shape = RoundedCornerShape(CornerRadius.sm),
-                            color = DesignColors.Accent.copy(alpha = 0.1f),
-                            border = androidx.compose.foundation.BorderStroke(1.dp, DesignColors.Accent.copy(alpha = 0.35f)),
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .clickable {
-                                    if (currentUser?.role != UserRole.OWNER) {
-                                        viewModel.login("claire.martin@proprietaire.fr", "password123")
-                                    }
-                                    viewModel.navigateToTab(AppTab.MY_PROPERTIES)
+                    // Carte Espace Agent Immobilier
+                    Card(
+                        shape = RoundedCornerShape(CornerRadius.md),
+                        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+                        border = BorderStroke(1.dp, DesignColors.Secondary.copy(alpha = 0.35f)),
+                        elevation = CardDefaults.cardElevation(defaultElevation = Elevation.low),
+                        modifier = Modifier
+                            .width(180.dp)
+                            .clickable {
+                                if (currentUser?.role != UserRole.AGENT) {
+                                    viewModel.login("marc.lefebvre@agence-horizon.fr", "password123")
                                 }
-                                .testTag("home_shortcut_owner_btn")
-                        ) {
+                                viewModel.navigateToTab(AppTab.MY_PROPERTIES)
+                            }
+                            .testTag("home_shortcut_agent_btn")
+                    ) {
+                        Column(modifier = Modifier.padding(Spacing.md)) {
                             Row(
-                                modifier = Modifier.padding(horizontal = Spacing.sm, vertical = 8.dp),
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
-                                Text("🏡", fontSize = 18.sp)
-                                Spacer(modifier = Modifier.width(Spacing.sm))
-                                Column(modifier = Modifier.weight(1f)) {
-                                    Row(verticalAlignment = Alignment.CenterVertically) {
-                                        Text("PROPRIÉTAIRE (Mes biens)", fontWeight = FontWeight.Bold, fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurface)
-                                        Spacer(modifier = Modifier.width(4.dp))
-                                        Surface(
-                                            shape = RoundedCornerShape(CornerRadius.pill),
-                                            color = DesignColors.Accent
-                                        ) {
-                                            Text(
-                                                "CRUD BIENS",
-                                                color = Color.White,
-                                                fontSize = 9.sp,
-                                                fontWeight = FontWeight.Bold,
-                                                modifier = Modifier.padding(horizontal = 4.dp, vertical = 1.dp)
-                                            )
-                                        }
+                                Surface(
+                                    shape = CircleShape,
+                                    color = DesignColors.Secondary.copy(alpha = 0.12f),
+                                    modifier = Modifier.size(34.dp)
+                                ) {
+                                    Box(contentAlignment = Alignment.Center) {
+                                        Icon(
+                                            Icons.Default.Apartment,
+                                            contentDescription = null,
+                                            tint = DesignColors.Secondary,
+                                            modifier = Modifier.size(18.dp)
+                                        )
                                     }
-                                    Text("Consulter mes biens, bouton Ajouter un bien, Modifier et Supprimer (Room)", fontSize = 10.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
                                 }
-                                Icon(Icons.Default.ChevronRight, contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(18.dp))
+                                Surface(
+                                    shape = RoundedCornerShape(CornerRadius.pill),
+                                    color = DesignColors.SecondaryContainer
+                                ) {
+                                    Text(
+                                        text = "AGENCE",
+                                        fontSize = 8.sp,
+                                        fontWeight = FontWeight.ExtraBold,
+                                        color = DesignColors.Secondary,
+                                        modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
+                                    )
+                                }
                             }
-                        }
-
-                        // 3. Bouton Espace AGENT (Mes mandats)
-                        Surface(
-                            shape = RoundedCornerShape(CornerRadius.sm),
-                            color = DesignColors.Secondary.copy(alpha = 0.1f),
-                            border = androidx.compose.foundation.BorderStroke(1.dp, DesignColors.Secondary.copy(alpha = 0.35f)),
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .clickable {
-                                    if (currentUser?.role != UserRole.AGENT) {
-                                        viewModel.login("marc.lefebvre@agence-horizon.fr", "password123")
-                                    }
-                                    viewModel.navigateToTab(AppTab.MY_PROPERTIES)
-                                }
-                                .testTag("home_shortcut_agent_btn")
-                        ) {
-                            Row(
-                                modifier = Modifier.padding(horizontal = Spacing.sm, vertical = 8.dp),
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
-                                Text("🏢", fontSize = 18.sp)
-                                Spacer(modifier = Modifier.width(Spacing.sm))
-                                Column(modifier = Modifier.weight(1f)) {
-                                    Row(verticalAlignment = Alignment.CenterVertically) {
-                                        Text("AGENT IMMOBILIER (Mes mandats)", fontWeight = FontWeight.Bold, fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurface)
-                                        Spacer(modifier = Modifier.width(4.dp))
-                                        Surface(
-                                            shape = RoundedCornerShape(CornerRadius.pill),
-                                            color = DesignColors.Secondary
-                                        ) {
-                                            Text(
-                                                "CRUD MANDATS",
-                                                color = Color.White,
-                                                fontSize = 9.sp,
-                                                fontWeight = FontWeight.Bold,
-                                                modifier = Modifier.padding(horizontal = 4.dp, vertical = 1.dp)
-                                            )
-                                        }
-                                    }
-                                    Text("Agence Horizon, nouveau mandat, modifier et retirer mes mandats (Room)", fontSize = 10.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                                }
-                                Icon(Icons.Default.ChevronRight, contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(18.dp))
-                            }
+                            Spacer(modifier = Modifier.height(Spacing.sm))
+                            Text(
+                                text = "Agent Immobilier",
+                                style = MaterialTheme.typography.titleSmall,
+                                fontWeight = FontWeight.Bold,
+                                color = MaterialTheme.colorScheme.onSurface
+                            )
+                            Text(
+                                text = "Mandats & acquéreurs",
+                                style = MaterialTheme.typography.bodySmall,
+                                fontSize = 11.sp,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
                         }
                     }
                 }
             }
         }
 
-        // Quick Category Selector Chips (Tous les biens, Locations, Ventes, etc.)
+        // Bannière d'exploration géographique Madagascar (Google Maps)
         item {
-            Column(modifier = Modifier.padding(top = Spacing.sm)) {
+            Card(
+                shape = RoundedCornerShape(CornerRadius.lg),
+                colors = CardDefaults.cardColors(
+                    containerColor = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.45f)
+                ),
+                border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.25f)),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = Spacing.lg, vertical = Spacing.xs)
+                    .clickable {
+                        viewModel.setSearchDisplayMode(SearchDisplayMode.MAP)
+                        viewModel.navigateToTab(AppTab.SEARCH)
+                    }
+                    .testTag("home_explore_map_banner")
+            ) {
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .horizontalScroll(rememberScrollState())
-                        .padding(horizontal = Spacing.lg),
-                    horizontalArrangement = Arrangement.spacedBy(Spacing.xs)
+                        .padding(Spacing.md),
+                    verticalAlignment = Alignment.CenterVertically
                 ) {
-                    FilterChip(
-                        selected = searchFilter.transactionType == null,
-                        onClick = { viewModel.updateTransactionType(null) },
-                        label = { Text("Toutes transactions") },
-                        colors = FilterChipDefaults.filterChipColors(
-                            selectedContainerColor = MaterialTheme.colorScheme.primary,
-                            selectedLabelColor = Color.White
-                        )
-                    )
+                    Surface(
+                        shape = CircleShape,
+                        color = MaterialTheme.colorScheme.primary,
+                        modifier = Modifier.size(44.dp)
+                    ) {
+                        Box(contentAlignment = Alignment.Center) {
+                            Icon(
+                                Icons.Default.Place,
+                                contentDescription = null,
+                                tint = Color.White,
+                                modifier = Modifier.size(24.dp)
+                            )
+                        }
+                    }
 
-                    FilterChip(
-                        selected = searchFilter.transactionType == TransactionType.RENT,
-                        onClick = { viewModel.updateTransactionType(TransactionType.RENT) },
-                        label = { Text("Locations") },
-                        colors = FilterChipDefaults.filterChipColors(
-                            selectedContainerColor = MaterialTheme.colorScheme.primary,
-                            selectedLabelColor = Color.White
-                        )
-                    )
+                    Spacer(modifier = Modifier.width(Spacing.md))
 
-                    FilterChip(
-                        selected = searchFilter.transactionType == TransactionType.SALE,
-                        onClick = { viewModel.updateTransactionType(TransactionType.SALE) },
-                        label = { Text("Ventes") },
-                        colors = FilterChipDefaults.filterChipColors(
-                            selectedContainerColor = MaterialTheme.colorScheme.primary,
-                            selectedLabelColor = Color.White
-                        )
-                    )
-
-                    PropertyType.entries.forEach { pType ->
-                        FilterChip(
-                            selected = searchFilter.propertyType == pType,
-                            onClick = {
-                                viewModel.updatePropertyType(if (searchFilter.propertyType == pType) null else pType)
-                            },
-                            label = { Text(pType.label) }
+                    Column(modifier = Modifier.weight(1f)) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Text(
+                                text = "Carte interactive Madagascar",
+                                style = MaterialTheme.typography.titleSmall,
+                                fontWeight = FontWeight.Bold,
+                                color = MaterialTheme.colorScheme.onSurface
+                            )
+                            Spacer(modifier = Modifier.width(6.dp))
+                            Surface(
+                                shape = RoundedCornerShape(CornerRadius.pill),
+                                color = MaterialTheme.colorScheme.primary
+                            ) {
+                                Text(
+                                    text = "OpenStreetMap",
+                                    fontSize = 9.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    color = Color.White,
+                                    modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
+                                )
+                            }
+                        }
+                        Text(
+                            text = "Explorez Antananarivo, Nosy Be, Tamatave, Majunga, Diego...",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
                         )
                     }
+
+                    Spacer(modifier = Modifier.width(Spacing.xs))
+
+                    Icon(
+                        Icons.AutoMirrored.Filled.ArrowForward,
+                        contentDescription = "Ouvrir la carte",
+                        tint = MaterialTheme.colorScheme.primary,
+                        modifier = Modifier.size(20.dp)
+                    )
                 }
             }
         }
 
         // Section: Listings Header
         item {
-            Spacer(modifier = Modifier.height(Spacing.lg))
+            Spacer(modifier = Modifier.height(Spacing.xs))
             SectionHeader(
-                title = if (isFilteringActive) "Résultats de recherche 🔍" else "Les plus consultés 🔥",
-                subtitle = if (isFilteringActive) "Biens correspondant à vos critères actuels" else "Sélection des biens les plus attractifs cette semaine",
-                actionText = "Voir tout",
-                onActionClick = { viewModel.navigateToTab(AppTab.SEARCH) }
+                title = if (isFilteringActive) "Résultats de recherche (${displayProperties.size})" else "Biens disponibles (${displayProperties.size})",
+                subtitle = if (isFilteringActive) "Biens correspondant exactement à vos filtres" else "Sélection vérifiée par nos équipes partenaires",
+                actionText = "Carte",
+                onActionClick = {
+                    viewModel.setSearchDisplayMode(SearchDisplayMode.MAP)
+                    viewModel.navigateToTab(AppTab.SEARCH)
+                }
             )
         }
 
         if (displayProperties.isEmpty()) {
             item {
-                EmptyStateView(
-                    icon = Icons.Default.Home,
-                    title = if (isFilteringActive) "Aucun bien ne correspond à ces critères" else "Aucune annonce disponible",
-                    description = if (isFilteringActive) "Essayez d'ajuster votre budget ou d'élargir votre recherche géographique." else "Les nouvelles annonces publiées apparaîtront ici dès validation.",
-                    modifier = Modifier.padding(Spacing.lg)
-                )
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = Spacing.lg, vertical = Spacing.xxl),
+                    horizontalAlignment = Alignment.CenterHorizontally
+                ) {
+                    EmptyStateView(
+                        icon = Icons.Default.Home,
+                        title = if (isFilteringActive) "Aucun bien ne correspond à ces critères" else "Aucune annonce disponible",
+                        description = if (isFilteringActive) "Essayez d'ajuster votre budget ou d'élargir votre sélection de catégories." else "Les nouvelles annonces publiées apparaîtront ici dès validation.",
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                    if (isFilteringActive) {
+                        Spacer(modifier = Modifier.height(Spacing.sm))
+                        Button(
+                            onClick = { viewModel.clearSearchFilters() },
+                            shape = RoundedCornerShape(CornerRadius.md),
+                            colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.primary),
+                            modifier = Modifier.testTag("empty_state_reset_filters_btn")
+                        ) {
+                            Text("Réinitialiser les filtres", fontWeight = FontWeight.Bold, fontSize = 13.sp)
+                        }
+                    }
+                }
+            }
+        } else if (isTwoColumns) {
+            items(chunkedProperties, key = { chunk -> chunk.first().property.id }) { pair ->
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = Spacing.lg, vertical = Spacing.xs),
+                    horizontalArrangement = Arrangement.spacedBy(Spacing.md)
+                ) {
+                    pair.forEach { item ->
+                        Box(modifier = Modifier.weight(1f)) {
+                            PropertyCard(
+                                propertyDetails = item,
+                                onClick = { viewModel.openPropertyDetail(item.property.id) },
+                                onToggleFavorite = {
+                                    if (!isAuthenticated) {
+                                        authRequiredAction = "Ajouter aux favoris"
+                                    } else {
+                                        viewModel.toggleFavorite(item.property.id)
+                                    }
+                                }
+                            )
+                        }
+                    }
+                    if (pair.size == 1) {
+                        Spacer(modifier = Modifier.weight(1f))
+                    }
+                }
             }
         } else {
             items(displayProperties, key = { it.property.id }) { item ->
@@ -1109,6 +1248,7 @@ fun HomeScreen(
             }
         }
     }
+}
 
     // =========================================================================
     // DIALOGUE SÉLECTEUR DE BUDGET RAPIDE
@@ -1141,31 +1281,7 @@ fun HomeScreen(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.spacedBy(Spacing.xs)
                     ) {
-                        listOf(600.0, 900.0, 1300.0, 2000.0).forEach { price ->
-                            Button(
-                                onClick = {
-                                    viewModel.updateMaxPrice(price)
-                                    showBudgetDialog = false
-                                },
-                                colors = ButtonDefaults.buttonColors(
-                                    containerColor = if (searchFilter.maxPrice == price) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surfaceVariant,
-                                    contentColor = if (searchFilter.maxPrice == price) Color.White else MaterialTheme.colorScheme.onSurfaceVariant
-                                ),
-                                contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp),
-                                modifier = Modifier.weight(1f).height(36.dp)
-                            ) {
-                                Text("${price.toInt()}€", fontSize = 11.sp, fontWeight = FontWeight.Bold)
-                            }
-                        }
-                    }
-
-                    // Paliers pour achat
-                    Text(text = "Achat / Vente :", fontSize = 12.sp, fontWeight = FontWeight.Bold)
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(Spacing.xs)
-                    ) {
-                        listOf(150000.0, 250000.0, 400000.0, 600000.0).forEach { price ->
+                        listOf(1_000_000.0, 2_000_000.0, 3_500_000.0, 5_000_000.0).forEach { price ->
                             Button(
                                 onClick = {
                                     viewModel.updateMaxPrice(price)
@@ -1178,7 +1294,32 @@ fun HomeScreen(
                                 contentPadding = PaddingValues(horizontal = 6.dp, vertical = 4.dp),
                                 modifier = Modifier.weight(1f).height(36.dp)
                             ) {
-                                Text("${(price / 1000).toInt()}k€", fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                                val label = if (price % 1_000_000.0 == 0.0) "${(price / 1_000_000).toLong()}M Ar" else "${(price / 1_000_000)}M Ar"
+                                Text(label, fontSize = 10.sp, fontWeight = FontWeight.Bold)
+                            }
+                        }
+                    }
+
+                    // Paliers pour achat
+                    Text(text = "Achat / Vente :", fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(Spacing.xs)
+                    ) {
+                        listOf(150_000_000.0, 300_000_000.0, 500_000_000.0, 800_000_000.0).forEach { price ->
+                            Button(
+                                onClick = {
+                                    viewModel.updateMaxPrice(price)
+                                    showBudgetDialog = false
+                                },
+                                colors = ButtonDefaults.buttonColors(
+                                    containerColor = if (searchFilter.maxPrice == price) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surfaceVariant,
+                                    contentColor = if (searchFilter.maxPrice == price) Color.White else MaterialTheme.colorScheme.onSurfaceVariant
+                                ),
+                                contentPadding = PaddingValues(horizontal = 4.dp, vertical = 4.dp),
+                                modifier = Modifier.weight(1f).height(36.dp)
+                            ) {
+                                Text("${(price / 1_000_000).toLong()}M Ar", fontSize = 10.sp, fontWeight = FontWeight.Bold)
                             }
                         }
                     }
@@ -1187,8 +1328,8 @@ fun HomeScreen(
                     OutlinedTextField(
                         value = tempCustomPrice,
                         onValueChange = { tempCustomPrice = it.filter { ch -> ch.isDigit() } },
-                        label = { Text("Montant exact en €") },
-                        placeholder = { Text("Ex: 1250") },
+                        label = { Text("Montant exact en Ariary (Ar)") },
+                        placeholder = { Text("Ex: 2500000") },
                         singleLine = true,
                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                         modifier = Modifier.fillMaxWidth()

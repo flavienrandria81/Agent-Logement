@@ -3,6 +3,7 @@ package com.example.ui.screens
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -22,16 +23,18 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Apartment
 import androidx.compose.material.icons.filled.Clear
 import androidx.compose.material.icons.filled.Home
-import androidx.compose.material.icons.filled.Landscape
+import androidx.compose.material.icons.filled.Place
 import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.TextButton
-import androidx.compose.material.icons.filled.FormatListBulleted
+import androidx.compose.material.icons.automirrored.filled.FormatListBulleted
 import androidx.compose.material.icons.filled.Map
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Tune
+import com.example.data.model.AvailabilityFilter
+import com.example.data.model.PropertyCategory
 import com.example.data.model.PropertyType
 import com.example.data.model.TransactionType
 import androidx.compose.material3.Button
@@ -61,6 +64,7 @@ import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.ui.components.EmptyStateView
 import com.example.ui.components.FilterBottomSheet
+import com.example.ui.components.OsmPropertyMapView
 import com.example.ui.components.InteractiveMapCanvas
 import com.example.ui.components.PropertyCard
 import com.example.ui.theme.CornerRadius
@@ -79,6 +83,7 @@ fun SearchScreen(
     val searchFilter by viewModel.searchFilter.collectAsStateWithLifecycle()
     val displayMode by viewModel.searchDisplayMode.collectAsStateWithLifecycle()
     val selectedPropertyId by viewModel.selectedPropertyId.collectAsStateWithLifecycle()
+    val mapFocusedPropertyId by viewModel.mapFocusedPropertyId.collectAsStateWithLifecycle()
     val isAuthenticated by viewModel.isAuthenticated.collectAsStateWithLifecycle()
     var authRequiredAction by remember { mutableStateOf<String?>(null) }
 
@@ -154,7 +159,7 @@ fun SearchScreen(
 
             Spacer(modifier = Modifier.height(Spacing.xs))
 
-            // Quick Filter Chips
+            // Ligne 1 : Catégories de biens (Maisons, Appartements, Terrains, Commercial)
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -162,121 +167,74 @@ fun SearchScreen(
                 horizontalArrangement = Arrangement.spacedBy(Spacing.xs),
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                val isAllSelected = searchFilter.propertyType == null && searchFilter.transactionType == null
-                FilterChip(
-                    selected = isAllSelected,
-                    onClick = {
-                        viewModel.updatePropertyType(null)
-                        viewModel.updateTransactionType(null)
-                    },
-                    label = { Text("Tous", fontSize = 12.sp, fontWeight = FontWeight.SemiBold) },
-                    colors = FilterChipDefaults.filterChipColors(
-                        selectedContainerColor = MaterialTheme.colorScheme.primary,
-                        selectedLabelColor = Color.White
-                    ),
-                    shape = RoundedCornerShape(CornerRadius.pill),
-                    modifier = Modifier.testTag("search_chip_all")
-                )
-
-                val isRentSelected = searchFilter.transactionType == TransactionType.RENT
-                FilterChip(
-                    selected = isRentSelected,
-                    onClick = {
-                        viewModel.updateTransactionType(if (isRentSelected) null else TransactionType.RENT)
-                    },
-                    label = { Text("Locations", fontSize = 12.sp, fontWeight = FontWeight.SemiBold) },
-                    colors = FilterChipDefaults.filterChipColors(
-                        selectedContainerColor = MaterialTheme.colorScheme.primary,
-                        selectedLabelColor = Color.White
-                    ),
-                    shape = RoundedCornerShape(CornerRadius.pill),
-                    modifier = Modifier.testTag("search_chip_rent")
-                )
-
-                val isSaleSelected = searchFilter.transactionType == TransactionType.SALE
-                FilterChip(
-                    selected = isSaleSelected,
-                    onClick = {
-                        viewModel.updateTransactionType(if (isSaleSelected) null else TransactionType.SALE)
-                    },
-                    label = { Text("Ventes", fontSize = 12.sp, fontWeight = FontWeight.SemiBold) },
-                    colors = FilterChipDefaults.filterChipColors(
-                        selectedContainerColor = MaterialTheme.colorScheme.primary,
-                        selectedLabelColor = Color.White
-                    ),
-                    shape = RoundedCornerShape(CornerRadius.pill),
-                    modifier = Modifier.testTag("search_chip_sale")
-                )
-
-                val isHouseSelected = searchFilter.propertyType == PropertyType.HOUSE
-                FilterChip(
-                    selected = isHouseSelected,
-                    onClick = {
-                        viewModel.updatePropertyType(if (isHouseSelected) null else PropertyType.HOUSE)
-                    },
-                    leadingIcon = {
-                        Icon(
-                            Icons.Default.Home,
-                            contentDescription = null,
-                            modifier = Modifier.size(14.dp),
-                            tint = if (isHouseSelected) Color.White else MaterialTheme.colorScheme.primary
-                        )
-                    },
-                    label = { Text("Maisons", fontSize = 12.sp, fontWeight = FontWeight.SemiBold) },
-                    colors = FilterChipDefaults.filterChipColors(
-                        selectedContainerColor = MaterialTheme.colorScheme.primary,
-                        selectedLabelColor = Color.White
-                    ),
-                    shape = RoundedCornerShape(CornerRadius.pill),
-                    modifier = Modifier.testTag("search_chip_houses")
-                )
-
-                val isAptSelected = searchFilter.propertyType == PropertyType.APARTMENT
-                FilterChip(
-                    selected = isAptSelected,
-                    onClick = {
-                        viewModel.updatePropertyType(if (isAptSelected) null else PropertyType.APARTMENT)
-                    },
-                    leadingIcon = {
-                        Icon(
-                            Icons.Default.Apartment,
-                            contentDescription = null,
-                            modifier = Modifier.size(14.dp),
-                            tint = if (isAptSelected) Color.White else MaterialTheme.colorScheme.primary
-                        )
-                    },
-                    label = { Text("Appartements", fontSize = 12.sp, fontWeight = FontWeight.SemiBold) },
-                    colors = FilterChipDefaults.filterChipColors(
-                        selectedContainerColor = MaterialTheme.colorScheme.primary,
-                        selectedLabelColor = Color.White
-                    ),
-                    shape = RoundedCornerShape(CornerRadius.pill),
-                    modifier = Modifier.testTag("search_chip_apartments")
-                )
-
-                val isLandSelected = searchFilter.propertyType == PropertyType.LAND
-                FilterChip(
-                    selected = isLandSelected,
-                    onClick = {
-                        viewModel.updatePropertyType(if (isLandSelected) null else PropertyType.LAND)
-                    },
-                    leadingIcon = {
-                        Icon(
-                            Icons.Default.Landscape,
-                            contentDescription = null,
-                            modifier = Modifier.size(14.dp),
-                            tint = if (isLandSelected) Color.White else MaterialTheme.colorScheme.primary
-                        )
-                    },
-                    label = { Text("Terrains", fontSize = 12.sp, fontWeight = FontWeight.SemiBold) },
-                    colors = FilterChipDefaults.filterChipColors(
-                        selectedContainerColor = MaterialTheme.colorScheme.primary,
-                        selectedLabelColor = Color.White
-                    ),
-                    shape = RoundedCornerShape(CornerRadius.pill),
-                    modifier = Modifier.testTag("search_chip_land")
-                )
+                PropertyCategory.entries.forEach { cat ->
+                    val isCatSelected = searchFilter.category == cat
+                    FilterChip(
+                        selected = isCatSelected,
+                        onClick = { viewModel.updateCategory(cat) },
+                        leadingIcon = {
+                            val icon = when (cat) {
+                                PropertyCategory.ALL -> Icons.Default.Search
+                                PropertyCategory.HOUSES -> Icons.Default.Home
+                                PropertyCategory.APARTMENTS -> Icons.Default.Apartment
+                                PropertyCategory.LANDS -> Icons.Default.Place
+                                PropertyCategory.COMMERCIAL -> Icons.Default.Apartment
+                            }
+                            Icon(
+                                icon,
+                                contentDescription = null,
+                                modifier = Modifier.size(14.dp),
+                                tint = if (isCatSelected) Color.White else MaterialTheme.colorScheme.primary
+                            )
+                        },
+                        label = { Text(cat.label, fontSize = 12.sp, fontWeight = FontWeight.SemiBold) },
+                        colors = FilterChipDefaults.filterChipColors(
+                            selectedContainerColor = MaterialTheme.colorScheme.primary,
+                            selectedLabelColor = Color.White
+                        ),
+                        shape = RoundedCornerShape(CornerRadius.pill),
+                        modifier = Modifier.testTag("search_cat_${cat.name.lowercase()}")
+                    )
+                }
             }
+
+            Spacer(modifier = Modifier.height(4.dp))
+
+            // Ligne 2 : Modes de transaction & Statuts de disponibilité (Disponibles, À vendre, À louer, Vendus, Loués, Historique)
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .horizontalScroll(rememberScrollState()),
+                horizontalArrangement = Arrangement.spacedBy(Spacing.xs),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                AvailabilityFilter.entries.forEach { avail ->
+                    val isAvailSelected = searchFilter.availability == avail
+                    FilterChip(
+                        selected = isAvailSelected,
+                        onClick = { viewModel.updateAvailability(avail) },
+                        label = { Text(avail.label, fontSize = 11.sp, fontWeight = if (isAvailSelected) FontWeight.Bold else FontWeight.Medium) },
+                        colors = FilterChipDefaults.filterChipColors(
+                            selectedContainerColor = when (avail) {
+                                AvailabilityFilter.FOR_SALE -> DesignColors.Sale
+                                AvailabilityFilter.FOR_RENT -> DesignColors.Rent
+                                AvailabilityFilter.SOLD -> DesignColors.Sold
+                                AvailabilityFilter.RENTED -> DesignColors.Rented
+                                AvailabilityFilter.HISTORY -> Color(0xFF475569)
+                                else -> MaterialTheme.colorScheme.primary
+                            },
+                            selectedLabelColor = Color.White
+                        ),
+                        border = androidx.compose.foundation.BorderStroke(
+                            1.dp,
+                            if (isAvailSelected) Color.Transparent else MaterialTheme.colorScheme.outline.copy(alpha = 0.18f)
+                        ),
+                        shape = RoundedCornerShape(CornerRadius.pill),
+                        modifier = Modifier.testTag("search_avail_${avail.name.lowercase()}")
+                    )
+                }
+            }
+
 
             Spacer(modifier = Modifier.height(Spacing.xs))
 
@@ -287,7 +245,7 @@ fun SearchScreen(
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Text(
-                    text = "${filteredProperties.size} logement(s) trouvé(s)",
+                    text = "${filteredProperties.size} bien(s) trouvé(s)",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     fontWeight = FontWeight.SemiBold
@@ -311,7 +269,7 @@ fun SearchScreen(
                                 modifier = Modifier.size(32.dp)
                             ) {
                                 Icon(
-                                    Icons.Default.FormatListBulleted,
+                                    Icons.AutoMirrored.Filled.FormatListBulleted,
                                     contentDescription = "Liste",
                                     tint = if (isList) Color.White else MaterialTheme.colorScheme.onSurfaceVariant,
                                     modifier = Modifier.size(16.dp)
@@ -344,14 +302,17 @@ fun SearchScreen(
 
         // View Mode: Map or List
         if (displayMode == SearchDisplayMode.MAP) {
-            Column(modifier = Modifier.fillMaxSize().padding(horizontal = Spacing.lg)) {
-                InteractiveMapCanvas(
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .padding(horizontal = Spacing.md, vertical = Spacing.xs)
+            ) {
+                OsmPropertyMapView(
                     properties = filteredProperties,
-                    selectedPropertyId = selectedPropertyId,
+                    selectedPropertyId = mapFocusedPropertyId ?: selectedPropertyId,
                     onSelectProperty = { propId -> viewModel.openPropertyDetail(propId) },
-                    modifier = Modifier.fillMaxWidth().weight(1f)
+                    modifier = Modifier.fillMaxSize()
                 )
-                Spacer(modifier = Modifier.height(Spacing.md))
             }
         } else {
             if (filteredProperties.isEmpty()) {
@@ -362,23 +323,61 @@ fun SearchScreen(
                     modifier = Modifier.fillMaxSize()
                 )
             } else {
-                LazyColumn(
-                    contentPadding = PaddingValues(horizontal = Spacing.lg, vertical = Spacing.sm),
-                    verticalArrangement = Arrangement.spacedBy(Spacing.md),
-                    modifier = Modifier.fillMaxSize().testTag("search_results_list")
-                ) {
-                    items(filteredProperties, key = { it.property.id }) { item ->
-                        PropertyCard(
-                            propertyDetails = item,
-                            onClick = { viewModel.openPropertyDetail(item.property.id) },
-                            onToggleFavorite = {
-                                if (!isAuthenticated) {
-                                    authRequiredAction = "Ajouter aux favoris"
-                                } else {
-                                    viewModel.toggleFavorite(item.property.id)
+                BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
+                    val isTwoColumns = maxWidth >= 600.dp
+                    if (isTwoColumns) {
+                        val chunkedList = remember(filteredProperties) { filteredProperties.chunked(2) }
+                        LazyColumn(
+                            contentPadding = PaddingValues(horizontal = Spacing.lg, vertical = Spacing.sm),
+                            verticalArrangement = Arrangement.spacedBy(Spacing.md),
+                            modifier = Modifier.fillMaxSize().testTag("search_results_list")
+                        ) {
+                            items(chunkedList, key = { chunk -> chunk.first().property.id }) { pair ->
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.spacedBy(Spacing.md)
+                                ) {
+                                    pair.forEach { item ->
+                                        Box(modifier = Modifier.weight(1f)) {
+                                            PropertyCard(
+                                                propertyDetails = item,
+                                                onClick = { viewModel.openPropertyDetail(item.property.id) },
+                                                onToggleFavorite = {
+                                                    if (!isAuthenticated) {
+                                                        authRequiredAction = "Ajouter aux favoris"
+                                                    } else {
+                                                        viewModel.toggleFavorite(item.property.id)
+                                                    }
+                                                }
+                                            )
+                                        }
+                                    }
+                                    if (pair.size == 1) {
+                                        Spacer(modifier = Modifier.weight(1f))
+                                    }
                                 }
                             }
-                        )
+                        }
+                    } else {
+                        LazyColumn(
+                            contentPadding = PaddingValues(horizontal = Spacing.lg, vertical = Spacing.sm),
+                            verticalArrangement = Arrangement.spacedBy(Spacing.md),
+                            modifier = Modifier.fillMaxSize().testTag("search_results_list")
+                        ) {
+                            items(filteredProperties, key = { it.property.id }) { item ->
+                                PropertyCard(
+                                    propertyDetails = item,
+                                    onClick = { viewModel.openPropertyDetail(item.property.id) },
+                                    onToggleFavorite = {
+                                        if (!isAuthenticated) {
+                                            authRequiredAction = "Ajouter aux favoris"
+                                        } else {
+                                            viewModel.toggleFavorite(item.property.id)
+                                        }
+                                    }
+                                )
+                            }
+                        }
                     }
                 }
             }

@@ -11,9 +11,12 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -157,11 +160,19 @@ fun AdminLoginScreen(
         modifier = modifier
             .fillMaxSize()
             .background(MaterialTheme.colorScheme.background)
+            .imePadding()
+            .navigationBarsPadding()
             .verticalScroll(rememberScrollState())
-            .padding(Spacing.xl),
+            .padding(Spacing.lg),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.Center
     ) {
+        Column(
+            modifier = Modifier
+                .widthIn(max = 480.dp)
+                .fillMaxWidth(),
+            horizontalAlignment = Alignment.CenterHorizontally
+        ) {
         // Bouton retour en haut
         Row(
             modifier = Modifier.fillMaxWidth(),
@@ -222,7 +233,7 @@ fun AdminLoginScreen(
             Box(contentAlignment = Alignment.Center, modifier = Modifier.padding(Spacing.xs)) {
                 Image(
                     painter = painterResource(id = R.drawable.apex_realty_logo),
-                    contentDescription = "Logo Logement",
+                    contentDescription = "Logo MadaImmo",
                     modifier = Modifier
                         .fillMaxSize()
                         .clip(RoundedCornerShape(CornerRadius.lg))
@@ -234,7 +245,7 @@ fun AdminLoginScreen(
 
         // Titre & Sous-titre
         Text(
-            text = "Administration Logement",
+            text = "Administration MadaImmo",
             style = MaterialTheme.typography.headlineMedium,
             fontWeight = FontWeight.ExtraBold,
             color = MaterialTheme.colorScheme.onBackground
@@ -339,7 +350,7 @@ fun AdminLoginScreen(
                         email = it
                         emailValidationError = null
                     },
-                    placeholder = { Text("admin@logement.fr", fontSize = 14.sp) },
+                    placeholder = { Text("admin@madaimmo.mg", fontSize = 14.sp) },
                     leadingIcon = {
                         Icon(
                             Icons.Default.AdminPanelSettings,
@@ -533,4 +544,5 @@ fun AdminLoginScreen(
             )
         }
     }
+}
 }

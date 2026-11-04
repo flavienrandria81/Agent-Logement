@@ -1,18 +1,27 @@
 package com.example.ui.components
 
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.spring
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -22,6 +31,7 @@ import androidx.compose.material.icons.filled.DirectionsCar
 import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material.icons.filled.FavoriteBorder
 import androidx.compose.material.icons.filled.LocationOn
+import androidx.compose.material.icons.filled.MeetingRoom
 import androidx.compose.material.icons.filled.SquareFoot
 import androidx.compose.material.icons.filled.Visibility
 import androidx.compose.material3.Card
@@ -31,12 +41,6 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.animation.core.Spring
-import androidx.compose.animation.core.animateDpAsState
-import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.core.spring
-import androidx.compose.foundation.interaction.MutableInteractionSource
-import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.material3.ripple
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -47,13 +51,19 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import coil.compose.AsyncImage
+import coil.request.ImageRequest
+import com.example.R
+import com.example.data.model.PropertyStatus
+import com.example.data.model.PropertyType
 import com.example.data.model.PropertyWithDetails
 import com.example.data.model.TransactionType
 import com.example.ui.theme.CornerRadius
@@ -61,6 +71,14 @@ import com.example.ui.theme.DesignColors
 import com.example.ui.theme.Elevation
 import com.example.ui.theme.Spacing
 
+/**
+ * Carte immobilière professionnelle pour MadaImmo :
+ * - Image haute fidélité avec ratio harmonieux et dégradés protecteurs.
+ * - Badges clairs pour le mode (Vente/Location), type de bien et statut (Disponible, Vendu, Loué).
+ * - Prix proéminent en Ariary (Ar) sans tronquage ni chevauchement.
+ * - Caractéristiques (m², chambres, sdb, parking) présentées de manière élégante et responsive.
+ * - Interaction fluide avec retour haptique/ripple et animation au toucher.
+ */
 @Composable
 fun PropertyCard(
     propertyDetails: PropertyWithDetails,
@@ -73,7 +91,7 @@ fun PropertyCard(
     val isPressed by interactionSource.collectIsPressedAsState()
 
     val scale by animateFloatAsState(
-        targetValue = if (isPressed) 0.975f else 1f,
+        targetValue = if (isPressed) 0.985f else 1f,
         animationSpec = spring(
             dampingRatio = Spring.DampingRatioMediumBouncy,
             stiffness = Spring.StiffnessMediumLow
@@ -88,9 +106,9 @@ fun PropertyCard(
     )
 
     Card(
-        shape = RoundedCornerShape(CornerRadius.xl),
+        shape = RoundedCornerShape(CornerRadius.lg),
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.15f)),
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.14f)),
         elevation = CardDefaults.cardElevation(defaultElevation = animatedElevation),
         modifier = modifier
             .fillMaxWidth()
@@ -105,140 +123,190 @@ fun PropertyCard(
             )
             .testTag("property_card_${prop.id}")
     ) {
-        Column {
-            // Media Image Carousel Container
+        Column(modifier = Modifier.fillMaxWidth()) {
+            // Conteneur Image avec ratio et dégradés
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
                     .height(200.dp)
+                    .clip(RoundedCornerShape(topStart = CornerRadius.lg, topEnd = CornerRadius.lg))
             ) {
+                val context = LocalContext.current
+                val imageRequest = remember(propertyDetails.primaryImageUrl) {
+                    ImageRequest.Builder(context)
+                        .data(propertyDetails.primaryImageUrl)
+                        .crossfade(true)
+                        .error(R.drawable.hero_real_estate)
+                        .fallback(R.drawable.hero_real_estate)
+                        .build()
+                }
+
                 AsyncImage(
-                    model = propertyDetails.primaryImageUrl,
+                    model = imageRequest,
                     contentDescription = prop.title,
                     contentScale = ContentScale.Crop,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(200.dp)
+                    modifier = Modifier.fillMaxSize()
                 )
 
-                // Top Vignette Gradient for Badges
+                // Dégradé supérieur pour contraster les badges
                 Box(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .height(60.dp)
+                        .height(64.dp)
                         .background(
                             Brush.verticalGradient(
-                                colors = listOf(Color.Black.copy(alpha = 0.45f), Color.Transparent)
+                                colors = listOf(Color.Black.copy(alpha = 0.55f), Color.Transparent)
                             )
                         )
                 )
 
-                // Transaction & Property Type Pills
+                // Dégradé inférieur pour contraster le statut et le compteur de vues
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(52.dp)
+                        .align(Alignment.BottomCenter)
+                        .background(
+                            Brush.verticalGradient(
+                                colors = listOf(Color.Transparent, Color.Black.copy(alpha = 0.55f))
+                            )
+                        )
+                )
+
+                // Ligne supérieure : Badges Vente/Location + Type & Bouton Favori
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(Spacing.md),
+                        .padding(horizontal = Spacing.md, vertical = Spacing.sm),
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Row(horizontalArrangement = Arrangement.spacedBy(Spacing.xs)) {
-                        StatusPill(
-                            text = prop.transactionType.label.uppercase(),
-                            backgroundColor = if (prop.transactionType == TransactionType.RENT) DesignColors.PrimaryLight else DesignColors.Secondary
-                        )
+                    Row(
+                        horizontalArrangement = Arrangement.spacedBy(Spacing.xs),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        MadaTransactionBadge(transactionType = prop.transactionType)
 
-                        StatusPill(
-                            text = prop.propertyType.label,
-                            backgroundColor = MaterialTheme.colorScheme.surface.copy(alpha = 0.9f),
-                            contentColor = MaterialTheme.colorScheme.onSurface
-                        )
+                        Surface(
+                            shape = RoundedCornerShape(CornerRadius.pill),
+                            color = Color.Black.copy(alpha = 0.65f),
+                            border = BorderStroke(0.5.dp, Color.White.copy(alpha = 0.3f))
+                        ) {
+                            Text(
+                                text = prop.propertyType.label,
+                                color = Color.White,
+                                fontSize = 10.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
+                            )
+                        }
                     }
 
-                    // Floating Heart Favorite Button
+                    // Bouton Favori circulaire tactile accessible (48x48dp)
                     IconButton(
                         onClick = onToggleFavorite,
                         modifier = Modifier
-                            .background(Color.Black.copy(alpha = 0.35f), CircleShape)
-                            .size(36.dp)
+                            .background(Color.Black.copy(alpha = 0.45f), CircleShape)
+                            .size(48.dp)
                             .testTag("favorite_btn_${prop.id}")
                     ) {
                         Icon(
                             imageVector = if (propertyDetails.isFavorite) Icons.Default.Favorite else Icons.Default.FavoriteBorder,
                             contentDescription = "Favori",
                             tint = if (propertyDetails.isFavorite) Color(0xFFEF4444) else Color.White,
-                            modifier = Modifier.size(18.dp)
+                            modifier = Modifier.size(22.dp)
                         )
                     }
                 }
 
-                // Bottom Right Views Pill
-                Surface(
-                    shape = RoundedCornerShape(CornerRadius.pill),
-                    color = Color.Black.copy(alpha = 0.6f),
+                // Ligne inférieure de l'image : Statut (Vendu, Loué...) et Vues
+                Row(
                     modifier = Modifier
-                        .align(Alignment.BottomEnd)
-                        .padding(Spacing.sm)
+                        .fillMaxWidth()
+                        .align(Alignment.BottomStart)
+                        .padding(horizontal = Spacing.md, vertical = Spacing.xs),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Row(
-                        modifier = Modifier.padding(horizontal = Spacing.sm, vertical = 2.dp),
-                        verticalAlignment = Alignment.CenterVertically
+                    if (prop.status != PropertyStatus.PUBLISHED) {
+                        MadaStatusBadge(status = prop.status)
+                    } else {
+                        Spacer(modifier = Modifier.width(1.dp))
+                    }
+
+                    Surface(
+                        shape = RoundedCornerShape(CornerRadius.pill),
+                        color = Color.Black.copy(alpha = 0.6f)
                     ) {
-                        Icon(
-                            Icons.Default.Visibility,
-                            contentDescription = null,
-                            tint = Color.White,
-                            modifier = Modifier.size(12.dp)
-                        )
-                        Spacer(modifier = Modifier.width(3.dp))
-                        Text(
-                            text = "${prop.viewCount}",
-                            color = Color.White,
-                            fontSize = 10.sp,
-                            fontWeight = FontWeight.Bold
-                        )
+                        Row(
+                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Icon(
+                                Icons.Default.Visibility,
+                                contentDescription = null,
+                                tint = Color.White,
+                                modifier = Modifier.size(12.dp)
+                            )
+                            Spacer(modifier = Modifier.width(4.dp))
+                            Text(
+                                text = "${prop.viewCount} vues",
+                                color = Color.White,
+                                fontSize = 10.sp,
+                                fontWeight = FontWeight.Medium
+                            )
+                        }
                     }
                 }
             }
 
-            // Card Body Info
-            Column(modifier = Modifier.padding(Spacing.lg)) {
-                // Price & City
+            // Corps des informations du bien
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = Spacing.lg, vertical = Spacing.md)
+            ) {
+                // Prix proéminent avec unité
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Text(
-                        text = prop.formattedPrice,
-                        style = MaterialTheme.typography.titleLarge,
-                        fontWeight = FontWeight.ExtraBold,
-                        color = MaterialTheme.colorScheme.primary
+                    MadaPriceTag(
+                        formattedPrice = prop.formattedPrice,
+                        transactionType = prop.transactionType
                     )
 
-                    Row(verticalAlignment = Alignment.CenterVertically) {
+                    // Ville et quartier
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        modifier = Modifier.padding(start = Spacing.xs)
+                    ) {
                         Icon(
                             imageVector = Icons.Default.LocationOn,
                             contentDescription = null,
-                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                            tint = MaterialTheme.colorScheme.primary,
                             modifier = Modifier.size(14.dp)
                         )
                         Spacer(modifier = Modifier.width(2.dp))
                         Text(
-                            text = "${prop.city} (${prop.district})",
+                            text = "${prop.city}${if (prop.district.isNotBlank()) " • ${prop.district}" else ""}",
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            fontWeight = FontWeight.Medium
+                            fontWeight = FontWeight.Medium,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
                         )
                     }
                 }
 
                 Spacer(modifier = Modifier.height(Spacing.xs))
 
-                // Title
+                // Titre de l'annonce
                 Text(
                     text = prop.title,
                     style = MaterialTheme.typography.titleMedium,
-                    fontWeight = FontWeight.Bold,
+                    fontWeight = FontWeight.SemiBold,
                     color = MaterialTheme.colorScheme.onBackground,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
@@ -246,17 +314,38 @@ fun PropertyCard(
 
                 Spacer(modifier = Modifier.height(Spacing.sm))
 
-                // Specs Line
+                // Séparateur subtil
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(1.dp)
+                        .background(MaterialTheme.colorScheme.outline.copy(alpha = 0.08f))
+                )
+
+                Spacer(modifier = Modifier.height(Spacing.sm))
+
+                // Caractéristiques clés du bien (défilement horizontal si débordement)
                 Row(
-                    modifier = Modifier.fillMaxWidth(),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .horizontalScroll(rememberScrollState()),
                     horizontalArrangement = Arrangement.spacedBy(Spacing.md),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    SpecIconItem(icon = Icons.Default.SquareFoot, text = "${prop.area.toInt()} m²")
-                    SpecIconItem(icon = Icons.Default.Bed, text = "${prop.bedrooms} ch.")
-                    SpecIconItem(icon = Icons.Default.Bathtub, text = "${prop.bathrooms} sdb")
+                    SpecChip(icon = Icons.Default.SquareFoot, text = "${prop.area.toInt()} m²")
+                    if (prop.propertyType != PropertyType.LAND) {
+                        if (prop.bedrooms > 0) {
+                            SpecChip(icon = Icons.Default.Bed, text = "${prop.bedrooms} ch.")
+                        }
+                        if (prop.rooms > 0) {
+                            SpecChip(icon = Icons.Default.MeetingRoom, text = "${prop.rooms} p.")
+                        }
+                        if (prop.bathrooms > 0) {
+                            SpecChip(icon = Icons.Default.Bathtub, text = "${prop.bathrooms} sdb")
+                        }
+                    }
                     if (prop.parking) {
-                        SpecIconItem(icon = Icons.Default.DirectionsCar, text = "Parking")
+                        SpecChip(icon = Icons.Default.DirectionsCar, text = "Parking")
                     }
                 }
             }
@@ -265,24 +354,32 @@ fun PropertyCard(
 }
 
 @Composable
-private fun SpecIconItem(
-    icon: androidx.compose.ui.graphics.vector.ImageVector,
+private fun SpecChip(
+    icon: ImageVector,
     text: String
 ) {
-    Row(verticalAlignment = Alignment.CenterVertically) {
-        Icon(
-            imageVector = icon,
-            contentDescription = null,
-            tint = MaterialTheme.colorScheme.onSurfaceVariant,
-            modifier = Modifier.size(15.dp)
-        )
-        Spacer(modifier = Modifier.width(3.dp))
-        Text(
-            text = text,
-            style = MaterialTheme.typography.bodySmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-            fontSize = 12.sp,
-            fontWeight = FontWeight.Medium
-        )
+    Surface(
+        shape = RoundedCornerShape(CornerRadius.xs),
+        color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f)
+    ) {
+        Row(
+            modifier = Modifier.padding(horizontal = 6.dp, vertical = 3.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(4.dp)
+        ) {
+            Icon(
+                imageVector = icon,
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.primary,
+                modifier = Modifier.size(13.dp)
+            )
+            Text(
+                text = text,
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                fontSize = 11.sp,
+                fontWeight = FontWeight.Medium
+            )
+        }
     }
 }

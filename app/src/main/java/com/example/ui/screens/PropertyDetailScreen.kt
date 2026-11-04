@@ -6,6 +6,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
@@ -19,6 +20,7 @@ import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.rememberScrollState
@@ -81,12 +83,19 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.compose.ui.platform.LocalContext
 import coil.compose.AsyncImage
+import coil.request.ImageRequest
+import com.example.R
+import com.example.data.model.PropertyStatus
 import com.example.data.model.PropertyType
 import com.example.data.model.PropertyWithDetails
 import com.example.data.model.TransactionType
 import com.example.data.model.UserRole
 import com.example.ui.components.AvatarWithBadge
+import com.example.ui.components.MadaPriceTag
+import com.example.ui.components.MadaStatusBadge
+import com.example.ui.components.MadaTransactionBadge
 import com.example.ui.components.ReportDialog
 import com.example.ui.components.StatusPill
 import com.example.ui.components.VisitRequestDialog
@@ -103,7 +112,11 @@ import kotlinx.coroutines.launch
 import androidx.compose.material.icons.filled.ChevronLeft
 import androidx.compose.material.icons.filled.ChevronRight
 import androidx.compose.material.icons.filled.CheckCircle
-import androidx.compose.material.icons.filled.Landscape
+import androidx.compose.material.icons.filled.Map
+import androidx.compose.material.icons.filled.Place
+import com.example.ui.viewmodel.AppTab
+import com.example.ui.viewmodel.SearchDisplayMode
+import com.example.ui.components.OsmMiniMapView
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
@@ -160,125 +173,213 @@ fun PropertyDetailScreen(
                     .fillMaxWidth()
                     .navigationBarsPadding()
             ) {
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = Spacing.lg, vertical = Spacing.md),
-                    horizontalArrangement = Arrangement.spacedBy(Spacing.md),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    if (isMyProperty) {
-                        OutlinedButton(
-                            onClick = {
-                                viewModel.closePropertyDetail()
-                                viewModel.startEditingProperty(prop)
-                            },
-                            shape = RoundedCornerShape(CornerRadius.md),
-                            modifier = Modifier.weight(1f).height(50.dp)
-                        ) {
-                            Text("Modifier l'annonce", fontWeight = FontWeight.Bold, fontSize = 14.sp)
-                        }
-                    } else {
-                        // Bouton Louer / Acheter (Action principale selon type de transaction)
-                        val isRent = prop.transactionType == TransactionType.RENT
-                        Button(
-                            onClick = {
-                                if (!isAuthenticated) {
-                                    authRequiredAction = if (isRent) "Louer" else "Acheter"
-                                } else {
-                                    showRentOrBuyDialog = true
-                                }
-                            },
-                            shape = RoundedCornerShape(CornerRadius.md),
-                            colors = ButtonDefaults.buttonColors(
-                                containerColor = if (isRent) DesignColors.Primary else DesignColors.Secondary
-                            ),
-                            modifier = Modifier
-                                .weight(1.1f)
-                                .height(50.dp)
-                                .testTag("rent_or_buy_btn")
-                        ) {
-                            Icon(
-                                imageVector = if (isRent) Icons.Default.Key else Icons.Default.ShoppingCart,
-                                contentDescription = null,
-                                tint = Color.White,
-                                modifier = Modifier.size(18.dp)
-                            )
-                            Spacer(modifier = Modifier.width(Spacing.xs))
-                            Text(
-                                text = if (isRent) "Louer ce bien" else "Acheter ce bien",
-                                fontWeight = FontWeight.Bold,
-                                fontSize = 13.sp,
-                                maxLines = 1
-                            )
-                        }
+                BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
+                    val isNarrow = maxWidth < 380.dp
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = if (isNarrow) Spacing.sm else Spacing.lg, vertical = Spacing.md),
+                        horizontalArrangement = Arrangement.spacedBy(if (isNarrow) Spacing.xs else Spacing.md),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        val isFinalized = prop.status == PropertyStatus.SOLD || prop.status == PropertyStatus.RENTED
+                        val canManage = isMyProperty || currentUser?.role == UserRole.ADMIN
 
-                        // Bouton Visite (Protégé : compte requis)
-                        OutlinedButton(
-                            onClick = {
-                                if (!isAuthenticated) {
-                                    authRequiredAction = "Réserver une visite"
-                                } else {
-                                    showVisitDialog = true
-                                }
-                            },
-                            shape = RoundedCornerShape(CornerRadius.md),
-                            modifier = Modifier
-                                .height(50.dp)
-                                .testTag("request_visit_btn"),
-                            border = BorderStroke(1.5.dp, MaterialTheme.colorScheme.primary)
-                        ) {
-                            Icon(
-                                Icons.Default.CalendarMonth,
-                                contentDescription = null,
-                                tint = MaterialTheme.colorScheme.primary,
-                                modifier = Modifier.size(18.dp)
-                            )
-                            Spacer(modifier = Modifier.width(Spacing.xs))
-                            Text(
-                                text = "Visite",
-                                color = MaterialTheme.colorScheme.primary,
-                                fontWeight = FontWeight.Bold,
-                                fontSize = 13.sp
-                            )
-                        }
+                        if (canManage) {
+                            OutlinedButton(
+                                onClick = {
+                                    viewModel.closePropertyDetail()
+                                    viewModel.startEditingProperty(prop)
+                                },
+                                shape = RoundedCornerShape(CornerRadius.md),
+                                modifier = Modifier.weight(1f).height(50.dp)
+                            ) {
+                                Text("Modifier", fontWeight = FontWeight.Bold, fontSize = 13.sp)
+                            }
 
-                        // Bouton Message / Contacter propriétaire (Protégé : compte requis)
-                        OutlinedButton(
-                            onClick = {
-                                val targetContactUser = propertyDetails.agent ?: propertyDetails.owner
-                                if (!isAuthenticated) {
-                                    authRequiredAction = "Contacter le bailleur"
-                                } else if (targetContactUser != null) {
-                                    viewModel.startConversationWithPropertyOwner(prop.id, targetContactUser)
+                            if (prop.status == PropertyStatus.PUBLISHED) {
+                                if (prop.transactionType == TransactionType.SALE) {
+                                    Button(
+                                        onClick = { viewModel.finalizeSale(prop.id) },
+                                        shape = RoundedCornerShape(CornerRadius.md),
+                                        colors = ButtonDefaults.buttonColors(containerColor = Color(0xFFDC2626)),
+                                        modifier = Modifier.weight(1.2f).height(50.dp).testTag("finalize_sale_btn")
+                                    ) {
+                                        Text("Marquer Vendu", fontWeight = FontWeight.Bold, fontSize = 12.sp)
+                                    }
+                                } else {
+                                    Button(
+                                        onClick = { viewModel.finalizeRental(prop.id) },
+                                        shape = RoundedCornerShape(CornerRadius.md),
+                                        colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF7C3AED)),
+                                        modifier = Modifier.weight(1.2f).height(50.dp).testTag("finalize_rental_btn")
+                                    ) {
+                                        Text("Marquer Loué", fontWeight = FontWeight.Bold, fontSize = 12.sp)
+                                    }
                                 }
-                            },
-                            shape = RoundedCornerShape(CornerRadius.md),
-                            modifier = Modifier
-                                .height(50.dp)
-                                .testTag("contact_owner_btn"),
-                            border = BorderStroke(1.5.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.5f))
-                        ) {
-                            Icon(
-                                Icons.AutoMirrored.Filled.Chat,
-                                contentDescription = null,
-                                tint = MaterialTheme.colorScheme.onSurface,
-                                modifier = Modifier.size(18.dp)
-                            )
+                            } else if (isFinalized) {
+                                Button(
+                                    onClick = { viewModel.reopenProperty(prop.id) },
+                                    shape = RoundedCornerShape(CornerRadius.md),
+                                    colors = ButtonDefaults.buttonColors(containerColor = DesignColors.Success),
+                                    modifier = Modifier.weight(1.3f).height(50.dp).testTag("reopen_property_btn")
+                                ) {
+                                    Text("Remettre en disponible", fontWeight = FontWeight.Bold, fontSize = 11.sp)
+                                }
+                            }
+                        } else if (isFinalized) {
+                            // Non disponible pour le public
+                            Surface(
+                                shape = RoundedCornerShape(CornerRadius.md),
+                                color = if (prop.status == PropertyStatus.SOLD) Color(0xFFFEE2E2) else Color(0xFFEDE9FE),
+                                modifier = Modifier.weight(1.4f).height(50.dp)
+                            ) {
+                                Box(contentAlignment = Alignment.Center, modifier = Modifier.padding(horizontal = Spacing.sm)) {
+                                    Text(
+                                        text = if (prop.status == PropertyStatus.SOLD) "Bien Vendu • Non disponible" else "Bien Loué • Non disponible",
+                                        fontWeight = FontWeight.Bold,
+                                        fontSize = 12.sp,
+                                        color = if (prop.status == PropertyStatus.SOLD) Color(0xFFDC2626) else Color(0xFF7C3AED)
+                                    )
+                                }
+                            }
+
+                            // Bouton Message reste accessible
+                            OutlinedButton(
+                                onClick = {
+                                    val targetContactUser = propertyDetails.agent ?: propertyDetails.owner
+                                    if (!isAuthenticated) {
+                                        authRequiredAction = "Contacter le bailleur"
+                                    } else if (targetContactUser != null) {
+                                        viewModel.startConversationWithPropertyOwner(prop.id, targetContactUser)
+                                    }
+                                },
+                                shape = RoundedCornerShape(CornerRadius.md),
+                                modifier = Modifier.height(50.dp).testTag("contact_owner_btn"),
+                                border = BorderStroke(1.5.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.5f))
+                            ) {
+                                Icon(Icons.AutoMirrored.Filled.Chat, contentDescription = null, modifier = Modifier.size(18.dp))
+                                Spacer(modifier = Modifier.width(Spacing.xs))
+                                Text("Message", fontSize = 12.sp)
+                            }
+                        } else {
+                            // Bouton Louer / Acheter (Action principale selon type de transaction)
+                            val isRent = prop.transactionType == TransactionType.RENT
+                            Button(
+                                onClick = {
+                                    if (!isAuthenticated) {
+                                        authRequiredAction = if (isRent) "Louer" else "Acheter"
+                                    } else {
+                                        showRentOrBuyDialog = true
+                                    }
+                                },
+                                shape = RoundedCornerShape(CornerRadius.md),
+                                colors = ButtonDefaults.buttonColors(
+                                    containerColor = if (isRent) DesignColors.Primary else DesignColors.Secondary
+                                ),
+                                modifier = Modifier
+                                    .weight(1.1f)
+                                    .height(50.dp)
+                                    .testTag("rent_or_buy_btn")
+                            ) {
+                                Icon(
+                                    imageVector = if (isRent) Icons.Default.Key else Icons.Default.ShoppingCart,
+                                    contentDescription = null,
+                                    tint = Color.White,
+                                    modifier = Modifier.size(18.dp)
+                                )
+                                Spacer(modifier = Modifier.width(Spacing.xs))
+                                Text(
+                                    text = if (isNarrow) (if (isRent) "Louer" else "Acheter") else (if (isRent) "Louer ce bien" else "Acheter ce bien"),
+                                    fontWeight = FontWeight.Bold,
+                                    fontSize = if (isNarrow) 12.sp else 13.sp,
+                                    maxLines = 1
+                                )
+                            }
+
+                            // Bouton Visite (Protégé : compte requis)
+                            OutlinedButton(
+                                onClick = {
+                                    if (!isAuthenticated) {
+                                        authRequiredAction = "Réserver une visite"
+                                    } else {
+                                        showVisitDialog = true
+                                    }
+                                },
+                                shape = RoundedCornerShape(CornerRadius.md),
+                                modifier = Modifier
+                                    .height(50.dp)
+                                    .testTag("request_visit_btn"),
+                                border = BorderStroke(1.5.dp, MaterialTheme.colorScheme.primary),
+                                contentPadding = PaddingValues(horizontal = if (isNarrow) Spacing.xs else Spacing.md)
+                            ) {
+                                Icon(
+                                    Icons.Default.CalendarMonth,
+                                    contentDescription = null,
+                                    tint = MaterialTheme.colorScheme.primary,
+                                    modifier = Modifier.size(18.dp)
+                                )
+                                Spacer(modifier = Modifier.width(Spacing.xs))
+                                Text(
+                                    text = "Visite",
+                                    color = MaterialTheme.colorScheme.primary,
+                                    fontWeight = FontWeight.Bold,
+                                    fontSize = if (isNarrow) 12.sp else 13.sp
+                                )
+                            }
+
+
+                            // Bouton Message / Contacter propriétaire (Protégé : compte requis)
+                            OutlinedButton(
+                                onClick = {
+                                    val targetContactUser = propertyDetails.agent ?: propertyDetails.owner
+                                    if (!isAuthenticated) {
+                                        authRequiredAction = "Contacter le bailleur"
+                                    } else if (targetContactUser != null) {
+                                        viewModel.startConversationWithPropertyOwner(prop.id, targetContactUser)
+                                    }
+                                },
+                                shape = RoundedCornerShape(CornerRadius.md),
+                                modifier = Modifier
+                                    .height(50.dp)
+                                    .testTag("contact_owner_btn"),
+                                border = BorderStroke(1.5.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.5f)),
+                                contentPadding = PaddingValues(horizontal = if (isNarrow) Spacing.xs else Spacing.sm)
+                            ) {
+                                Icon(
+                                    Icons.AutoMirrored.Filled.Chat,
+                                    contentDescription = "Contacter par message",
+                                    tint = MaterialTheme.colorScheme.primary,
+                                    modifier = Modifier.size(18.dp)
+                                )
+                                Spacer(modifier = Modifier.width(Spacing.xs))
+                                Text(
+                                    text = "Message",
+                                    fontWeight = FontWeight.SemiBold,
+                                    fontSize = 12.sp,
+                                    color = MaterialTheme.colorScheme.onSurface
+                                )
+                            }
                         }
                     }
                 }
             }
         }
     ) { innerPadding ->
-        Column(
+        Box(
             modifier = modifier
                 .fillMaxSize()
                 .background(MaterialTheme.colorScheme.background)
-                .padding(innerPadding)
-                .verticalScroll(rememberScrollState())
-                .testTag("property_detail_scroll")
+                .padding(innerPadding),
+            contentAlignment = Alignment.TopCenter
         ) {
+            Column(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .widthIn(max = 840.dp)
+                    .verticalScroll(rememberScrollState())
+                    .testTag("property_detail_scroll")
+            ) {
             // Immersive Image Carousel with HorizontalPager
             Box(
                 modifier = Modifier
@@ -290,8 +391,17 @@ fun PropertyDetailScreen(
                     modifier = Modifier.fillMaxSize().testTag("detail_image_pager")
                 ) { page ->
                     val imgUrl = images.getOrNull(page)?.imageUrl.orEmpty()
+                    val context = LocalContext.current
+                    val imageRequest = remember(imgUrl) {
+                        ImageRequest.Builder(context)
+                            .data(imgUrl)
+                            .crossfade(true)
+                            .error(R.drawable.hero_real_estate)
+                            .fallback(R.drawable.hero_real_estate)
+                            .build()
+                    }
                     AsyncImage(
-                        model = imgUrl,
+                        model = imageRequest,
                         contentDescription = "${prop.title} - photo ${page + 1}",
                         contentScale = ContentScale.Crop,
                         modifier = Modifier.fillMaxSize()
@@ -464,8 +574,17 @@ fun PropertyDetailScreen(
                                 if (isSelected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outline.copy(alpha = 0.3f)
                             )
                         ) {
+                            val context = LocalContext.current
+                            val thumbRequest = remember(img.imageUrl) {
+                                ImageRequest.Builder(context)
+                                    .data(img.imageUrl)
+                                    .crossfade(true)
+                                    .error(R.drawable.hero_real_estate)
+                                    .fallback(R.drawable.hero_real_estate)
+                                    .build()
+                            }
                             AsyncImage(
-                                model = img.imageUrl,
+                                model = thumbRequest,
                                 contentDescription = null,
                                 contentScale = ContentScale.Crop,
                                 modifier = Modifier
@@ -484,16 +603,25 @@ fun PropertyDetailScreen(
                     verticalAlignment = Alignment.CenterVertically,
                     modifier = Modifier.fillMaxWidth()
                 ) {
-                    StatusPill(
-                        text = prop.transactionType.label.uppercase(),
-                        backgroundColor = if (prop.transactionType == TransactionType.RENT) DesignColors.PrimaryLight else DesignColors.Secondary
-                    )
+                    MadaTransactionBadge(transactionType = prop.transactionType)
 
-                    StatusPill(
-                        text = prop.propertyType.label,
-                        backgroundColor = MaterialTheme.colorScheme.surfaceVariant,
-                        contentColor = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
+                    Surface(
+                        shape = RoundedCornerShape(CornerRadius.pill),
+                        color = MaterialTheme.colorScheme.surfaceVariant,
+                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.2f))
+                    ) {
+                        Text(
+                            text = prop.propertyType.label,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            fontSize = 11.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            modifier = Modifier.padding(horizontal = Spacing.sm, vertical = 3.dp)
+                        )
+                    }
+
+                    if (prop.status != PropertyStatus.PUBLISHED) {
+                        MadaStatusBadge(status = prop.status)
+                    }
 
                     Spacer(modifier = Modifier.weight(1f))
 
@@ -516,12 +644,50 @@ fun PropertyDetailScreen(
 
                 Spacer(modifier = Modifier.height(Spacing.md))
 
-                Text(
-                    text = prop.formattedPrice,
-                    style = MaterialTheme.typography.displayLarge.copy(fontSize = 28.sp),
-                    fontWeight = FontWeight.ExtraBold,
-                    color = MaterialTheme.colorScheme.primary
+                MadaPriceTag(
+                    formattedPrice = prop.formattedPrice,
+                    transactionType = prop.transactionType,
+                    isLarge = true
                 )
+
+                if (prop.status == PropertyStatus.SOLD || prop.status == PropertyStatus.RENTED) {
+                    Spacer(modifier = Modifier.height(Spacing.sm))
+                    Card(
+                        shape = RoundedCornerShape(CornerRadius.md),
+                        colors = CardDefaults.cardColors(
+                            containerColor = if (prop.status == PropertyStatus.SOLD) Color(0xFFFEE2E2) else Color(0xFFEDE9FE)
+                        ),
+                        border = BorderStroke(1.dp, if (prop.status == PropertyStatus.SOLD) Color(0xFFF87171) else Color(0xFFA78BFA)),
+                        modifier = Modifier.fillMaxWidth().testTag("detail_finalized_banner")
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(Spacing.md),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Icon(
+                                imageVector = Icons.Default.CheckCircle,
+                                contentDescription = null,
+                                tint = if (prop.status == PropertyStatus.SOLD) Color(0xFFDC2626) else Color(0xFF7C3AED),
+                                modifier = Modifier.size(24.dp)
+                            )
+                            Spacer(modifier = Modifier.width(Spacing.sm))
+                            Column {
+                                Text(
+                                    text = if (prop.status == PropertyStatus.SOLD) "Bien Vendu • Transaction Finalisée" else "Bien Loué • Contrat de Location en Cours",
+                                    fontWeight = FontWeight.Bold,
+                                    fontSize = 13.sp,
+                                    color = if (prop.status == PropertyStatus.SOLD) Color(0xFF991B1B) else Color(0xFF5B21B6)
+                                )
+                                Text(
+                                    text = "Cette transaction est clôturée et archivée dans l'historique MadaImmo.",
+                                    fontSize = 11.sp,
+                                    color = if (prop.status == PropertyStatus.SOLD) Color(0xFFB91C1C) else Color(0xFF6D28D9)
+                                )
+                            }
+                        }
+                    }
+                }
+
 
                 Spacer(modifier = Modifier.height(Spacing.xs))
 
@@ -592,7 +758,7 @@ fun PropertyDetailScreen(
                         )
                     } else {
                         SpecChip(
-                            icon = Icons.Default.Landscape,
+                            icon = Icons.Default.Place,
                             label = "Type",
                             value = "Viabilisé",
                             highlight = true
@@ -668,6 +834,87 @@ fun PropertyDetailScreen(
                     lineHeight = 24.sp
                 )
 
+                Spacer(modifier = Modifier.height(Spacing.xl))
+
+                // Section Localisation & Carte Google Maps
+                Text(
+                    text = "Localisation & Carte",
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.Bold,
+                    color = MaterialTheme.colorScheme.onBackground
+                )
+
+                Spacer(modifier = Modifier.height(Spacing.xs))
+
+                Text(
+                    text = "${prop.address}, ${prop.district}, ${prop.city} (Madagascar)",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+
+                Spacer(modifier = Modifier.height(Spacing.sm))
+
+                Card(
+                    shape = RoundedCornerShape(CornerRadius.lg),
+                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.2f)),
+                    elevation = CardDefaults.cardElevation(defaultElevation = Elevation.low),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("detail_map_card")
+                ) {
+                    Column(modifier = Modifier.fillMaxWidth()) {
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(180.dp)
+                                .clip(RoundedCornerShape(topStart = CornerRadius.lg, topEnd = CornerRadius.lg))
+                        ) {
+                            OsmMiniMapView(
+                                latitude = prop.latitude,
+                                longitude = prop.longitude,
+                                property = prop,
+                                modifier = Modifier.fillMaxSize()
+                            )
+                        }
+
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = Spacing.md, vertical = Spacing.sm),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                Icon(
+                                    Icons.Default.Place,
+                                    contentDescription = null,
+                                    tint = MaterialTheme.colorScheme.primary,
+                                    modifier = Modifier.size(16.dp)
+                                )
+                                Spacer(modifier = Modifier.width(4.dp))
+                                Text(
+                                    text = "${prop.district}, ${prop.city}",
+                                    fontSize = 12.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    color = MaterialTheme.colorScheme.primary
+                                )
+                            }
+
+                            TextButton(
+                                onClick = {
+                                    viewModel.focusPropertyOnMap(prop.id)
+                                },
+                                modifier = Modifier.testTag("detail_open_full_map_btn")
+                            ) {
+                                Text("Ouvrir sur la carte", fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                                Spacer(modifier = Modifier.width(4.dp))
+                                Icon(Icons.Default.Map, contentDescription = null, modifier = Modifier.size(14.dp))
+                            }
+                        }
+                    }
+                }
+
                 Spacer(modifier = Modifier.height(Spacing.xxl))
 
                 // Contact Profile
@@ -688,57 +935,95 @@ fun PropertyDetailScreen(
                     elevation = CardDefaults.cardElevation(defaultElevation = Elevation.low),
                     modifier = Modifier.fillMaxWidth()
                 ) {
-                    Row(
+                    Column(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .padding(Spacing.lg),
-                        verticalAlignment = Alignment.CenterVertically
+                            .padding(Spacing.lg)
                     ) {
-                        AvatarWithBadge(
-                            photoUrl = contactPerson?.photoUrl ?: "https://images.unsplash.com/photo-1560250097-0b93528c311a?auto=format&fit=crop&w=300&q=80",
-                            fullName = contactPerson?.fullName ?: "Agence Horizon Immobilier",
-                            isVerified = contactPerson?.emailVerified ?: true,
-                            size = 56.dp
-                        )
-
-                        Spacer(modifier = Modifier.width(Spacing.md))
-
-                        Column(modifier = Modifier.weight(1f)) {
-                            Text(
-                                text = contactPerson?.fullName ?: "Horizon Immobilier Prestige",
-                                style = MaterialTheme.typography.titleMedium,
-                                fontWeight = FontWeight.Bold
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            AvatarWithBadge(
+                                photoUrl = contactPerson?.photoUrl ?: "https://images.unsplash.com/photo-1560250097-0b93528c311a?auto=format&fit=crop&w=300&q=80",
+                                fullName = contactPerson?.fullName ?: "Agence Horizon Immobilier",
+                                isVerified = contactPerson?.emailVerified ?: true,
+                                size = 56.dp
                             )
 
-                            Text(
-                                text = if (contactPerson?.role == UserRole.AGENT) "Horizon Immobilier Prestige" else if (contactPerson?.role == UserRole.OWNER) "Bailleur certifié" else "Service Transaction & Gestion",
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
-                            )
+                            Spacer(modifier = Modifier.width(Spacing.md))
 
-                            Spacer(modifier = Modifier.height(Spacing.xs))
-
-                            Row(verticalAlignment = Alignment.CenterVertically) {
-                                Icon(
-                                    Icons.Default.Phone,
-                                    contentDescription = null,
-                                    tint = MaterialTheme.colorScheme.primary,
-                                    modifier = Modifier.size(14.dp)
-                                )
-                                Spacer(modifier = Modifier.width(Spacing.xs))
+                            Column(modifier = Modifier.weight(1f)) {
                                 Text(
-                                    text = contactPerson?.phone?.ifBlank { "01 42 68 55 00" } ?: "01 42 68 55 00",
-                                    style = MaterialTheme.typography.labelMedium,
-                                    fontWeight = FontWeight.SemiBold,
-                                    color = MaterialTheme.colorScheme.primary
+                                    text = contactPerson?.fullName ?: "Horizon Immobilier Prestige",
+                                    style = MaterialTheme.typography.titleMedium,
+                                    fontWeight = FontWeight.Bold
                                 )
+
+                                Text(
+                                    text = if (contactPerson?.role == UserRole.AGENT) "Horizon Immobilier Prestige" else if (contactPerson?.role == UserRole.OWNER) "Bailleur certifié" else "Service Transaction & Gestion",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+
+                                Spacer(modifier = Modifier.height(Spacing.xs))
+
+                                Row(verticalAlignment = Alignment.CenterVertically) {
+                                    Icon(
+                                        Icons.Default.Phone,
+                                        contentDescription = null,
+                                        tint = MaterialTheme.colorScheme.primary,
+                                        modifier = Modifier.size(14.dp)
+                                    )
+                                    Spacer(modifier = Modifier.width(Spacing.xs))
+                                    Text(
+                                        text = contactPerson?.phone?.ifBlank { "034 00 000 00" } ?: "034 00 000 00",
+                                        style = MaterialTheme.typography.labelMedium,
+                                        fontWeight = FontWeight.SemiBold,
+                                        color = MaterialTheme.colorScheme.primary
+                                    )
+                                }
                             }
+                        }
+
+                        Spacer(modifier = Modifier.height(Spacing.md))
+
+                        Button(
+                            onClick = {
+                                val targetContactUser = propertyDetails.agent ?: propertyDetails.owner
+                                if (!isAuthenticated) {
+                                    authRequiredAction = "Discuter avec le contact"
+                                } else if (targetContactUser != null) {
+                                    viewModel.startConversationWithPropertyOwner(prop.id, targetContactUser)
+                                }
+                            },
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(46.dp)
+                                .testTag("contact_owner_direct_chat_btn"),
+                            shape = RoundedCornerShape(CornerRadius.md),
+                            colors = ButtonDefaults.buttonColors(
+                                containerColor = MaterialTheme.colorScheme.primary
+                            )
+                        ) {
+                            Icon(
+                                Icons.AutoMirrored.Filled.Chat,
+                                contentDescription = null,
+                                modifier = Modifier.size(18.dp)
+                            )
+                            Spacer(modifier = Modifier.width(Spacing.xs))
+                            Text(
+                                text = if (contactPerson?.role == UserRole.AGENT) "Envoyer un message à l'agent" else "Contacter le propriétaire en direct",
+                                fontWeight = FontWeight.Bold,
+                                fontSize = 13.sp
+                            )
                         }
                     }
                 }
             }
         }
     }
+}
 
     if (showVisitDialog) {
         VisitRequestDialog(
@@ -939,9 +1224,9 @@ private fun RentalOrPurchaseDialog(
     onDismiss: () -> Unit
 ) {
     val isRent = property.transactionType == TransactionType.RENT
-    var proposedPrice by remember { mutableStateOf(property.price.toInt().toString()) }
-    var dateOrFinancing by remember { mutableStateOf(if (isRent) "1er du mois prochain" else "Prêt bancaire pré-accordé") }
-    var applicantMessage by remember { mutableStateOf(if (isRent) "Dossier complet, CDI confirmé avec garant." else "Offre ferme sous réserve de financement.") }
+    var proposedPrice by remember { mutableStateOf(property.price.toLong().toString()) }
+    var dateOrFinancing by remember { mutableStateOf(if (isRent) "1er du mois prochain" else "Financement comptant / prêt bancaire") }
+    var applicantMessage by remember { mutableStateOf(if (isRent) "Dossier solvable, revenus stables et garant disponible." else "Offre d'achat ferme avec accord de financement.") }
     var errorText by remember { mutableStateOf<String?>(null) }
 
     AlertDialog(
@@ -975,7 +1260,7 @@ private fun RentalOrPurchaseDialog(
                 }
 
                 Text(
-                    text = if (isRent) "Loyer proposé (€/mois) :" else "Montant de l'offre (€) :",
+                    text = if (isRent) "Loyer proposé (Ar / mois) :" else "Montant de l'offre (Ar) :",
                     fontSize = 12.sp,
                     fontWeight = FontWeight.Medium
                 )

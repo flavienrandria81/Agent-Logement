@@ -57,6 +57,12 @@ interface PropertyDao {
     suspend fun deleteProperty(id: Long)
 
     // Images
+    @Query("SELECT * FROM property_images ORDER BY displayOrder ASC")
+    fun getAllPropertyImages(): Flow<List<PropertyImage>>
+
+    @Query("SELECT * FROM property_images ORDER BY displayOrder ASC")
+    suspend fun getAllPropertyImagesSync(): List<PropertyImage>
+
     @Query("SELECT * FROM property_images WHERE propertyId = :propertyId ORDER BY displayOrder ASC")
     fun getImagesForProperty(propertyId: Long): Flow<List<PropertyImage>>
 
@@ -72,12 +78,49 @@ interface PropertyDao {
     @Query("DELETE FROM property_images WHERE propertyId = :propertyId")
     suspend fun deleteImagesForProperty(propertyId: Long)
 
+    @androidx.room.Transaction
+    suspend fun insertPropertyWithImages(property: Property, images: List<PropertyImage>): Long {
+        val id = insertProperty(property)
+        val imagesWithId = images.map { it.copy(propertyId = id) }
+        if (imagesWithId.isNotEmpty()) {
+            insertPropertyImages(imagesWithId)
+        }
+        return id
+    }
+
+    @androidx.room.Transaction
+    suspend fun updatePropertyWithImages(property: Property, images: List<PropertyImage>) {
+        updateProperty(property)
+        deleteImagesForProperty(property.id)
+        if (images.isNotEmpty()) {
+            val imagesWithId = images.map { it.copy(propertyId = property.id) }
+            insertPropertyImages(imagesWithId)
+        }
+    }
+
     // Filter Query
     @Query("""
         SELECT * FROM properties 
-        WHERE status = 'PUBLISHED'
-        AND (:city IS NULL OR city LIKE '%' || :city || '%' OR district LIKE '%' || :city || '%' OR address LIKE '%' || :city || '%' OR title LIKE '%' || :city || '%')
-        AND (:type IS NULL OR propertyType = :type)
+        WHERE (
+            (:status IS NOT NULL AND status = :status)
+            OR (:status IS NULL AND :isHistory = 1 AND status IN ('SOLD', 'RENTED'))
+            OR (:status IS NULL AND :isHistory = 0 AND :allowAnyStatus = 1)
+            OR (:status IS NULL AND :isHistory = 0 AND :allowAnyStatus = 0 AND status = 'PUBLISHED')
+        )
+        AND (:city IS NULL OR city LIKE '%' || :city || '%' OR district LIKE '%' || :city || '%' OR address LIKE '%' || :city || '%' OR title LIKE '%' || :city || '%' OR description LIKE '%' || :city || '%')
+        AND (
+            :category IS NULL 
+            OR (:category = 'HOUSES' AND propertyType IN ('HOUSE', 'VILLA'))
+            OR (:category = 'APARTMENTS' AND propertyType IN ('APARTMENT', 'STUDIO'))
+            OR (:category = 'LANDS' AND propertyType = 'LAND')
+            OR (:category = 'COMMERCIAL' AND propertyType = 'COMMERCIAL')
+        )
+        AND (:type IS NULL 
+             OR propertyType = :type 
+             OR (:type = 'HOUSE' AND propertyType = 'VILLA') 
+             OR (:type = 'VILLA' AND propertyType = 'HOUSE')
+             OR (:type = 'APARTMENT' AND propertyType = 'STUDIO')
+             OR (:type = 'STUDIO' AND propertyType = 'APARTMENT'))
         AND (:transaction IS NULL OR transactionType = :transaction)
         AND (:maxPrice IS NULL OR price <= :maxPrice)
         AND (:minBedrooms IS NULL OR bedrooms >= :minBedrooms)
@@ -86,10 +129,50 @@ interface PropertyDao {
     """)
     fun filterProperties(
         city: String? = null,
+        category: String? = null,
         type: PropertyType? = null,
         transaction: TransactionType? = null,
+        status: PropertyStatus? = null,
+        isHistory: Boolean = false,
+        allowAnyStatus: Boolean = false,
         maxPrice: Double? = null,
         minBedrooms: Int? = null,
         hasParking: Boolean? = null
     ): Flow<List<Property>>
+
+    /**
+     * Recherche les annonces dans une zone géographique délimitée par des coordonnées (Bounding Box).
+     */
+    @Query("""
+        SELECT * FROM properties 
+        WHERE latitude BETWEEN :minLat AND :maxLat 
+          AND longitude BETWEEN :minLng AND :maxLng
+          AND (:status IS NULL OR status = :status)
+        ORDER BY createdAt DESC
+    """)
+    fun getPropertiesInCoordinates(
+        minLat: Double,
+        maxLat: Double,
+        minLng: Double,
+        maxLng: Double,
+        status: PropertyStatus? = PropertyStatus.PUBLISHED
+    ): Flow<List<Property>>
+
+    /**
+     * Recherche synchrone les annonces dans une zone géographique délimitée par des coordonnées.
+     */
+    @Query("""
+        SELECT * FROM properties 
+        WHERE latitude BETWEEN :minLat AND :maxLat 
+          AND longitude BETWEEN :minLng AND :maxLng
+          AND (:status IS NULL OR status = :status)
+        ORDER BY createdAt DESC
+    """)
+    suspend fun getPropertiesInCoordinatesSync(
+        minLat: Double,
+        maxLat: Double,
+        minLng: Double,
+        maxLng: Double,
+        status: PropertyStatus? = PropertyStatus.PUBLISHED
+    ): List<Property>
 }

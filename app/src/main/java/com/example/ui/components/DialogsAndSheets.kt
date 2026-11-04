@@ -182,16 +182,24 @@ fun FilterBottomSheet(
 
             Spacer(modifier = Modifier.height(Spacing.lg))
 
-            // Max Budget (Adaptive for Location vs Vente)
+            // Max Budget (Adaptive for Location vs Vente in Madagascar Ariary)
             val isSale = selectedTransaction == TransactionType.SALE
-            val unitLabel = if (isSale) "€" else "€/mois"
+            val unitLabel = if (isSale) "Ar" else "Ar / mois"
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween
             ) {
                 Text(text = "Budget maximal", fontWeight = FontWeight.Bold, fontSize = 14.sp)
+                val formattedDisplay = if (maxPrice != null) {
+                    val p = maxPrice!!.toLong()
+                    if (p >= 1_000_000 && p % 1_000_000 == 0L) {
+                        "${p / 1_000_000} M $unitLabel"
+                    } else {
+                        "${String.format("%,d", p).replace(',', ' ')} $unitLabel"
+                    }
+                } else "Non limité"
                 Text(
-                    text = if (maxPrice != null) "${maxPrice!!.toInt()} $unitLabel" else "Non limité",
+                    text = formattedDisplay,
                     fontWeight = FontWeight.Bold,
                     color = MaterialTheme.colorScheme.primary,
                     fontSize = 14.sp
@@ -211,7 +219,12 @@ fun FilterBottomSheet(
                     label = { Text("Illimité") }
                 )
                 if (isSale) {
-                    listOf(180000.0 to "≤ 180 k€", 300000.0 to "≤ 300 k€", 500000.0 to "≤ 500 k€", 900000.0 to "≤ 900 k€").forEach { (price, lbl) ->
+                    listOf(
+                        150_000_000.0 to "≤ 150 M Ar",
+                        300_000_000.0 to "≤ 300 M Ar",
+                        500_000_000.0 to "≤ 500 M Ar",
+                        800_000_000.0 to "≤ 800 M Ar"
+                    ).forEach { (price, lbl) ->
                         FilterChip(
                             selected = maxPrice == price,
                             onClick = { maxPrice = if (maxPrice == price) null else price },
@@ -219,7 +232,12 @@ fun FilterBottomSheet(
                         )
                     }
                 } else {
-                    listOf(700.0 to "≤ 700 €", 1200.0 to "≤ 1 200 €", 2000.0 to "≤ 2 000 €", 3000.0 to "≤ 3 000 €").forEach { (price, lbl) ->
+                    listOf(
+                        1_000_000.0 to "≤ 1 M Ar",
+                        2_000_000.0 to "≤ 2 M Ar",
+                        3_500_000.0 to "≤ 3,5 M Ar",
+                        5_000_000.0 to "≤ 5 M Ar"
+                    ).forEach { (price, lbl) ->
                         FilterChip(
                             selected = maxPrice == price,
                             onClick = { maxPrice = if (maxPrice == price) null else price },
@@ -474,3 +492,145 @@ fun ReportDialog(
         }
     )
 }
+
+/**
+ * Dialogue de récupération de mot de passe sécurisé
+ */
+@Composable
+fun ForgotPasswordDialog(
+    onDismiss: () -> Unit,
+    onRequestReset: (String, (Boolean, String) -> Unit) -> Unit,
+    onConfirmReset: (String, String, (Boolean, String) -> Unit) -> Unit
+) {
+    var email by remember { mutableStateOf("") }
+    var newPassword by remember { mutableStateOf("") }
+    var confirmPassword by remember { mutableStateOf("") }
+    var step by remember { mutableStateOf(1) } // 1: Demande, 2: Nouveau mot de passe
+    var statusMessage by remember { mutableStateOf<String?>(null) }
+    var isSuccess by remember { mutableStateOf(false) }
+    var isLoading by remember { mutableStateOf(false) }
+
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = {
+            Text(
+                text = if (step == 1) "Récupération du mot de passe" else "Définir un nouveau mot de passe",
+                fontWeight = FontWeight.Bold,
+                style = MaterialTheme.typography.titleMedium
+            )
+        },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(Spacing.sm)) {
+                if (statusMessage != null) {
+                    Surface(
+                        color = if (isSuccess) DesignColors.SuccessContainer else DesignColors.ErrorContainer,
+                        shape = RoundedCornerShape(CornerRadius.sm),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Text(
+                            text = statusMessage!!,
+                            color = if (isSuccess) DesignColors.Success else DesignColors.Error,
+                            fontSize = 12.sp,
+                            modifier = Modifier.padding(Spacing.sm)
+                        )
+                    }
+                }
+
+                if (step == 1) {
+                    Text(
+                        text = "Saisissez l'adresse email liée à votre compte. Un lien de réinitialisation sécurisé vous permettra de définir un nouveau mot de passe.",
+                        fontSize = 13.sp,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    OutlinedTextField(
+                        value = email,
+                        onValueChange = { email = it; statusMessage = null },
+                        label = { Text("Adresse email") },
+                        singleLine = true,
+                        shape = RoundedCornerShape(CornerRadius.md),
+                        modifier = Modifier.fillMaxWidth().testTag("forgot_pwd_email_input")
+                    )
+                } else {
+                    Text(
+                        text = "Votre identité pour $email a été validée. Définissez votre nouveau mot de passe sécurisé :",
+                        fontSize = 13.sp,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    OutlinedTextField(
+                        value = newPassword,
+                        onValueChange = { newPassword = it; statusMessage = null },
+                        label = { Text("Nouveau mot de passe (min. 6 caractères)") },
+                        singleLine = true,
+                        shape = RoundedCornerShape(CornerRadius.md),
+                        modifier = Modifier.fillMaxWidth().testTag("forgot_pwd_new_password_input")
+                    )
+                    OutlinedTextField(
+                        value = confirmPassword,
+                        onValueChange = { confirmPassword = it; statusMessage = null },
+                        label = { Text("Confirmer le mot de passe") },
+                        singleLine = true,
+                        shape = RoundedCornerShape(CornerRadius.md),
+                        modifier = Modifier.fillMaxWidth().testTag("forgot_pwd_confirm_password_input")
+                    )
+                }
+            }
+        },
+        confirmButton = {
+            Button(
+                onClick = {
+                    if (step == 1) {
+                        if (email.isBlank() || !android.util.Patterns.EMAIL_ADDRESS.matcher(email.trim()).matches()) {
+                            statusMessage = "Veuillez renseigner une adresse email valide."
+                            isSuccess = false
+                            return@Button
+                        }
+                        isLoading = true
+                        onRequestReset(email.trim()) { ok, msg ->
+                            isLoading = false
+                            statusMessage = msg
+                            isSuccess = ok
+                            if (ok) {
+                                step = 2
+                            }
+                        }
+                    } else {
+                        if (newPassword.length < 6) {
+                            statusMessage = "Le mot de passe doit comporter au moins 6 caractères."
+                            isSuccess = false
+                            return@Button
+                        }
+                        if (newPassword != confirmPassword) {
+                            statusMessage = "Les deux mots de passe ne correspondent pas."
+                            isSuccess = false
+                            return@Button
+                        }
+                        isLoading = true
+                        onConfirmReset(email.trim(), newPassword) { ok, msg ->
+                            isLoading = false
+                            statusMessage = msg
+                            isSuccess = ok
+                            if (ok) {
+                                // Close dialog after 1.5s
+                                onDismiss()
+                            }
+                        }
+                    }
+                },
+                enabled = !isLoading,
+                shape = RoundedCornerShape(CornerRadius.md),
+                modifier = Modifier.testTag("forgot_pwd_confirm_btn")
+            ) {
+                Text(
+                    text = if (isLoading) "Patientez..." else if (step == 1) "Continuer" else "Valider le mot de passe",
+                    fontWeight = FontWeight.Bold
+                )
+            }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss) {
+                Text("Annuler")
+            }
+        }
+    )
+}
+

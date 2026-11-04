@@ -4,6 +4,8 @@ import com.example.data.auth.LoginRequest
 import com.example.data.auth.RegisterRequest
 import com.example.data.model.AccountStatus
 import com.example.data.model.Property
+import com.example.data.model.PropertyImage
+import com.example.data.model.PropertyWithDetails
 import com.example.data.model.PropertyStatus
 import com.example.data.model.PropertyType
 import com.example.data.model.TransactionType
@@ -11,6 +13,10 @@ import com.example.data.model.User
 import com.example.data.model.UserRole
 import com.example.data.model.VisitRequest
 import com.example.data.model.VisitStatus
+import com.example.data.model.Conversation
+import com.example.data.model.ConversationParticipant
+import com.example.data.model.ConversationWithDetails
+import com.example.data.model.Message
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
@@ -1018,7 +1024,484 @@ class FullArchitectureIntegrationTest {
         assertFalse("USER ne peut pas accéder à l'espace propriétaire/agent", canAccessOwnerSpace(regularUser))
         assertFalse("USER ne peut pas accéder à l'espace administration", canAccessAdminSpace(regularUser))
     }
+
+    @Test
+    fun testAdminOwnerAgentDashboardKpisAndChartsAggregation() {
+        val owner1 = User(id = 10L, firstName = "Claire", lastName = "Martin", email = "claire@test.fr", role = UserRole.OWNER, accountStatus = AccountStatus.ACTIVE)
+        val agent1 = User(id = 20L, firstName = "Marc", lastName = "Lefebvre", email = "marc@test.fr", role = UserRole.AGENT, accountStatus = AccountStatus.ACTIVE)
+        val client = User(id = 30L, firstName = "Jean", lastName = "Dupont", email = "jean@test.fr", role = UserRole.USER, accountStatus = AccountStatus.ACTIVE)
+        val admin = User(id = 1L, firstName = "Sophie", lastName = "Bernard", email = "sophie@test.fr", role = UserRole.ADMIN, accountStatus = AccountStatus.ACTIVE)
+
+        val properties = listOf(
+            Property(id = 1, ownerId = 10, title = "Appartement Paris", description = "Bel appartement", price = 1200.0, propertyType = PropertyType.APARTMENT, transactionType = TransactionType.RENT, status = PropertyStatus.PUBLISHED),
+            Property(id = 2, ownerId = 10, title = "Maison Lyon", description = "Belle maison", price = 350000.0, propertyType = PropertyType.HOUSE, transactionType = TransactionType.SALE, status = PropertyStatus.PUBLISHED),
+            Property(id = 3, ownerId = 10, title = "Studio Bordeaux", description = "Studio centre", price = 650.0, propertyType = PropertyType.APARTMENT, transactionType = TransactionType.RENT, status = PropertyStatus.PENDING),
+            Property(id = 4, ownerId = 15, managedByAgentId = 20, title = "Villa Cannes", description = "Superbe villa", price = 890000.0, propertyType = PropertyType.HOUSE, transactionType = TransactionType.SALE, status = PropertyStatus.PUBLISHED),
+            Property(id = 5, ownerId = 15, managedByAgentId = 20, title = "Terrain Nice", description = "Grand terrain", price = 180000.0, propertyType = PropertyType.LAND, transactionType = TransactionType.SALE, status = PropertyStatus.ARCHIVED)
+        )
+
+        val inquiries = listOf(
+            com.example.data.model.PropertyInquiry(id = 1, userId = 30, propertyId = 1, inquiryType = com.example.data.model.InquiryType.RENTAL, applicantName = "Jean Dupont", applicantEmail = "jean@test.fr", applicantPhone = "0601020304", message = "Dossier prêt", status = com.example.data.model.InquiryStatus.ACCEPTED),
+            com.example.data.model.PropertyInquiry(id = 2, userId = 30, propertyId = 2, inquiryType = com.example.data.model.InquiryType.PURCHASE, applicantName = "Jean Dupont", applicantEmail = "jean@test.fr", applicantPhone = "0601020304", message = "Offre au prix", proposedPrice = 350000.0, status = com.example.data.model.InquiryStatus.PENDING),
+            com.example.data.model.PropertyInquiry(id = 3, userId = 30, propertyId = 4, inquiryType = com.example.data.model.InquiryType.PURCHASE, applicantName = "Jean Dupont", applicantEmail = "jean@test.fr", applicantPhone = "0601020304", message = "Visite d'abord", proposedPrice = 850000.0, status = com.example.data.model.InquiryStatus.PENDING)
+        )
+
+        val visits = listOf(
+            VisitRequest(id = 1, propertyId = 1, userId = 30, requestedDate = "2026-10-25", requestedTime = "14:00", status = VisitStatus.ACCEPTED),
+            VisitRequest(id = 2, propertyId = 4, userId = 30, requestedDate = "2026-10-26", requestedTime = "15:00", status = VisitStatus.PENDING)
+        )
+
+        // 1. Calcul des statistiques OWNER pour Claire (ownerId = 10)
+        val ownerProps = properties.filter { it.ownerId == 10L }
+        val ownerInq = inquiries.filter { inq -> ownerProps.any { it.id == inq.propertyId } }
+        val ownerVisits = visits.filter { v -> ownerProps.any { it.id == v.propertyId } }
+
+        assertEquals(3, ownerProps.size)
+        assertEquals(2, ownerProps.count { it.status == PropertyStatus.PUBLISHED })
+        assertEquals(1, ownerProps.count { it.status == PropertyStatus.PENDING })
+        assertEquals(2, ownerInq.size)
+        assertEquals(1, ownerInq.count { it.status == com.example.data.model.InquiryStatus.ACCEPTED })
+        assertEquals(1, ownerInq.count { it.status == com.example.data.model.InquiryStatus.PENDING })
+        assertEquals(1, ownerVisits.size)
+
+        // 2. Calcul des statistiques AGENT pour Marc (agentId = 20)
+        val agentProps = properties.filter { it.managedByAgentId == 20L }
+        val agentInq = inquiries.filter { inq -> agentProps.any { it.id == inq.propertyId } }
+        val agentVisits = visits.filter { v -> agentProps.any { it.id == v.propertyId } }
+
+        assertEquals(2, agentProps.size)
+        assertEquals(1, agentProps.count { it.status == PropertyStatus.PUBLISHED })
+        assertEquals(1, agentProps.count { it.status == PropertyStatus.ARCHIVED })
+        assertEquals(1, agentInq.size)
+        assertEquals(1, agentVisits.size)
+
+        // 3. Calcul des statistiques ADMIN
+        val totalProperties = properties.size
+        val publishedProperties = properties.count { it.status == PropertyStatus.PUBLISHED }
+        val pendingProperties = properties.count { it.status == PropertyStatus.PENDING }
+        val rentalInquiries = inquiries.count { it.inquiryType == com.example.data.model.InquiryType.RENTAL }
+        val purchaseInquiries = inquiries.count { it.inquiryType == com.example.data.model.InquiryType.PURCHASE }
+
+        assertEquals(5, totalProperties)
+        assertEquals(3, publishedProperties)
+        assertEquals(1, pendingProperties)
+        assertEquals(1, rentalInquiries)
+        assertEquals(2, purchaseInquiries)
+    }
+
+    @Test
+    fun testOwnerAndAgentInquiryAndVisitCrudWithPermissions() {
+        val owner1 = User(id = 10L, firstName = "Claire", lastName = "Martin", email = "claire@test.fr", role = UserRole.OWNER, accountStatus = AccountStatus.ACTIVE)
+        val otherOwner = User(id = 99L, firstName = "Autre", lastName = "Proprio", email = "autre@test.fr", role = UserRole.OWNER, accountStatus = AccountStatus.ACTIVE)
+        val property = Property(id = 101, ownerId = 10, title = "Mon appartement", description = "Description", price = 1000.0, propertyType = PropertyType.APARTMENT, transactionType = TransactionType.RENT, status = PropertyStatus.PUBLISHED)
+
+        var inquiry = com.example.data.model.PropertyInquiry(
+            id = 501,
+            userId = 30,
+            propertyId = 101,
+            inquiryType = com.example.data.model.InquiryType.RENTAL,
+            applicantName = "Candidat",
+            applicantEmail = "candidat@test.fr",
+            applicantPhone = "0600000000",
+            message = "Dossier complet",
+            status = com.example.data.model.InquiryStatus.PENDING
+        )
+
+        fun updateInquiry(caller: User, targetProp: Property, newStatus: com.example.data.model.InquiryStatus): Result<Unit> {
+            val isManager = targetProp.ownerId == caller.id || targetProp.managedByAgentId == caller.id || caller.role == UserRole.ADMIN
+            if (!isManager) return Result.failure(SecurityException("Non autorisé"))
+            inquiry = inquiry.copy(status = newStatus)
+            return Result.success(Unit)
+        }
+
+        // Propriétaire légitime accepte la demande
+        val successRes = updateInquiry(owner1, property, com.example.data.model.InquiryStatus.ACCEPTED)
+        assertTrue(successRes.isSuccess)
+        assertEquals(com.example.data.model.InquiryStatus.ACCEPTED, inquiry.status)
+
+        // Un autre propriétaire tente de modifier la demande -> Rejeté
+        val failRes = updateInquiry(otherOwner, property, com.example.data.model.InquiryStatus.REJECTED)
+        assertTrue(failRes.isFailure)
+        assertEquals(com.example.data.model.InquiryStatus.ACCEPTED, inquiry.status)
+    }
+
+    @Test
+    fun testCreateHouseVisibilityAndStatusRules() {
+        val admin = User(id = 1L, firstName = "Admin", lastName = "Super", email = "admin@test.fr", role = UserRole.ADMIN, accountStatus = AccountStatus.ACTIVE)
+        val approvedOwner = User(id = 2L, firstName = "Claire", lastName = "Martin", email = "claire@test.fr", role = UserRole.OWNER, accountStatus = AccountStatus.ACTIVE)
+        val pendingOwner = User(id = 3L, firstName = "Thomas", lastName = "Attente", email = "thomas@test.fr", role = UserRole.OWNER, accountStatus = AccountStatus.PENDING_APPROVAL)
+
+        fun determineStatus(creator: User, submit: Boolean): PropertyStatus {
+            return when {
+                creator.role == UserRole.ADMIN -> if (submit) PropertyStatus.PUBLISHED else PropertyStatus.DRAFT
+                creator.isApproved -> if (submit) PropertyStatus.PUBLISHED else PropertyStatus.DRAFT
+                else -> if (submit) PropertyStatus.PENDING else PropertyStatus.DRAFT
+            }
+        }
+
+        // 1. Admin crée une maison -> Immédiatement PUBLISHED
+        val adminStatus = determineStatus(admin, submit = true)
+        assertEquals("Maison créée par Admin doit être PUBLISHED", PropertyStatus.PUBLISHED, adminStatus)
+
+        // 2. Propriétaire approuvé crée une maison -> Immédiatement PUBLISHED
+        val ownerStatus = determineStatus(approvedOwner, submit = true)
+        assertEquals("Maison créée par propriétaire approuvé doit être PUBLISHED", PropertyStatus.PUBLISHED, ownerStatus)
+
+        // 3. Propriétaire en attente -> PENDING
+        val pendingStatus = determineStatus(pendingOwner, submit = true)
+        assertEquals("Maison créée par compte en attente doit être PENDING", PropertyStatus.PENDING, pendingStatus)
+
+        // 4. Brouillon
+        val draftStatus = determineStatus(approvedOwner, submit = false)
+        assertEquals(PropertyStatus.DRAFT, draftStatus)
+
+        // 5. Visibilité publique : seules les annonces PUBLISHED sont visibles
+        val properties = listOf(
+            Property(id = 101, ownerId = 1, title = "Maison Admin", description = "Belle maison admin", price = 450000.0, propertyType = PropertyType.HOUSE, status = adminStatus),
+            Property(id = 102, ownerId = 2, title = "Maison Claire", description = "Maison claire jardin", price = 350000.0, propertyType = PropertyType.HOUSE, status = ownerStatus),
+            Property(id = 103, ownerId = 3, title = "Maison Thomas", description = "Maison en attente", price = 280000.0, propertyType = PropertyType.HOUSE, status = pendingStatus),
+            Property(id = 104, ownerId = 2, title = "Maison Brouillon", description = "Brouillon", price = 300000.0, propertyType = PropertyType.HOUSE, status = draftStatus)
+        )
+
+        val publicVisible = properties.filter { it.status == PropertyStatus.PUBLISHED }
+        assertEquals("Seules les maisons publiées sont visibles publiquement", 2, publicVisible.size)
+        assertTrue(publicVisible.any { it.title == "Maison Admin" })
+        assertTrue(publicVisible.any { it.title == "Maison Claire" })
+        assertFalse("Maison en attente ne doit pas être visible publiquement", publicVisible.any { it.title == "Maison Thomas" })
+
+        // 6. L'Admin valide la maison en attente -> Devient PUBLISHED et apparaît
+        var approvedThomasProp = properties[2].copy(status = PropertyStatus.PUBLISHED)
+        val updatedPublic = listOf(properties[0], properties[1], approvedThomasProp)
+        assertEquals(3, updatedPublic.count { it.status == PropertyStatus.PUBLISHED })
+    }
+
+    @Test
+    fun testPhotoUploadCoverSelectionAndImageModifications() {
+        val prop = Property(
+            id = 200,
+            ownerId = 10,
+            title = "Villa Moderne",
+            description = "Superbe villa avec jardin",
+            price = 600000.0,
+            propertyType = PropertyType.HOUSE,
+            status = PropertyStatus.PUBLISHED
+        )
+
+        val initialImages: List<String> = listOf(
+            "file:///data/user/0/app/files/property_images/prop_1.jpg",
+            "file:///data/user/0/app/files/property_images/prop_2.jpg",
+            "file:///data/user/0/app/files/property_images/prop_3.jpg"
+        )
+
+        // Définir la deuxième photo comme principale (index 1)
+        val primaryIndex = 1
+        val imageEntities: List<PropertyImage> = initialImages.mapIndexed { index, url ->
+            PropertyImage(
+                propertyId = prop.id,
+                imageUrl = url,
+                isPrimary = index == primaryIndex,
+                displayOrder = index
+            )
+        }
+
+        val details = PropertyWithDetails(
+            property = prop,
+            images = imageEntities
+        )
+
+        // Vérification de la photo principale choisie
+        assertEquals(
+            "La photo principale doit correspondre à l'index sélectionné",
+            "file:///data/user/0/app/files/property_images/prop_2.jpg",
+            details.primaryImageUrl
+        )
+        assertEquals(3, details.images.size)
+
+        // Modification : suppression de la 3e photo sans supprimer l'annonce
+        val updatedImagesList = initialImages.filterIndexed { index, _ -> index != 2 }
+        assertEquals(2, updatedImagesList.size)
+        assertFalse(updatedImagesList.contains("file:///data/user/0/app/files/property_images/prop_3.jpg"))
+
+        // Mise à jour du prix et description en conservant le statut PUBLISHED
+        val updatedProp = prop.copy(price = 580000.0, description = "Prix en baisse !")
+        assertEquals(PropertyStatus.PUBLISHED, updatedProp.status)
+        assertEquals(580000.0, updatedProp.price, 0.01)
+
+        // Bien sans image : fallback automatique vers visuel par défaut
+        val noImageDetails = PropertyWithDetails(property = prop, images = emptyList<PropertyImage>())
+        assertTrue("Une image de remplacement doit être fournie si aucune photo", noImageDetails.primaryImageUrl.isNotBlank())
+    }
+
+    @Test
+    fun testRoleBasedPropertyEditingAndDeletionPermissions() {
+        val admin = User(id = 1L, firstName = "Admin", lastName = "Super", email = "admin@test.fr", role = UserRole.ADMIN, accountStatus = AccountStatus.ACTIVE)
+        val owner1 = User(id = 10L, firstName = "Owner1", lastName = "Martin", email = "owner1@test.fr", role = UserRole.OWNER, accountStatus = AccountStatus.ACTIVE)
+        val owner2 = User(id = 20L, firstName = "Owner2", lastName = "Dupont", email = "owner2@test.fr", role = UserRole.OWNER, accountStatus = AccountStatus.ACTIVE)
+        val agent = User(id = 30L, firstName = "Agent", lastName = "Immo", email = "agent@test.fr", role = UserRole.AGENT, accountStatus = AccountStatus.ACTIVE)
+        val regularUser = User(id = 99L, firstName = "User", lastName = "Client", email = "user@test.fr", role = UserRole.USER, accountStatus = AccountStatus.ACTIVE)
+
+        val property = Property(id = 300, ownerId = 10, managedByAgentId = 30, title = "Bien de test", description = "Test", price = 1000.0)
+
+        fun canEdit(user: User, prop: Property): Boolean {
+            return when (user.role) {
+                UserRole.ADMIN -> true
+                UserRole.OWNER -> prop.ownerId == user.id
+                UserRole.AGENT -> prop.managedByAgentId == user.id
+                UserRole.USER -> false
+            }
+        }
+
+        assertTrue("Admin peut éditer", canEdit(admin, property))
+        assertTrue("Propriétaire légitime peut éditer", canEdit(owner1, property))
+        assertFalse("Autre propriétaire ne peut PAS éditer", canEdit(owner2, property))
+        assertTrue("Agent mandaté peut éditer", canEdit(agent, property))
+        assertFalse("Utilisateur standard ne peut PAS éditer", canEdit(regularUser, property))
+    }
+
+    @Test
+    fun testPasswordResetAndSecurityFlow() {
+        var user = User(
+            id = 50,
+            firstName = "Julien",
+            lastName = "Perez",
+            email = "julien.perez@test.fr",
+            passwordHash = hash("oldPassword123"),
+            role = UserRole.USER,
+            accountStatus = AccountStatus.ACTIVE
+        )
+
+        // 1. Mot de passe initial vérifié
+        assertEquals(hash("oldPassword123"), user.passwordHash)
+
+        // 2. Réinitialisation avec nouveau mot de passe
+        val newPassword = "newSecurePassword456"
+        val updatedHash = hash(newPassword)
+        user = user.copy(passwordHash = updatedHash)
+
+        // 3. Nouveau mot de passe valide, ancien rejeté
+        assertEquals(hash("newSecurePassword456"), user.passwordHash)
+        assertTrue(user.passwordHash == hash("newSecurePassword456"))
+        assertFalse("L'ancien mot de passe ne doit plus être valide", user.passwordHash == hash("oldPassword123"))
+    }
+
+    @Test
+    fun testVisitRequestTransitions() {
+        val visit = VisitRequest(
+            id = 101,
+            propertyId = 1,
+            userId = 10,
+            requestedDate = "2026-11-15",
+            requestedTime = "14:00 - 15:00",
+            status = VisitStatus.PENDING,
+            message = "Intéressé par la visite"
+        )
+
+        assertEquals(VisitStatus.PENDING, visit.status)
+
+        // Acceptation par le propriétaire
+        val acceptedVisit = visit.copy(status = VisitStatus.ACCEPTED)
+        assertEquals(VisitStatus.ACCEPTED, acceptedVisit.status)
+
+        // Annulation par le visiteur
+        val cancelledVisit = visit.copy(status = VisitStatus.CANCELLED)
+        assertEquals(VisitStatus.CANCELLED, cancelledVisit.status)
+    }
+
+    @Test
+    fun testMadaImmoAriaryCurrencyFormattingAndCategories() {
+        // Test Ariary rental formatting (Location)
+        val rentApt = Property(
+            id = 201,
+            ownerId = 2,
+            title = "Appartement Standing Ivandry",
+            description = "Appartement moderne T3",
+            price = 2800000.0,
+            currency = "Ar",
+            propertyType = PropertyType.APARTMENT,
+            transactionType = TransactionType.RENT,
+            status = PropertyStatus.PUBLISHED,
+            city = "Antananarivo",
+            district = "Ivandry",
+            address = "Route des Hydrocarbures",
+            bedrooms = 2,
+            area = 95.0
+        )
+        assertTrue("Devise Ariary présente", rentApt.formattedPrice.contains("Ar"))
+        assertTrue("Mention par mois présente", rentApt.formattedPrice.contains("/ mois"))
+        assertTrue("Montant correctement formaté", rentApt.formattedPrice.contains("2") && rentApt.formattedPrice.contains("800"))
+
+        // Test Ariary sale formatting with large figures without integer overflow (Vente Maison)
+        val saleHouse = Property(
+            id = 202,
+            ownerId = 2,
+            title = "Villa Contemporaine avec Piscine à Ambatobe",
+            description = "Villa d'architecte 280m²",
+            price = 650000000.0,
+            currency = "Ar",
+            propertyType = PropertyType.VILLA,
+            transactionType = TransactionType.SALE,
+            status = PropertyStatus.PUBLISHED,
+            city = "Antananarivo",
+            district = "Ambatobe",
+            address = "Chemin des Orchidées",
+            bedrooms = 4,
+            area = 280.0
+        )
+        assertTrue("Devise Ariary présente", saleHouse.formattedPrice.contains("Ar"))
+        assertFalse("Pas de mention par mois pour une vente", saleHouse.formattedPrice.contains("/ mois"))
+        assertTrue("Montant en centaines de millions d'Ariary préservé", saleHouse.formattedPrice.contains("650") && saleHouse.formattedPrice.contains("000"))
+
+        // Test Terrain category (Achat Terrain Titré et Borné)
+        val saleLand = Property(
+            id = 203,
+            ownerId = 2,
+            title = "Grand Terrain Constructible Titré et Borné",
+            description = "Terrain plat 1500m²",
+            price = 120000000.0,
+            currency = "Ar",
+            propertyType = PropertyType.LAND,
+            transactionType = TransactionType.SALE,
+            status = PropertyStatus.PUBLISHED,
+            city = "Antananarivo",
+            district = "Ambohibao",
+            address = "Route Circulaire Ambohibao",
+            bedrooms = 0,
+            area = 1500.0
+        )
+        assertEquals(PropertyType.LAND, saleLand.propertyType)
+        assertEquals(TransactionType.SALE, saleLand.transactionType)
+        assertTrue("Prix terrain formaté", saleLand.formattedPrice.contains("120") && saleLand.formattedPrice.contains("Ar"))
+    }
+
+    @Test
+    fun testCentralizedCurrencyFormatter() {
+        // 1. Format Ariary standard
+        val simple = com.example.util.CurrencyFormatter.formatAriary(250000.0)
+        assertTrue("Format 250 000 Ar", simple.contains("250") && simple.contains("000") && simple.contains("Ar"))
+
+        // 2. Format Location (mensuel)
+        val rent = com.example.util.CurrencyFormatter.formatRent(2500000.0)
+        assertTrue("Format loyer Ar / mois", rent.contains("2") && rent.contains("500") && rent.contains("000") && rent.contains("Ar / mois"))
+
+        // 3. Format Vente
+        val sale = com.example.util.CurrencyFormatter.formatSale(650000000.0)
+        assertTrue("Format vente Ar", sale.contains("650") && sale.contains("000") && sale.contains("Ar"))
+        assertFalse("Pas de mention mois", sale.contains("/ mois"))
+
+        // 4. Format compact
+        val compactRent = com.example.util.CurrencyFormatter.formatCompact(2500000.0)
+        assertTrue("Format compact millions", compactRent.contains("2") && compactRent.contains("M Ar"))
+
+        val compactSale = com.example.util.CurrencyFormatter.formatCompact(650000000.0)
+        assertEquals("650M Ar", compactSale)
+
+        // 5. Maintien des types numériques pour tris et filtres
+        val props = listOf(
+            rentAptSample(1, 1500000.0),
+            rentAptSample(2, 3500000.0),
+            rentAptSample(3, 800000.0),
+            rentAptSample(4, 2800000.0)
+        )
+
+        // Filtrage numérique maxPrice (ex: budget max 2 000 000 Ar)
+        val maxBudget = 2000000.0
+        val filtered = props.filter { it.price <= maxBudget }
+        assertEquals(2, filtered.size)
+        assertTrue(filtered.all { it.price <= maxBudget })
+
+        // Tri numérique ascendant
+        val sortedAsc = props.sortedBy { it.price }
+        assertEquals(800000.0, sortedAsc.first().price, 0.01)
+        assertEquals(3500000.0, sortedAsc.last().price, 0.01)
+
+        // Tri numérique descendant
+        val sortedDesc = props.sortedByDescending { it.price }
+        assertEquals(3500000.0, sortedDesc.first().price, 0.01)
+        assertEquals(800000.0, sortedDesc.last().price, 0.01)
+    }
+
+    @Test
+    fun testCameraPhotoCaptureAndPropertyImageAssociation() {
+        val propertyId = 99L
+        val cameraCapturedPath = "file:///data/user/0/com.aistudio.logement.rhvpmk/files/property_images/prop_camera_1729900000_abc123.jpg"
+        val galleryPath = "file:///data/user/0/com.aistudio.logement.rhvpmk/files/property_images/prop_1729900001_def456.jpg"
+
+        val images = listOf(
+            PropertyImage(id = 1, propertyId = propertyId, imageUrl = cameraCapturedPath, isPrimary = true, displayOrder = 0),
+            PropertyImage(id = 2, propertyId = propertyId, imageUrl = galleryPath, isPrimary = false, displayOrder = 1)
+        )
+
+        assertEquals(2, images.size)
+        assertTrue("La première photo provient de l'appareil photo", images[0].imageUrl.contains("prop_camera_"))
+        assertTrue("La photo de l'appareil photo est définie en principale", images[0].isPrimary)
+        assertTrue("Les deux images sont attachées au même bien", images.all { it.propertyId == propertyId })
+    }
+
+    @Test
+    fun testClientInstantMessagingWithPropertyOwner() {
+        val clientId = 101L
+        val ownerId = 202L
+        val propertyId = 303L
+
+        val conversation = Conversation(id = 1, propertyId = propertyId)
+        val participants = listOf(
+            ConversationParticipant(conversationId = conversation.id, userId = clientId),
+            ConversationParticipant(conversationId = conversation.id, userId = ownerId)
+        )
+
+        val messages = mutableListOf(
+            Message(id = 1, conversationId = conversation.id, senderId = clientId, content = "Bonjour, le bien est-il disponible ?", isRead = true),
+            Message(id = 2, conversationId = conversation.id, senderId = ownerId, content = "Bonjour ! Oui, toujours disponible.", isRead = true),
+            Message(id = 3, conversationId = conversation.id, senderId = clientId, content = "Puis-je organiser une visite ce samedi ?", isRead = false)
+        )
+
+        // Vérification des participants
+        assertTrue(participants.any { it.userId == clientId })
+        assertTrue(participants.any { it.userId == ownerId })
+
+        // Vérification de la conversation avec détails
+        val ownerUser = User(id = ownerId, email = "owner@madaimmo.mg", role = UserRole.OWNER, firstName = "Rado", lastName = "Andria")
+        val sampleProp = rentAptSample(propertyId, 1500000.0)
+
+        // Calcul des non-lus pour l'owner (message 3 envoyé par le client et isRead = false)
+        val unreadForOwner = messages.count { it.senderId != ownerId && !it.isRead }
+        assertEquals(1, unreadForOwner)
+
+        // Calcul des non-lus pour le client (tous les messages de l'owner sont lus)
+        val unreadForClient = messages.count { it.senderId != clientId && !it.isRead }
+        assertEquals(0, unreadForClient)
+
+        val convWithDetails = ConversationWithDetails(
+            conversation = conversation,
+            property = sampleProp,
+            otherUser = ownerUser,
+            lastMessage = messages.last(),
+            unreadCount = unreadForClient,
+            propertyImageUrl = "file:///data/user/0/prop.jpg"
+        )
+
+        assertEquals("Puis-je organiser une visite ce samedi ?", convWithDetails.lastMessage?.content)
+        assertEquals(0, convWithDetails.unreadCount)
+        assertEquals("Rado", convWithDetails.otherUser.firstName)
+        assertEquals(propertyId, convWithDetails.property.id)
+    }
+
+    private fun rentAptSample(id: Long, price: Double): Property {
+        return Property(
+            id = id,
+            ownerId = 1,
+            title = "Test Apt $id",
+            description = "Desc",
+            price = price,
+            currency = "Ar",
+            propertyType = PropertyType.APARTMENT,
+            transactionType = TransactionType.RENT,
+            status = PropertyStatus.PUBLISHED,
+            city = "Antananarivo"
+        )
+    }
 }
+
 
 
 

@@ -146,7 +146,8 @@ data class Message(
     val senderId: Long,
     val content: String,
     val isRead: Boolean = false,
-    val createdAt: Long = System.currentTimeMillis()
+    val createdAt: Long = System.currentTimeMillis(),
+    val isEdited: Boolean = false
 )
 
 @Entity(

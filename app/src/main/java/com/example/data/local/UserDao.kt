@@ -48,6 +48,9 @@ interface UserDao {
     @Query("UPDATE users SET photoUrl = :photoUrl WHERE id = :userId")
     suspend fun updateUserPhoto(userId: Long, photoUrl: String)
 
+    @Query("UPDATE users SET passwordHash = :passwordHash WHERE id = :userId")
+    suspend fun updateUserPassword(userId: Long, passwordHash: String)
+
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun insertUser(user: User): Long
 

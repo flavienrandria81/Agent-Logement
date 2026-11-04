@@ -2,6 +2,7 @@ package com.example.ui.components
 
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -16,27 +17,40 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Check
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.Card
+import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import coil.compose.AsyncImage
+import com.example.data.model.PropertyStatus
+import com.example.data.model.TransactionType
 import com.example.ui.theme.CornerRadius
 import com.example.ui.theme.DesignColors
+import com.example.ui.theme.Elevation
 import com.example.ui.theme.Spacing
 
+/**
+ * Pastille de statut générique avec coins arrondis et bordure douce.
+ */
 @Composable
 fun StatusPill(
     text: String,
@@ -47,6 +61,7 @@ fun StatusPill(
     Surface(
         shape = RoundedCornerShape(CornerRadius.pill),
         color = backgroundColor,
+        shadowElevation = Elevation.none,
         modifier = modifier
     ) {
         Text(
@@ -59,6 +74,105 @@ fun StatusPill(
     }
 }
 
+/**
+ * Pastille standardisée pour les statuts de biens immobiliers (Disponible, Vendu, Loué, En attente...).
+ */
+@Composable
+fun MadaStatusBadge(
+    status: PropertyStatus,
+    modifier: Modifier = Modifier
+) {
+    val (bgColor, textColor, label) = when (status) {
+        PropertyStatus.PUBLISHED -> Triple(DesignColors.Success, Color.White, "DISPONIBLE")
+        PropertyStatus.SOLD -> Triple(DesignColors.Sold, Color.White, "VENDU")
+        PropertyStatus.RENTED -> Triple(DesignColors.Rented, Color.White, "LOUÉ")
+        PropertyStatus.PENDING -> Triple(DesignColors.Pending, Color.White, "EN ATTENTE")
+        PropertyStatus.DRAFT -> Triple(Color(0xFF64748B), Color.White, "BROUILLON")
+        PropertyStatus.ARCHIVED -> Triple(Color(0xFF475569), Color.White, "ARCHIVÉ")
+        PropertyStatus.REJECTED -> Triple(DesignColors.Error, Color.White, "REFUSÉ")
+    }
+
+    Surface(
+        shape = RoundedCornerShape(CornerRadius.pill),
+        color = bgColor,
+        shadowElevation = 1.dp,
+        modifier = modifier
+    ) {
+        Text(
+            text = label,
+            color = textColor,
+            fontSize = 10.sp,
+            fontWeight = FontWeight.ExtraBold,
+            letterSpacing = 0.5.sp,
+            modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
+        )
+    }
+}
+
+/**
+ * Pastille standardisée pour le mode de transaction (VENTE vs LOCATION).
+ */
+@Composable
+fun MadaTransactionBadge(
+    transactionType: TransactionType,
+    modifier: Modifier = Modifier
+) {
+    val isRent = transactionType == TransactionType.RENT
+    Surface(
+        shape = RoundedCornerShape(CornerRadius.pill),
+        color = if (isRent) DesignColors.Rent else DesignColors.Sale,
+        shadowElevation = 1.dp,
+        modifier = modifier
+    ) {
+        Text(
+            text = if (isRent) "LOCATION" else "VENTE",
+            color = Color.White,
+            fontSize = 10.sp,
+            fontWeight = FontWeight.ExtraBold,
+            letterSpacing = 0.6.sp,
+            modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
+        )
+    }
+}
+
+/**
+ * Affichage soigné du prix d'une annonce immobilière en Ariary (Ar).
+ */
+@Composable
+fun MadaPriceTag(
+    formattedPrice: String,
+    transactionType: TransactionType,
+    modifier: Modifier = Modifier,
+    isLarge: Boolean = false
+) {
+    Row(
+        modifier = modifier,
+        verticalAlignment = Alignment.Bottom
+    ) {
+        Text(
+            text = formattedPrice,
+            style = if (isLarge) MaterialTheme.typography.headlineSmall else MaterialTheme.typography.titleLarge,
+            fontWeight = FontWeight.ExtraBold,
+            color = MaterialTheme.colorScheme.primary,
+            letterSpacing = (-0.3).sp,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis
+        )
+        if (transactionType == TransactionType.RENT) {
+            Text(
+                text = " /mois",
+                style = if (isLarge) MaterialTheme.typography.bodyMedium else MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                fontWeight = FontWeight.Medium,
+                modifier = Modifier.padding(start = 2.dp, bottom = 1.dp)
+            )
+        }
+    }
+}
+
+/**
+ * Avatar circulaire avec badge vérifié optionnel.
+ */
 @Composable
 fun AvatarWithBadge(
     photoUrl: String?,
@@ -116,6 +230,9 @@ fun AvatarWithBadge(
     }
 }
 
+/**
+ * En-tête de section avec titre, sous-titre et action optionnelle.
+ */
 @Composable
 fun SectionHeader(
     title: String,
@@ -149,7 +266,7 @@ fun SectionHeader(
         }
 
         if (!actionText.isNullOrBlank() && onActionClick != null) {
-            androidx.compose.material3.TextButton(onClick = onActionClick) {
+            TextButton(onClick = onActionClick) {
                 Text(
                     text = actionText,
                     color = MaterialTheme.colorScheme.primary,
@@ -161,52 +278,155 @@ fun SectionHeader(
     }
 }
 
+/**
+ * État vide illustré moderne et accueillant.
+ */
 @Composable
 fun EmptyStateView(
     icon: ImageVector,
     title: String,
     description: String,
+    actionText: String? = null,
+    onActionClick: (() -> Unit)? = null,
     modifier: Modifier = Modifier
 ) {
-    Column(
-        modifier = modifier
-            .fillMaxWidth()
-            .padding(Spacing.xxl),
-        horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.Center
+    Card(
+        shape = RoundedCornerShape(CornerRadius.xl),
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.12f)),
+        elevation = CardDefaults.cardElevation(defaultElevation = Elevation.none),
+        modifier = modifier.padding(Spacing.lg)
     ) {
-        Surface(
-            shape = CircleShape,
-            color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.6f),
-            modifier = Modifier.size(72.dp)
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(Spacing.xxl),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.Center
         ) {
-            Box(contentAlignment = Alignment.Center) {
-                Icon(
-                    imageVector = icon,
-                    contentDescription = null,
-                    tint = MaterialTheme.colorScheme.primary,
-                    modifier = Modifier.size(36.dp)
-                )
+            Surface(
+                shape = CircleShape,
+                color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.6f),
+                modifier = Modifier.size(72.dp)
+            ) {
+                Box(contentAlignment = Alignment.Center) {
+                    Icon(
+                        imageVector = icon,
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.primary,
+                        modifier = Modifier.size(36.dp)
+                    )
+                }
+            }
+
+            Spacer(modifier = Modifier.height(Spacing.md))
+
+            Text(
+                text = title,
+                style = MaterialTheme.typography.titleMedium,
+                fontWeight = FontWeight.Bold,
+                color = MaterialTheme.colorScheme.onBackground,
+                textAlign = TextAlign.Center
+            )
+
+            Spacer(modifier = Modifier.height(Spacing.xs))
+
+            Text(
+                text = description,
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                textAlign = TextAlign.Center
+            )
+
+            if (!actionText.isNullOrBlank() && onActionClick != null) {
+                Spacer(modifier = Modifier.height(Spacing.lg))
+                Button(
+                    onClick = onActionClick,
+                    shape = RoundedCornerShape(CornerRadius.md),
+                    colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.primary)
+                ) {
+                    Text(
+                        text = actionText,
+                        fontWeight = FontWeight.Bold,
+                        fontSize = 14.sp
+                    )
+                }
             }
         }
+    }
+}
 
-        Spacer(modifier = Modifier.height(Spacing.md))
+/**
+ * Carte de métrique KPI pour les tableaux de bord (Propriétaire, Agent, Admin).
+ */
+@Composable
+fun MadaMetricCard(
+    title: String,
+    value: String,
+    icon: ImageVector,
+    iconColor: Color,
+    iconBgColor: Color,
+    modifier: Modifier = Modifier,
+    trendText: String? = null,
+    onClick: (() -> Unit)? = null
+) {
+    Card(
+        shape = RoundedCornerShape(CornerRadius.lg),
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.12f)),
+        elevation = CardDefaults.cardElevation(defaultElevation = Elevation.none),
+        modifier = modifier
+            .then(if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier)
+    ) {
+        Column(
+            modifier = Modifier.padding(Spacing.md)
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Surface(
+                    shape = RoundedCornerShape(CornerRadius.sm),
+                    color = iconBgColor,
+                    modifier = Modifier.size(36.dp)
+                ) {
+                    Box(contentAlignment = Alignment.Center) {
+                        Icon(
+                            imageVector = icon,
+                            contentDescription = null,
+                            tint = iconColor,
+                            modifier = Modifier.size(20.dp)
+                        )
+                    }
+                }
 
-        Text(
-            text = title,
-            style = MaterialTheme.typography.titleMedium,
-            fontWeight = FontWeight.Bold,
-            color = MaterialTheme.colorScheme.onBackground,
-            textAlign = TextAlign.Center
-        )
+                if (!trendText.isNullOrBlank()) {
+                    Text(
+                        text = trendText,
+                        fontSize = 11.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = DesignColors.Success
+                    )
+                }
+            }
 
-        Spacer(modifier = Modifier.height(Spacing.xs))
+            Spacer(modifier = Modifier.height(Spacing.sm))
 
-        Text(
-            text = description,
-            style = MaterialTheme.typography.bodyMedium,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-            textAlign = TextAlign.Center
-        )
+            Text(
+                text = value,
+                style = MaterialTheme.typography.titleLarge,
+                fontWeight = FontWeight.ExtraBold,
+                color = MaterialTheme.colorScheme.onBackground
+            )
+
+            Text(
+                text = title,
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+        }
     }
 }

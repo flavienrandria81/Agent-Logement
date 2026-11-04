@@ -80,7 +80,7 @@ fun RoleSwitcherDialog(
         ),
         DemoRoleOption(
             title = "Agent Immobilier (AGENT)",
-            subtitle = "Espace « Mes mandats », agence Horizon Prestige, gestion de portefeuille",
+            subtitle = "Espace « Mes mandats », MadaImmo Prestige Antananarivo, gestion de portefeuille",
             email = "marc.lefebvre@agence-horizon.fr",
             password = "password123",
             emoji = "🏢",

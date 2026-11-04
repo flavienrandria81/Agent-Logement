@@ -1,7 +1,17 @@
 package com.example.ui.screens
 
+import android.Manifest
+import android.content.pm.PackageManager
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.PickVisualMediaRequest
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.core.content.ContextCompat
+import androidx.core.content.FileProvider
+import androidx.compose.material.icons.filled.CameraAlt
+import java.io.File
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -17,6 +27,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -24,17 +35,26 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.AddPhotoAlternate
+import androidx.compose.material.icons.filled.AddLink
 import androidx.compose.material.icons.filled.Check
+import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.Collections
+import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Info
+import androidx.compose.material.icons.filled.Star
+import androidx.compose.material.icons.filled.StarBorder
 import androidx.compose.material.icons.filled.Warning
 import androidx.compose.material.icons.filled.HourglassTop
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
@@ -56,6 +76,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
@@ -63,6 +84,8 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import coil.compose.AsyncImage
+import coil.request.ImageRequest
+import com.example.R
 import com.example.data.model.PropertyType
 import com.example.data.model.TransactionType
 import com.example.data.model.UserRole
@@ -85,8 +108,12 @@ fun PublishScreen(
     viewModel: MainViewModel,
     modifier: Modifier = Modifier
 ) {
+    val context = LocalContext.current
     val currentUser by viewModel.currentUser.collectAsStateWithLifecycle()
     val editingProperty by viewModel.editingProperty.collectAsStateWithLifecycle()
+    val editingPropertyImages by viewModel.editingPropertyImages.collectAsStateWithLifecycle()
+    val isUploadingPhoto by viewModel.isUploadingPhoto.collectAsStateWithLifecycle()
+    val photoUploadError by viewModel.photoUploadError.collectAsStateWithLifecycle()
 
     var title by remember { mutableStateOf("") }
     var description by remember { mutableStateOf("") }
@@ -104,11 +131,77 @@ fun PublishScreen(
     var hasParking by remember { mutableStateOf(false) }
 
     val selectedImages = remember { mutableStateListOf<String>().apply { add(SAMPLE_PHOTOS[0]) } }
+    var primaryImageIndex by remember { mutableIntStateOf(0) }
     var customImageUrl by remember { mutableStateOf("") }
+    var showUrlInput by remember { mutableStateOf(false) }
     var errorMessage by remember { mutableStateOf<String?>(null) }
+    var showDeleteConfirmationDialog by remember { mutableStateOf(false) }
+    var isSaving by remember { mutableStateOf(false) }
 
-    // When editingProperty changes, populate fields
-    LaunchedEffect(editingProperty) {
+    // Native Android Photo Picker launcher
+    val photoPickerLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.PickMultipleVisualMedia(maxItems = 10)
+    ) { uris ->
+        if (uris.isNotEmpty()) {
+            viewModel.importPropertyImages(context, uris) { newPaths ->
+                selectedImages.addAll(newPaths)
+            }
+        }
+    }
+
+    var pendingCameraPhotoFile by remember { mutableStateOf<File?>(null) }
+    var cameraPermissionDeniedMessage by remember { mutableStateOf<String?>(null) }
+
+    // Launcher appareil photo pour capture directe en haute résolution
+    val takePictureLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.TakePicture()
+    ) { success ->
+        if (success && pendingCameraPhotoFile != null) {
+            val file = pendingCameraPhotoFile!!
+            if (file.exists() && file.length() > 0) {
+                val fileUriString = "file://${file.absolutePath}"
+                selectedImages.add(fileUriString)
+                cameraPermissionDeniedMessage = null
+            }
+        }
+    }
+
+    fun launchCameraCapture() {
+        try {
+            val propertyImagesDir = File(context.filesDir, "property_images")
+            if (!propertyImagesDir.exists()) {
+                propertyImagesDir.mkdirs()
+            }
+            val photoFile = File(
+                propertyImagesDir,
+                "prop_camera_${System.currentTimeMillis()}_${java.util.UUID.randomUUID().toString().take(6)}.jpg"
+            )
+            pendingCameraPhotoFile = photoFile
+            val photoUri = FileProvider.getUriForFile(
+                context,
+                "${context.packageName}.fileprovider",
+                photoFile
+            )
+            takePictureLauncher.launch(photoUri)
+        } catch (e: Exception) {
+            cameraPermissionDeniedMessage = "Impossible d'accéder à l'appareil photo : ${e.message}"
+        }
+    }
+
+    // Gestionnaire de demande de permission d'accès à l'appareil photo
+    val cameraPermissionLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.RequestPermission()
+    ) { isGranted ->
+        if (isGranted) {
+            cameraPermissionDeniedMessage = null
+            launchCameraCapture()
+        } else {
+            cameraPermissionDeniedMessage = "L'accès à l'appareil photo est requis pour capturer directement des photos de votre logement."
+        }
+    }
+
+    // When editingProperty changes, populate fields & load existing images
+    LaunchedEffect(editingProperty, editingPropertyImages) {
         editingProperty?.let { p ->
             title = p.title
             description = p.description
@@ -124,6 +217,11 @@ fun PublishScreen(
             rooms = p.rooms
             floor = p.floor
             hasParking = p.parking
+            if (editingPropertyImages.isNotEmpty()) {
+                selectedImages.clear()
+                selectedImages.addAll(editingPropertyImages)
+                primaryImageIndex = 0
+            }
         }
     }
 
@@ -361,7 +459,7 @@ fun PublishScreen(
                 value = title,
                 onValueChange = { title = it },
                 label = { Text("Titre de l'annonce *") },
-                placeholder = { Text("Ex: Superbe appartement haussmannien lumineux") },
+                placeholder = { Text("Ex: Villa contemporaine avec piscine à Ambatobe") },
                 singleLine = true,
                 shape = RoundedCornerShape(CornerRadius.md),
                 colors = outlinedColors(),
@@ -387,7 +485,9 @@ fun PublishScreen(
                 OutlinedTextField(
                     value = priceText,
                     onValueChange = { priceText = it },
-                    label = { Text(if (selectedTransaction == TransactionType.RENT) "Loyer mensuel (€) *" else "Prix de vente (€) *") },
+                    label = { Text(if (selectedTransaction == TransactionType.RENT) "Loyer mensuel *" else "Prix de vente *") },
+                    placeholder = { Text(if (selectedTransaction == TransactionType.RENT) "Ex: 1 200 000" else "Ex: 250 000 000") },
+                    suffix = { Text("Ar", fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary) },
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                     singleLine = true,
                     shape = RoundedCornerShape(CornerRadius.md),
@@ -398,7 +498,9 @@ fun PublishScreen(
                 OutlinedTextField(
                     value = areaText,
                     onValueChange = { areaText = it },
-                    label = { Text("Superficie (m²) *") },
+                    label = { Text("Superficie *") },
+                    placeholder = { Text("Ex: 120") },
+                    suffix = { Text("m²", fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurfaceVariant) },
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                     singleLine = true,
                     shape = RoundedCornerShape(CornerRadius.md),
@@ -414,7 +516,7 @@ fun PublishScreen(
                 value = address,
                 onValueChange = { address = it },
                 label = { Text("Adresse ou rue") },
-                placeholder = { Text("Ex: 14 Rue de Rivoli") },
+                placeholder = { Text("Ex: Route des Hydrocarbures") },
                 singleLine = true,
                 shape = RoundedCornerShape(CornerRadius.md),
                 colors = outlinedColors(),
@@ -524,28 +626,350 @@ fun PublishScreen(
             }
         }
 
-        // Section 5: Photos
+        // Section 5: Photos & Upload
         FormSectionCard(title = "Photographies du bien") {
-            Text(text = "Sélectionnez parmi nos visuels d'architecture :", fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            Spacer(modifier = Modifier.height(Spacing.sm))
+            Column(verticalArrangement = Arrangement.spacedBy(Spacing.sm)) {
+                Text(
+                    text = "Prenez des photos en direct avec votre appareil photo, importez depuis votre galerie ou ajoutez une URL d'image. Vous pouvez définir la photo principale et retirer des photos à tout moment.",
+                    fontSize = 12.sp,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
 
-            LazyRow(horizontalArrangement = Arrangement.spacedBy(Spacing.sm)) {
-                items(SAMPLE_PHOTOS) { url ->
-                    val isSelected = selectedImages.contains(url)
-                    Box(
+                // Actions d'ajout de photos : Galerie, Appareil photo et URL
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(Spacing.xs),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Button(
+                        onClick = {
+                            photoPickerLauncher.launch(
+                                PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)
+                            )
+                        },
+                        shape = RoundedCornerShape(CornerRadius.md),
+                        colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.primary),
                         modifier = Modifier
-                            .size(76.dp)
-                            .clip(RoundedCornerShape(CornerRadius.sm))
-                            .clickable {
-                                if (isSelected && selectedImages.size > 1) selectedImages.remove(url)
-                                else if (!isSelected) selectedImages.add(url)
-                            }
+                            .weight(1f)
+                            .height(44.dp)
+                            .testTag("pick_photos_gallery_btn"),
+                        contentPadding = PaddingValues(horizontal = Spacing.xs, vertical = 0.dp)
                     ) {
-                        AsyncImage(model = url, contentDescription = null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
-                        if (isSelected) {
-                            Surface(color = DesignColors.Secondary.copy(alpha = 0.8f), modifier = Modifier.fillMaxSize()) {
-                                Box(contentAlignment = Alignment.Center) {
-                                    Icon(Icons.Default.Check, contentDescription = null, tint = Color.White, modifier = Modifier.size(20.dp))
+                        Icon(Icons.Default.AddPhotoAlternate, contentDescription = null, modifier = Modifier.size(16.dp))
+                        Spacer(modifier = Modifier.width(4.dp))
+                        Text("Galerie", fontWeight = FontWeight.Bold, fontSize = 12.sp)
+                    }
+
+                    Button(
+                        onClick = {
+                            val hasCameraPermission = ContextCompat.checkSelfPermission(
+                                context,
+                                Manifest.permission.CAMERA
+                            ) == PackageManager.PERMISSION_GRANTED
+                            if (hasCameraPermission) {
+                                cameraPermissionDeniedMessage = null
+                                launchCameraCapture()
+                            } else {
+                                cameraPermissionLauncher.launch(Manifest.permission.CAMERA)
+                            }
+                        },
+                        shape = RoundedCornerShape(CornerRadius.md),
+                        colors = ButtonDefaults.buttonColors(
+                            containerColor = MaterialTheme.colorScheme.secondary,
+                            contentColor = MaterialTheme.colorScheme.onSecondary
+                        ),
+                        modifier = Modifier
+                            .weight(1f)
+                            .height(44.dp)
+                            .testTag("camera_photo_button"),
+                        contentPadding = PaddingValues(horizontal = Spacing.xs, vertical = 0.dp)
+                    ) {
+                        Icon(Icons.Default.CameraAlt, contentDescription = null, modifier = Modifier.size(16.dp))
+                        Spacer(modifier = Modifier.width(4.dp))
+                        Text("Appareil photo", fontWeight = FontWeight.Bold, fontSize = 12.sp)
+                    }
+
+                    OutlinedButton(
+                        onClick = { showUrlInput = !showUrlInput },
+                        shape = RoundedCornerShape(CornerRadius.md),
+                        modifier = Modifier
+                            .height(44.dp)
+                            .testTag("toggle_custom_url_btn"),
+                        contentPadding = PaddingValues(horizontal = Spacing.sm, vertical = 0.dp)
+                    ) {
+                        Icon(Icons.Default.AddLink, contentDescription = null, modifier = Modifier.size(16.dp))
+                        Spacer(modifier = Modifier.width(2.dp))
+                        Text(if (showUrlInput) "Fermer" else "URL", fontSize = 12.sp)
+                    }
+                }
+
+                if (cameraPermissionDeniedMessage != null) {
+                    Card(
+                        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.errorContainer),
+                        shape = RoundedCornerShape(CornerRadius.sm),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .testTag("camera_permission_message_card")
+                    ) {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(Spacing.sm),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(Spacing.xs)
+                        ) {
+                            Icon(
+                                Icons.Default.Warning,
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.error,
+                                modifier = Modifier.size(18.dp)
+                            )
+                            Text(
+                                text = cameraPermissionDeniedMessage!!,
+                                color = MaterialTheme.colorScheme.onErrorContainer,
+                                fontSize = 12.sp,
+                                modifier = Modifier.weight(1f)
+                            )
+                            IconButton(
+                                onClick = { cameraPermissionDeniedMessage = null },
+                                modifier = Modifier.size(24.dp)
+                            ) {
+                                Icon(
+                                    Icons.Default.Close,
+                                    contentDescription = "Fermer",
+                                    tint = MaterialTheme.colorScheme.onErrorContainer,
+                                    modifier = Modifier.size(14.dp)
+                                )
+                            }
+                        }
+                    }
+                }
+
+                if (isUploadingPhoto) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(vertical = Spacing.xs),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(Spacing.sm)
+                    ) {
+                        CircularProgressIndicator(modifier = Modifier.size(20.dp), strokeWidth = 2.dp)
+                        Text("Traitement et enregistrement persistant des photos...", fontSize = 12.sp, color = MaterialTheme.colorScheme.primary)
+                    }
+                }
+
+                if (photoUploadError != null) {
+                    Card(
+                        colors = CardDefaults.cardColors(containerColor = DesignColors.ErrorContainer),
+                        shape = RoundedCornerShape(CornerRadius.sm),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Text(
+                            text = photoUploadError!!,
+                            color = DesignColors.Error,
+                            fontSize = 12.sp,
+                            modifier = Modifier.padding(Spacing.sm)
+                        )
+                    }
+                }
+
+                if (showUrlInput) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(Spacing.xs)
+                    ) {
+                        OutlinedTextField(
+                            value = customImageUrl,
+                            onValueChange = { customImageUrl = it },
+                            placeholder = { Text("https://exemple.com/photo.jpg", fontSize = 12.sp) },
+                            singleLine = true,
+                            modifier = Modifier.weight(1f),
+                            shape = RoundedCornerShape(CornerRadius.sm)
+                        )
+                        Button(
+                            onClick = {
+                                if (customImageUrl.isNotBlank()) {
+                                    selectedImages.add(customImageUrl.trim())
+                                    customImageUrl = ""
+                                    showUrlInput = false
+                                }
+                            },
+                            shape = RoundedCornerShape(CornerRadius.sm),
+                            modifier = Modifier.testTag("add_custom_image_url_btn")
+                        ) {
+                            Text("Ajouter", fontSize = 12.sp)
+                        }
+                    }
+                }
+
+                // Aperçu des photos sélectionnées avec choix de l'image de couverture
+                if (selectedImages.isNotEmpty()) {
+                    Text(
+                        text = "Photos sélectionnées (${selectedImages.size}) • Cliquez sur ★ pour définir la photo principale :",
+                        fontSize = 12.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        color = MaterialTheme.colorScheme.onSurface
+                    )
+
+                    LazyRow(
+                        horizontalArrangement = Arrangement.spacedBy(Spacing.sm),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(vertical = Spacing.xs)
+                            .testTag("selected_photos_row")
+                    ) {
+                        itemsIndexed(selectedImages) { index, url ->
+                            val isPrimary = index == primaryImageIndex || (primaryImageIndex !in selectedImages.indices && index == 0)
+                            Card(
+                                shape = RoundedCornerShape(CornerRadius.md),
+                                border = if (isPrimary) BorderStroke(2.dp, DesignColors.Secondary) else BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.25f)),
+                                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+                                modifier = Modifier
+                                    .width(130.dp)
+                                    .height(145.dp)
+                                    .testTag("photo_card_$index")
+                            ) {
+                                Column(modifier = Modifier.fillMaxSize()) {
+                                    Box(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .height(95.dp)
+                                    ) {
+                                        val photoRequest = remember(url) {
+                                            ImageRequest.Builder(context)
+                                                .data(url)
+                                                .crossfade(true)
+                                                .error(R.drawable.hero_real_estate)
+                                                .build()
+                                        }
+                                        AsyncImage(
+                                            model = photoRequest,
+                                            contentDescription = "Photo ${index + 1}",
+                                            contentScale = ContentScale.Crop,
+                                            modifier = Modifier.fillMaxSize()
+                                        )
+
+                                        // Badge principale
+                                        if (isPrimary) {
+                                            Surface(
+                                                color = DesignColors.Secondary,
+                                                shape = RoundedCornerShape(bottomEnd = CornerRadius.sm),
+                                                modifier = Modifier.align(Alignment.TopStart)
+                                            ) {
+                                                Row(
+                                                    modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
+                                                    verticalAlignment = Alignment.CenterVertically
+                                                ) {
+                                                    Icon(Icons.Default.Star, contentDescription = null, tint = Color.White, modifier = Modifier.size(12.dp))
+                                                    Spacer(modifier = Modifier.width(2.dp))
+                                                    Text("Principale", color = Color.White, fontSize = 9.sp, fontWeight = FontWeight.Bold)
+                                                }
+                                            }
+                                        }
+
+                                        // Indicateur photo prise par l'appareil photo
+                                        if (url.contains("prop_camera_")) {
+                                            Surface(
+                                                color = Color.Black.copy(alpha = 0.65f),
+                                                shape = RoundedCornerShape(topEnd = CornerRadius.sm),
+                                                modifier = Modifier.align(Alignment.BottomStart)
+                                            ) {
+                                                Row(
+                                                    modifier = Modifier.padding(horizontal = 4.dp, vertical = 2.dp),
+                                                    verticalAlignment = Alignment.CenterVertically
+                                                ) {
+                                                    Icon(Icons.Default.CameraAlt, contentDescription = null, tint = Color.White, modifier = Modifier.size(10.dp))
+                                                    Spacer(modifier = Modifier.width(2.dp))
+                                                    Text("Appareil", color = Color.White, fontSize = 8.sp, fontWeight = FontWeight.Medium)
+                                                }
+                                            }
+                                        }
+
+                                        // Bouton Supprimer
+                                        IconButton(
+                                            onClick = {
+                                                if (selectedImages.size > 1) {
+                                                    selectedImages.removeAt(index)
+                                                    if (primaryImageIndex >= selectedImages.size) {
+                                                        primaryImageIndex = 0
+                                                    }
+                                                } else {
+                                                    errorMessage = "Une annonce doit contenir au moins une photo."
+                                                }
+                                            },
+                                            modifier = Modifier
+                                                .align(Alignment.TopEnd)
+                                                .padding(2.dp)
+                                                .size(26.dp)
+                                                .background(Color.Black.copy(alpha = 0.6f), CircleShape)
+                                                .testTag("delete_photo_$index")
+                                        ) {
+                                            Icon(Icons.Default.Close, contentDescription = "Supprimer", tint = Color.White, modifier = Modifier.size(14.dp))
+                                        }
+                                    }
+
+                                    // Bouton Définir comme principale
+                                    Box(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .weight(1f)
+                                            .background(if (isPrimary) DesignColors.SecondaryContainer.copy(alpha = 0.4f) else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.35f))
+                                            .clickable { primaryImageIndex = index }
+                                            .testTag("set_primary_photo_$index"),
+                                        contentAlignment = Alignment.Center
+                                    ) {
+                                        Text(
+                                            text = if (isPrimary) "★ Couverture active" else "Définir couverture",
+                                            fontSize = 10.sp,
+                                            fontWeight = if (isPrimary) FontWeight.Bold else FontWeight.Medium,
+                                            color = if (isPrimary) DesignColors.Secondary else MaterialTheme.colorScheme.onSurfaceVariant
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+
+                // Presets d'architecture disponibles pour un ajout rapide
+                Spacer(modifier = Modifier.height(Spacing.xs))
+                Text(text = "Ou ajoutez des visuels architecturaux certifiés :", fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                LazyRow(horizontalArrangement = Arrangement.spacedBy(Spacing.xs)) {
+                    items(SAMPLE_PHOTOS) { url ->
+                        val isAdded = selectedImages.contains(url)
+                        Box(
+                            modifier = Modifier
+                                .size(56.dp)
+                                .clip(RoundedCornerShape(CornerRadius.sm))
+                                .border(
+                                    width = if (isAdded) 2.dp else 1.dp,
+                                    color = if (isAdded) MaterialTheme.colorScheme.primary else Color.Transparent,
+                                    shape = RoundedCornerShape(CornerRadius.sm)
+                                )
+                                .clickable {
+                                    if (isAdded && selectedImages.size > 1) {
+                                        selectedImages.remove(url)
+                                        if (primaryImageIndex >= selectedImages.size) primaryImageIndex = 0
+                                    } else if (!isAdded) {
+                                        selectedImages.add(url)
+                                    }
+                                }
+                        ) {
+                            AsyncImage(
+                                model = url,
+                                contentDescription = null,
+                                contentScale = ContentScale.Crop,
+                                modifier = Modifier.fillMaxSize()
+                            )
+                            if (isAdded) {
+                                Surface(
+                                    color = MaterialTheme.colorScheme.primary.copy(alpha = 0.65f),
+                                    modifier = Modifier.fillMaxSize()
+                                ) {
+                                    Box(contentAlignment = Alignment.Center) {
+                                        Icon(Icons.Default.Check, contentDescription = null, tint = Color.White, modifier = Modifier.size(16.dp))
+                                    }
                                 }
                             }
                         }
@@ -555,15 +979,17 @@ fun PublishScreen(
         }
 
         // Submission Actions Bar
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(Spacing.md)
-        ) {
-            if (editingProperty != null) {
+        if (editingProperty != null) {
+            Column(
+                modifier = Modifier.fillMaxWidth(),
+                verticalArrangement = Arrangement.spacedBy(Spacing.sm)
+            ) {
                 Button(
                     onClick = {
                         val price = priceText.toDoubleOrNull() ?: 1000.0
                         val area = areaText.toDoubleOrNull() ?: 50.0
+                        val validPrimaryIndex = primaryImageIndex.coerceIn(0, (selectedImages.size - 1).coerceAtLeast(0))
+                        isSaving = true
                         viewModel.saveEditedProperty(
                             propertyId = editingProperty!!.id,
                             title = title,
@@ -581,16 +1007,64 @@ fun PublishScreen(
                             floor = floor,
                             parking = hasParking,
                             images = selectedImages.toList(),
+                            primaryImageIndex = validPrimaryIndex,
                             submitForValidation = true
                         )
                     },
                     shape = RoundedCornerShape(CornerRadius.md),
                     colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.primary),
-                    modifier = Modifier.fillMaxWidth().height(50.dp)
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(50.dp)
+                        .testTag("save_edited_property_btn")
                 ) {
-                    Text("Enregistrer les modifications", fontWeight = FontWeight.Bold, fontSize = 14.sp)
+                    if (isSaving) {
+                        CircularProgressIndicator(color = Color.White, modifier = Modifier.size(20.dp), strokeWidth = 2.dp)
+                        Spacer(modifier = Modifier.width(Spacing.sm))
+                    }
+                    Text(
+                        text = if (isSaving) "Enregistrement..." else "Enregistrer les modifications",
+                        fontWeight = FontWeight.Bold,
+                        fontSize = 14.sp
+                    )
                 }
-            } else {
+
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(Spacing.sm)
+                ) {
+                    OutlinedButton(
+                        onClick = { viewModel.cancelEditingProperty() },
+                        shape = RoundedCornerShape(CornerRadius.md),
+                        modifier = Modifier
+                            .weight(1f)
+                            .height(46.dp)
+                            .testTag("cancel_edit_btn")
+                    ) {
+                        Text("Annuler", fontWeight = FontWeight.SemiBold, fontSize = 13.sp)
+                    }
+
+                    OutlinedButton(
+                        onClick = { showDeleteConfirmationDialog = true },
+                        shape = RoundedCornerShape(CornerRadius.md),
+                        border = BorderStroke(1.dp, DesignColors.Error.copy(alpha = 0.6f)),
+                        colors = ButtonDefaults.outlinedButtonColors(contentColor = DesignColors.Error),
+                        modifier = Modifier
+                            .weight(1f)
+                            .height(46.dp)
+                            .testTag("delete_property_btn")
+                    ) {
+                        Icon(Icons.Default.Delete, contentDescription = null, modifier = Modifier.size(16.dp))
+                        Spacer(modifier = Modifier.width(4.dp))
+                        Text("Supprimer", fontWeight = FontWeight.Bold, fontSize = 13.sp)
+                    }
+                }
+            }
+        } else {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(Spacing.md)
+            ) {
                 OutlinedButton(
                     onClick = {
                         if (title.isBlank()) {
@@ -599,6 +1073,8 @@ fun PublishScreen(
                         }
                         val price = priceText.toDoubleOrNull() ?: 1200.0
                         val area = areaText.toDoubleOrNull() ?: 60.0
+                        val validPrimaryIndex = primaryImageIndex.coerceIn(0, (selectedImages.size - 1).coerceAtLeast(0))
+                        isSaving = true
                         viewModel.publishProperty(
                             title = title,
                             description = description.ifBlank { "Charmant logement situé à $city." },
@@ -617,15 +1093,20 @@ fun PublishScreen(
                             floor = floor,
                             parking = hasParking,
                             images = selectedImages.toList(),
+                            primaryImageIndex = validPrimaryIndex,
                             submitForValidation = false
                         )
                     },
                     shape = RoundedCornerShape(CornerRadius.md),
-                    modifier = Modifier.weight(1f).height(50.dp)
+                    modifier = Modifier
+                        .weight(1f)
+                        .height(50.dp)
+                        .testTag("save_draft_btn")
                 ) {
                     Text("Brouillon", fontWeight = FontWeight.SemiBold, fontSize = 13.sp)
                 }
 
+                val isApprovedOrAdmin = currentUser?.role == UserRole.ADMIN || currentUser?.isApproved == true
                 Button(
                     onClick = {
                         if (title.isBlank()) {
@@ -642,8 +1123,14 @@ fun PublishScreen(
                             errorMessage = "Veuillez entrer une surface valide."
                             return@Button
                         }
+                        if (selectedImages.isEmpty()) {
+                            errorMessage = "Veuillez ajouter au moins une photo."
+                            return@Button
+                        }
 
                         val isLand = selectedType == PropertyType.LAND
+                        val validPrimaryIndex = primaryImageIndex.coerceIn(0, (selectedImages.size - 1).coerceAtLeast(0))
+                        isSaving = true
                         viewModel.publishProperty(
                             title = title,
                             description = description.ifBlank { "Magnifique logement lumineux et idéalement situé à $city." },
@@ -662,19 +1149,95 @@ fun PublishScreen(
                             floor = if (isLand) 0 else floor,
                             parking = hasParking,
                             images = selectedImages.toList(),
+                            primaryImageIndex = validPrimaryIndex,
                             submitForValidation = true
                         )
                     },
                     shape = RoundedCornerShape(CornerRadius.md),
                     colors = ButtonDefaults.buttonColors(containerColor = DesignColors.Secondary),
-                    modifier = Modifier.weight(1.35f).height(50.dp).testTag("submit_publish_btn")
+                    modifier = Modifier
+                        .weight(1.4f)
+                        .height(50.dp)
+                        .testTag("submit_publish_btn")
                 ) {
-                    Text("Soumettre pour validation", fontWeight = FontWeight.Bold, fontSize = 13.sp)
+                    if (isSaving) {
+                        CircularProgressIndicator(color = Color.White, modifier = Modifier.size(18.dp), strokeWidth = 2.dp)
+                        Spacer(modifier = Modifier.width(Spacing.xs))
+                    }
+                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                        Text(
+                            text = if (isApprovedOrAdmin) "Publier l'annonce" else "Soumettre pour validation",
+                            fontWeight = FontWeight.Bold,
+                            fontSize = 13.sp
+                        )
+                        if (isApprovedOrAdmin && !isSaving) {
+                            Text("Visible en ligne immédiatement", fontSize = 9.sp, color = Color.White.copy(alpha = 0.85f))
+                        }
+                    }
                 }
             }
         }
 
         Spacer(modifier = Modifier.height(Spacing.xxl))
+    }
+
+    // Dialogue de confirmation de suppression d'une annonce
+    if (showDeleteConfirmationDialog && editingProperty != null) {
+        val propToDelete = editingProperty!!
+        androidx.compose.material3.AlertDialog(
+            onDismissRequest = { showDeleteConfirmationDialog = false },
+            icon = {
+                Surface(
+                    shape = CircleShape,
+                    color = DesignColors.ErrorContainer,
+                    modifier = Modifier.size(48.dp)
+                ) {
+                    Box(contentAlignment = Alignment.Center) {
+                        Icon(
+                            Icons.Default.Delete,
+                            contentDescription = null,
+                            tint = DesignColors.Error,
+                            modifier = Modifier.size(24.dp)
+                        )
+                    }
+                }
+            },
+            title = {
+                Text(
+                    text = "Supprimer cette annonce ?",
+                    fontWeight = FontWeight.Bold,
+                    fontSize = 18.sp
+                )
+            },
+            text = {
+                Text(
+                    text = "Êtes-vous certain de vouloir supprimer l'annonce « ${propToDelete.title} » ? Cette action est irréversible et retirera le bien de la plateforme.",
+                    fontSize = 13.sp,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            },
+            confirmButton = {
+                Button(
+                    onClick = {
+                        viewModel.deleteProperty(propToDelete.id)
+                        viewModel.cancelEditingProperty()
+                        showDeleteConfirmationDialog = false
+                    },
+                    colors = ButtonDefaults.buttonColors(containerColor = DesignColors.Error),
+                    shape = RoundedCornerShape(CornerRadius.md),
+                    modifier = Modifier.testTag("confirm_delete_property_dialog_btn")
+                ) {
+                    Text("Confirmer la suppression", fontWeight = FontWeight.Bold, color = Color.White)
+                }
+            },
+            dismissButton = {
+                androidx.compose.material3.TextButton(
+                    onClick = { showDeleteConfirmationDialog = false }
+                ) {
+                    Text("Conserver l'annonce")
+                }
+            }
+        )
     }
 }
 

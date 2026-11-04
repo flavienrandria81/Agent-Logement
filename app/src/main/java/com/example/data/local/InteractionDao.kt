@@ -61,8 +61,20 @@ interface InteractionDao {
     @Query("SELECT * FROM conversations WHERE propertyId = :propertyId LIMIT 1")
     suspend fun getConversationForProperty(propertyId: Long): Conversation?
 
+    @Query("""
+        SELECT c.* FROM conversations c
+        INNER JOIN conversation_participants cp1 ON c.id = cp1.conversationId AND cp1.userId = :userId1
+        INNER JOIN conversation_participants cp2 ON c.id = cp2.conversationId AND cp2.userId = :userId2
+        WHERE c.propertyId = :propertyId
+        LIMIT 1
+    """)
+    suspend fun getConversationBetweenUsersForProperty(propertyId: Long, userId1: Long, userId2: Long): Conversation?
+
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun insertConversation(conversation: Conversation): Long
+
+    @Query("DELETE FROM conversations WHERE id = :conversationId")
+    suspend fun deleteConversation(conversationId: Long)
 
     @Query("UPDATE conversations SET updatedAt = :updatedAt WHERE id = :id")
     suspend fun updateConversationTimestamp(id: Long, updatedAt: Long = System.currentTimeMillis())
@@ -87,6 +99,18 @@ interface InteractionDao {
 
     @Query("UPDATE messages SET isRead = 1 WHERE conversationId = :conversationId AND senderId != :currentUserId")
     suspend fun markMessagesAsRead(conversationId: Long, currentUserId: Long)
+
+    @Query("SELECT * FROM messages WHERE id = :messageId LIMIT 1")
+    suspend fun getMessageById(messageId: Long): Message?
+
+    @Query("UPDATE messages SET content = :newContent, isEdited = 1 WHERE id = :messageId")
+    suspend fun updateMessageContent(messageId: Long, newContent: String)
+
+    @Query("DELETE FROM messages WHERE id = :messageId")
+    suspend fun deleteMessage(messageId: Long)
+
+    @Query("SELECT COUNT(*) FROM messages WHERE conversationId = :conversationId AND senderId != :userId AND isRead = 0")
+    suspend fun getUnreadCountForConversation(conversationId: Long, userId: Long): Int
 
     // Notifications
     @Query("SELECT * FROM notifications WHERE userId = :userId ORDER BY createdAt DESC")
@@ -117,4 +141,33 @@ interface InteractionDao {
     // Property Views
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun insertPropertyView(view: PropertyView)
+
+    // Property Inquiries (Rental & Purchase Requests)
+    @Query("SELECT * FROM property_inquiries WHERE userId = :userId ORDER BY createdAt DESC")
+    fun getInquiriesByUser(userId: Long): Flow<List<com.example.data.model.PropertyInquiry>>
+
+    @Query("SELECT pi.* FROM property_inquiries pi INNER JOIN properties p ON pi.propertyId = p.id WHERE p.ownerId = :ownerId ORDER BY pi.createdAt DESC")
+    fun getInquiriesForOwner(ownerId: Long): Flow<List<com.example.data.model.PropertyInquiry>>
+
+    @Query("SELECT pi.* FROM property_inquiries pi INNER JOIN properties p ON pi.propertyId = p.id WHERE p.managedByAgentId = :agentId ORDER BY pi.createdAt DESC")
+    fun getInquiriesForAgent(agentId: Long): Flow<List<com.example.data.model.PropertyInquiry>>
+
+    @Query("SELECT * FROM property_inquiries ORDER BY createdAt DESC")
+    fun getAllInquiries(): Flow<List<com.example.data.model.PropertyInquiry>>
+
+    @Query("SELECT * FROM property_inquiries WHERE id = :id LIMIT 1")
+    suspend fun getInquiryById(id: Long): com.example.data.model.PropertyInquiry?
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun insertInquiry(inquiry: com.example.data.model.PropertyInquiry): Long
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun insertInquiries(inquiries: List<com.example.data.model.PropertyInquiry>)
+
+    @Query("UPDATE property_inquiries SET status = :status, processedByUserId = :processedBy, rejectionReason = :reason, updatedAt = :updatedAt WHERE id = :inquiryId")
+    suspend fun updateInquiryStatus(inquiryId: Long, status: com.example.data.model.InquiryStatus, processedBy: Long?, reason: String?, updatedAt: Long = System.currentTimeMillis())
+
+    @Query("DELETE FROM property_inquiries WHERE id = :inquiryId")
+    suspend fun deleteInquiry(inquiryId: Long)
 }
+

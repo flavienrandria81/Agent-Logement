@@ -19,5 +19,5 @@ dependencyResolutionManagement {
     }
 }
 
-rootProject.name = "Logement"
+rootProject.name = "MadaImmo"
 include(":app")

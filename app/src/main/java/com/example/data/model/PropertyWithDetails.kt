@@ -25,7 +25,8 @@ data class ConversationWithDetails(
     val property: Property,
     val otherUser: User,
     val lastMessage: Message? = null,
-    val unreadCount: Int = 0
+    val unreadCount: Int = 0,
+    val propertyImageUrl: String = ""
 )
 
 data class ReportWithDetails(
@@ -41,6 +42,7 @@ data class AdminStats(
     val agentsCount: Int = 0,
     val regularUsersCount: Int = 0,
     val adminsCount: Int = 0,
+    val pendingProAccountsCount: Int = 0,
     val totalProperties: Int = 0,
     val housesCount: Int = 0,
     val apartmentsCount: Int = 0,
@@ -54,6 +56,8 @@ data class AdminStats(
     val rentedCount: Int = 0,
     val soldCount: Int = 0,
     val archivedCount: Int = 0,
+    val rentalInquiriesCount: Int = 0,
+    val purchaseInquiriesCount: Int = 0,
     val visitRequestsCount: Int = 0,
     val rentalAndPurchaseRequestsCount: Int = 0,
     val totalReportsCount: Int = 0,
@@ -64,7 +68,15 @@ data class OwnerStats(
     val totalProperties: Int = 0,
     val publishedCount: Int = 0,
     val pendingCount: Int = 0,
+    val rejectedCount: Int = 0,
+    val archivedCount: Int = 0,
     val rentedOrSoldCount: Int = 0,
+    val rentalInquiriesCount: Int = 0,
+    val purchaseInquiriesCount: Int = 0,
+    val visitRequestsCount: Int = 0,
+    val pendingRequestsCount: Int = 0,
+    val acceptedRequestsCount: Int = 0,
+    val rejectedRequestsCount: Int = 0,
     val totalViews: Int = 0,
     val pendingVisitsCount: Int = 0
 )
@@ -72,7 +84,16 @@ data class OwnerStats(
 data class AgentStats(
     val managedPropertiesCount: Int = 0,
     val publishedCount: Int = 0,
+    val pendingCount: Int = 0,
+    val archivedCount: Int = 0,
+    val assignedInquiriesCount: Int = 0,
+    val pendingInquiriesCount: Int = 0,
+    val processedInquiriesCount: Int = 0,
+    val scheduledVisitsCount: Int = 0,
+    val completedVisitsCount: Int = 0,
+    val cancelledVisitsCount: Int = 0,
     val pendingVisitsCount: Int = 0,
     val activeConversationsCount: Int = 0,
     val totalViews: Int = 0
 )
+

@@ -2,6 +2,7 @@ package com.example.ui.screens
 
 import android.net.Uri
 import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
@@ -811,7 +812,7 @@ fun ProfileScreen(
     if (showPhotoUploadDialog) {
         var selectedImageUri by remember { mutableStateOf<Uri?>(null) }
         val photoPickerLauncher = rememberLauncherForActivityResult(
-            contract = ActivityResultContracts.GetContent()
+            contract = ActivityResultContracts.PickVisualMedia()
         ) { uri: Uri? ->
             selectedImageUri = uri
         }
@@ -867,9 +868,13 @@ fun ProfileScreen(
                         Text(photoUploadError!!, color = DesignColors.Error, fontSize = 12.sp)
                     }
 
-                    // Bouton Sélectionner depuis l'appareil
+                    // Bouton Sélectionner depuis l'appareil via Photo Picker standard
                     OutlinedButton(
-                        onClick = { photoPickerLauncher.launch("image/*") },
+                        onClick = {
+                            photoPickerLauncher.launch(
+                                PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)
+                            )
+                        },
                         shape = RoundedCornerShape(CornerRadius.md),
                         modifier = Modifier.fillMaxWidth().testTag("pick_device_photo_btn")
                     ) {

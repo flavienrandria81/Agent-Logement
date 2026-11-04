@@ -1,6 +1,6 @@
 {
-  "name": "Logement",
-  "description": "Plateforme immobilière moderne pour rechercher, publier et gérer des logements avec messagerie, visites et modération.",
+  "name": "MadaImmo",
+  "description": "Plateforme immobilière à Madagascar pour la location et l'achat d'appartements, maisons et terrains avec gestion des visites et messagerie.",
   "requestFramePermissions": [],
   "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
 }

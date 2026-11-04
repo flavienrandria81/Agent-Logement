@@ -24,6 +24,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -34,6 +35,7 @@ import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -62,6 +64,9 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.NavigationBar
 import androidx.compose.material3.NavigationBarItem
 import androidx.compose.material3.NavigationBarItemDefaults
+import androidx.compose.material3.NavigationRail
+import androidx.compose.material3.NavigationRailItem
+import androidx.compose.material3.NavigationRailItemDefaults
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
@@ -73,6 +78,7 @@ import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.TextButton
 import androidx.compose.material.icons.filled.HourglassTop
+import androidx.compose.material.icons.filled.Lock
 import com.example.ui.viewmodel.PendingAction
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -98,6 +104,7 @@ import com.example.R
 import com.example.data.model.UserRole
 import com.example.data.model.VisitStatus
 import com.example.ui.components.AvatarWithBadge
+import com.example.ui.components.ForgotPasswordDialog
 import com.example.ui.screens.AdminLoginScreen
 import com.example.ui.screens.AdminScreen
 import com.example.ui.screens.FavoritesScreen
@@ -164,13 +171,16 @@ fun LogementApp(viewModel: MainViewModel = viewModel()) {
     val registrationSuccess by viewModel.registrationSuccess.collectAsStateWithLifecycle()
     val requestedAuthMode by viewModel.requestedAuthMode.collectAsStateWithLifecycle()
     val showPublishAuthPrompt by viewModel.showPublishAuthPrompt.collectAsStateWithLifecycle()
+    val conversations by viewModel.conversations.collectAsStateWithLifecycle()
 
     val snackbarHostState = remember { SnackbarHostState() }
     var showUserMenu by remember { mutableStateOf(false) }
     var authScreenMode by remember { mutableStateOf<AuthScreenState>(AuthScreenState.LOGIN) }
     var showRoleSwitcherDialog by remember { mutableStateOf(false) }
+    var showForgotPasswordDialog by remember { mutableStateOf(false) }
 
     val pendingVisitsCount = visitRequests.count { it.request.status == VisitStatus.PENDING }
+    val totalUnreadMessages = conversations.sumOf { it.unreadCount }
 
     LaunchedEffect(uiMessage) {
         uiMessage?.let {
@@ -201,7 +211,7 @@ fun LogementApp(viewModel: MainViewModel = viewModel()) {
     LaunchedEffect(Unit) {
         val activity = context as? ComponentActivity
         val uri = activity?.intent?.data
-        if (uri != null && (uri.path == "/admin/login" || (uri.scheme == "logement" && uri.host == "admin" && uri.path == "/login"))) {
+        if (uri != null && (uri.path == "/admin/login" || ((uri.scheme == "madaimmo" || uri.scheme == "logement") && uri.host == "admin" && uri.path == "/login"))) {
             viewModel.setGuestMode(false)
             authScreenMode = AuthScreenState.ADMIN_LOGIN
         }
@@ -236,7 +246,7 @@ fun LogementApp(viewModel: MainViewModel = viewModel()) {
                 }
                 Spacer(modifier = Modifier.height(Spacing.md))
                 Text(
-                    text = "Logement France",
+                    text = "MadaImmo",
                     style = MaterialTheme.typography.titleLarge,
                     fontWeight = FontWeight.Bold,
                     color = MaterialTheme.colorScheme.onBackground
@@ -271,13 +281,25 @@ fun LogementApp(viewModel: MainViewModel = viewModel()) {
                         viewModel.setGuestMode(true)
                     },
                     onForgotPassword = {
-                        // Information mot de passe oublié
+                        showForgotPasswordDialog = true
                     },
                     onNavigateToAdminLogin = {
                         viewModel.clearAuthError()
                         authScreenMode = AuthScreenState.ADMIN_LOGIN
                     }
                 )
+
+                if (showForgotPasswordDialog) {
+                    ForgotPasswordDialog(
+                        onDismiss = { showForgotPasswordDialog = false },
+                        onRequestReset = { email, callback ->
+                            viewModel.requestPasswordReset(email, callback)
+                        },
+                        onConfirmReset = { email, newPwd, callback ->
+                            viewModel.resetPassword(email, newPwd, callback)
+                        }
+                    )
+                }
             }
             AuthScreenState.REGISTER -> {
                 RegisterScreen(
@@ -335,7 +357,7 @@ fun LogementApp(viewModel: MainViewModel = viewModel()) {
             BottomBarItem(AppTab.HOME, Icons.Default.Home, "Accueil"),
             BottomBarItem(AppTab.SEARCH, Icons.Default.Search, "Rechercher"),
             BottomBarItem(AppTab.FAVORITES, Icons.Default.Favorite, "Favoris"),
-            BottomBarItem(AppTab.VISITS, Icons.Default.CalendarMonth, "Mes Visites"),
+            BottomBarItem(AppTab.MESSAGES, Icons.AutoMirrored.Filled.Chat, "Messages"),
             BottomBarItem(AppTab.PROFILE, Icons.Default.Person, "Profil")
         )
         UserRole.OWNER -> listOf(
@@ -361,8 +383,129 @@ fun LogementApp(viewModel: MainViewModel = viewModel()) {
         )
     }
 
-    Scaffold(
-        modifier = Modifier.fillMaxSize(),
+    BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
+        val isWideScreen = maxWidth >= 720.dp
+        val isCompactPhone = maxWidth < 400.dp
+
+        Row(modifier = Modifier.fillMaxSize()) {
+            if (isWideScreen && selectedProperty == null) {
+                Surface(
+                    color = MaterialTheme.colorScheme.surface,
+                    shadowElevation = Elevation.low,
+                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.12f))
+                ) {
+                    NavigationRail(
+                        header = {
+                            Column(
+                                horizontalAlignment = Alignment.CenterHorizontally,
+                                modifier = Modifier.padding(top = Spacing.md, bottom = Spacing.sm)
+                            ) {
+                                Surface(
+                                    shape = RoundedCornerShape(CornerRadius.xs),
+                                    color = MaterialTheme.colorScheme.surface,
+                                    modifier = Modifier.size(36.dp)
+                                ) {
+                                    Image(
+                                        painter = painterResource(id = R.drawable.apex_realty_logo),
+                                        contentDescription = "Logo",
+                                        modifier = Modifier.fillMaxSize().clip(RoundedCornerShape(CornerRadius.xs)),
+                                        contentScale = ContentScale.Fit
+                                    )
+                                }
+                                Spacer(modifier = Modifier.height(Spacing.xs))
+                                Text(
+                                    text = "MadaImmo",
+                                    fontSize = 11.sp,
+                                    fontWeight = FontWeight.ExtraBold,
+                                    color = MaterialTheme.colorScheme.primary
+                                )
+                            }
+                        },
+                        containerColor = MaterialTheme.colorScheme.surface,
+                        modifier = Modifier.navigationBarsPadding()
+                    ) {
+                        Spacer(modifier = Modifier.height(Spacing.sm))
+                        bottomTabs.forEach { item ->
+                            val isSelected = currentTab == item.tab
+                            val isCenterPublish = item.tab == AppTab.PUBLISH
+
+                            NavigationRailItem(
+                                selected = isSelected,
+                                onClick = { viewModel.navigateToTab(item.tab) },
+                                icon = {
+                                    if (isCenterPublish) {
+                                        Surface(
+                                            shape = CircleShape,
+                                            color = if (isSelected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.primaryContainer,
+                                            modifier = Modifier.size(34.dp)
+                                        ) {
+                                            Box(contentAlignment = Alignment.Center) {
+                                                Icon(
+                                                    imageVector = Icons.Default.Add,
+                                                    contentDescription = item.label,
+                                                    tint = if (isSelected) Color.White else MaterialTheme.colorScheme.onPrimaryContainer,
+                                                    modifier = Modifier.size(18.dp)
+                                                )
+                                            }
+                                        }
+                                    } else {
+                                        when (item.tab) {
+                                            AppTab.MESSAGES -> {
+                                                BadgedBox(
+                                                    badge = {
+                                                        if (totalUnreadMessages > 0) {
+                                                            Badge(containerColor = MaterialTheme.colorScheme.primary) {
+                                                                Text("$totalUnreadMessages", fontSize = 9.sp)
+                                                            }
+                                                        }
+                                                    }
+                                                ) {
+                                                    Icon(item.icon, contentDescription = item.label)
+                                                }
+                                            }
+                                            AppTab.PROFILE -> {
+                                                BadgedBox(
+                                                    badge = {
+                                                        if (unreadNotifs > 0) {
+                                                            Badge(containerColor = MaterialTheme.colorScheme.primary) {
+                                                                Text("$unreadNotifs", fontSize = 9.sp)
+                                                            }
+                                                        }
+                                                    }
+                                                ) {
+                                                    Icon(item.icon, contentDescription = item.label)
+                                                }
+                                            }
+                                            else -> Icon(item.icon, contentDescription = item.label)
+                                        }
+                                    }
+                                },
+                                label = {
+                                    Text(
+                                        text = item.label,
+                                        fontSize = 11.sp,
+                                        fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
+                                        maxLines = 1
+                                    )
+                                },
+                                colors = NavigationRailItemDefaults.colors(
+                                    selectedIconColor = MaterialTheme.colorScheme.primary,
+                                    selectedTextColor = MaterialTheme.colorScheme.primary,
+                                    unselectedIconColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    unselectedTextColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    indicatorColor = MaterialTheme.colorScheme.primaryContainer
+                                ),
+                                modifier = Modifier.testTag("nav_tab_${item.tab.name.lowercase()}")
+                            )
+                        }
+                    }
+                }
+            }
+
+            Scaffold(
+                modifier = Modifier
+                    .weight(1f)
+                    .fillMaxSize(),
         snackbarHost = { SnackbarHost(snackbarHostState) },
         topBar = {
             AnimatedVisibility(
@@ -426,9 +569,20 @@ fun LogementApp(viewModel: MainViewModel = viewModel()) {
                                             else -> ""
                                         },
                                         fontWeight = FontWeight.ExtraBold,
-                                        fontSize = 19.sp,
+                                        fontSize = if (isCompactPhone) 16.sp else 19.sp,
                                         color = MaterialTheme.colorScheme.primary,
-                                        letterSpacing = (-0.3).sp
+                                        letterSpacing = (-0.3).sp,
+                                        maxLines = 1,
+                                        overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis
+                                    )
+                                } else {
+                                    Text(
+                                        text = "MadaImmo",
+                                        fontWeight = FontWeight.ExtraBold,
+                                        fontSize = if (isCompactPhone) 17.sp else 19.sp,
+                                        color = MaterialTheme.colorScheme.primary,
+                                        letterSpacing = (-0.3).sp,
+                                        maxLines = 1
                                     )
                                 }
                             }
@@ -437,7 +591,7 @@ fun LogementApp(viewModel: MainViewModel = viewModel()) {
                             // Quick Visits Action
                             IconButton(
                                 onClick = { viewModel.navigateToTab(AppTab.VISITS) },
-                                modifier = Modifier.size(40.dp).testTag("top_visits_shortcut")
+                                modifier = Modifier.size(if (isCompactPhone) 34.dp else 40.dp).testTag("top_visits_shortcut")
                             ) {
                                 BadgedBox(
                                     badge = {
@@ -455,7 +609,33 @@ fun LogementApp(viewModel: MainViewModel = viewModel()) {
                                         Icons.Default.CalendarMonth,
                                         contentDescription = "Visites",
                                         tint = if (currentTab == AppTab.VISITS) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
-                                        modifier = Modifier.size(20.dp)
+                                        modifier = Modifier.size(if (isCompactPhone) 18.dp else 20.dp)
+                                    )
+                                }
+                            }
+
+                            // Quick Messages Action
+                            IconButton(
+                                onClick = { viewModel.navigateToTab(AppTab.MESSAGES) },
+                                modifier = Modifier.size(if (isCompactPhone) 34.dp else 40.dp).testTag("top_messages_shortcut")
+                            ) {
+                                BadgedBox(
+                                    badge = {
+                                        if (totalUnreadMessages > 0) {
+                                            Badge(
+                                                containerColor = MaterialTheme.colorScheme.primary,
+                                                modifier = Modifier.size(16.dp)
+                                            ) {
+                                                Text("$totalUnreadMessages", fontSize = 9.sp)
+                                            }
+                                        }
+                                    }
+                                ) {
+                                    Icon(
+                                        Icons.AutoMirrored.Filled.Chat,
+                                        contentDescription = "Messages",
+                                        tint = if (currentTab == AppTab.MESSAGES) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+                                        modifier = Modifier.size(if (isCompactPhone) 18.dp else 20.dp)
                                     )
                                 }
                             }
@@ -498,18 +678,21 @@ fun LogementApp(viewModel: MainViewModel = viewModel()) {
                                     .testTag("top_bar_role_switcher_pill")
                             ) {
                                 Row(
-                                    modifier = Modifier.padding(horizontal = Spacing.sm, vertical = 6.dp),
+                                    modifier = Modifier.padding(
+                                        horizontal = if (isCompactPhone) Spacing.xs else Spacing.sm,
+                                        vertical = 6.dp
+                                    ),
                                     verticalAlignment = Alignment.CenterVertically
                                 ) {
                                     Text(
                                         text = when {
-                                            !isAuthenticated -> "⚡ Rôles Démo ▾"
-                                            role == UserRole.ADMIN -> "👑 Admin ▾"
-                                            role == UserRole.AGENT -> "🏢 Agent ▾"
-                                            role == UserRole.OWNER -> "🏡 Propriétaire ▾"
-                                            else -> "👤 Chercheur ▾"
+                                            !isAuthenticated -> if (isCompactPhone) "⚡ Rôles ▾" else "⚡ Rôles Démo ▾"
+                                            role == UserRole.ADMIN -> if (isCompactPhone) "👑 Admin" else "👑 Admin ▾"
+                                            role == UserRole.AGENT -> if (isCompactPhone) "🏢 Agent" else "🏢 Agent ▾"
+                                            role == UserRole.OWNER -> if (isCompactPhone) "🏡 Bailleur" else "🏡 Propriétaire ▾"
+                                            else -> if (isCompactPhone) "👤 Profil" else "👤 Chercheur ▾"
                                         },
-                                        fontSize = 11.sp,
+                                        fontSize = if (isCompactPhone) 10.sp else 11.sp,
                                         fontWeight = FontWeight.ExtraBold,
                                         color = MaterialTheme.colorScheme.primary
                                     )
@@ -548,20 +731,28 @@ fun LogementApp(viewModel: MainViewModel = viewModel()) {
                                     },
                                     shape = RoundedCornerShape(CornerRadius.pill),
                                     colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.primary),
-                                    contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 12.dp, vertical = 6.dp),
-                                    modifier = Modifier.padding(end = Spacing.sm).testTag("top_bar_login_btn")
+                                    contentPadding = androidx.compose.foundation.layout.PaddingValues(
+                                        horizontal = if (isCompactPhone) 8.dp else 12.dp,
+                                        vertical = 6.dp
+                                    ),
+                                    modifier = Modifier
+                                        .padding(end = Spacing.xs)
+                                        .testTag("top_bar_login_btn")
                                 ) {
                                     Icon(
                                         Icons.AutoMirrored.Filled.Login,
-                                        contentDescription = null,
+                                        contentDescription = "Connexion",
                                         modifier = Modifier.size(16.dp)
                                     )
-                                    Spacer(modifier = Modifier.width(Spacing.xs))
-                                    Text(
-                                        text = "Se connecter",
-                                        fontSize = 12.sp,
-                                        fontWeight = FontWeight.Bold
-                                    )
+                                    if (!isCompactPhone) {
+                                        Spacer(modifier = Modifier.width(Spacing.xs))
+                                        Text(
+                                            text = "Connexion",
+                                            fontSize = 12.sp,
+                                            fontWeight = FontWeight.Bold,
+                                            maxLines = 1
+                                        )
+                                    }
                                 }
                             } else {
                                 // Badge Profil de l'utilisateur connecté
@@ -573,9 +764,12 @@ fun LogementApp(viewModel: MainViewModel = viewModel()) {
                                         .padding(end = Spacing.sm)
                                         .clickable { viewModel.navigateToTab(AppTab.PROFILE) }
                                         .testTag("current_user_profile_badge")
-                                ) {
+                                    ) {
                                     Row(
-                                        modifier = Modifier.padding(horizontal = Spacing.sm, vertical = Spacing.xs),
+                                        modifier = Modifier.padding(
+                                            horizontal = if (isCompactPhone) Spacing.xs else Spacing.sm,
+                                            vertical = Spacing.xs
+                                        ),
                                         verticalAlignment = Alignment.CenterVertically
                                     ) {
                                         if (!currentUser?.photoUrl.isNullOrBlank()) {
@@ -590,10 +784,11 @@ fun LogementApp(viewModel: MainViewModel = viewModel()) {
                                             Spacer(modifier = Modifier.width(Spacing.xs))
                                         }
                                         Text(
-                                            text = "${currentUser?.firstName ?: "Mon compte"} • ${role.name}",
+                                            text = if (isCompactPhone) (currentUser?.firstName ?: "Compte") else "${currentUser?.firstName ?: "Mon compte"} • ${role.name}",
                                             fontSize = 11.sp,
                                             fontWeight = FontWeight.Bold,
-                                            color = MaterialTheme.colorScheme.onSurface
+                                            color = MaterialTheme.colorScheme.onSurface,
+                                            maxLines = 1
                                         )
                                     }
                                 }
@@ -607,86 +802,103 @@ fun LogementApp(viewModel: MainViewModel = viewModel()) {
             }
         },
         bottomBar = {
-            AnimatedVisibility(
-                visible = selectedProperty == null,
-                enter = slideInVertically(
-                    animationSpec = tween(280, easing = FastOutSlowInEasing),
-                    initialOffsetY = { it }
-                ) + fadeIn(tween(250)),
-                exit = slideOutVertically(
-                    animationSpec = tween(220, easing = FastOutSlowInEasing),
-                    targetOffsetY = { it }
-                ) + fadeOut(tween(200))
-            ) {
-                Surface(
-                    color = MaterialTheme.colorScheme.surface,
-                    shadowElevation = Elevation.high,
-                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.12f))
+            if (!isWideScreen) {
+                AnimatedVisibility(
+                    visible = selectedProperty == null,
+                    enter = slideInVertically(
+                        animationSpec = tween(280, easing = FastOutSlowInEasing),
+                        initialOffsetY = { it }
+                    ) + fadeIn(tween(250)),
+                    exit = slideOutVertically(
+                        animationSpec = tween(220, easing = FastOutSlowInEasing),
+                        targetOffsetY = { it }
+                    ) + fadeOut(tween(200))
                 ) {
-                    NavigationBar(
-                        containerColor = MaterialTheme.colorScheme.surface,
-                        tonalElevation = Elevation.none,
-                        modifier = Modifier.navigationBarsPadding()
+                    Surface(
+                        color = MaterialTheme.colorScheme.surface,
+                        shadowElevation = Elevation.high,
+                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.12f))
                     ) {
-                        bottomTabs.forEach { item ->
-                            val isSelected = currentTab == item.tab
-                            val isCenterPublish = item.tab == AppTab.PUBLISH
+                        NavigationBar(
+                            containerColor = MaterialTheme.colorScheme.surface,
+                            tonalElevation = Elevation.none,
+                            modifier = Modifier.navigationBarsPadding()
+                        ) {
+                            bottomTabs.forEach { item ->
+                                val isSelected = currentTab == item.tab
+                                val isCenterPublish = item.tab == AppTab.PUBLISH
 
-                            NavigationBarItem(
-                                selected = isSelected,
-                                onClick = { viewModel.navigateToTab(item.tab) },
-                                icon = {
-                                    if (isCenterPublish) {
-                                        Surface(
-                                            shape = CircleShape,
-                                            color = if (isSelected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.primaryContainer,
-                                            modifier = Modifier.size(36.dp)
-                                        ) {
-                                            Box(contentAlignment = Alignment.Center) {
-                                                Icon(
-                                                    imageVector = Icons.Default.Add,
-                                                    contentDescription = item.label,
-                                                    tint = if (isSelected) Color.White else MaterialTheme.colorScheme.onPrimaryContainer,
-                                                    modifier = Modifier.size(20.dp)
-                                                )
-                                            }
-                                        }
-                                    } else {
-                                        when (item.tab) {
-                                            AppTab.PROFILE -> {
-                                                BadgedBox(
-                                                    badge = {
-                                                        if (unreadNotifs > 0) {
-                                                            Badge(containerColor = MaterialTheme.colorScheme.primary) {
-                                                                Text("$unreadNotifs", fontSize = 9.sp)
-                                                            }
-                                                        }
-                                                    }
-                                                ) {
-                                                    Icon(item.icon, contentDescription = item.label)
+                                NavigationBarItem(
+                                    selected = isSelected,
+                                    onClick = { viewModel.navigateToTab(item.tab) },
+                                    icon = {
+                                        if (isCenterPublish) {
+                                            Surface(
+                                                shape = CircleShape,
+                                                color = if (isSelected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.primaryContainer,
+                                                modifier = Modifier.size(36.dp)
+                                            ) {
+                                                Box(contentAlignment = Alignment.Center) {
+                                                    Icon(
+                                                        imageVector = Icons.Default.Add,
+                                                        contentDescription = item.label,
+                                                        tint = if (isSelected) Color.White else MaterialTheme.colorScheme.onPrimaryContainer,
+                                                        modifier = Modifier.size(20.dp)
+                                                    )
                                                 }
                                             }
-                                            else -> Icon(item.icon, contentDescription = item.label)
+                                        } else {
+                                            when (item.tab) {
+                                                AppTab.MESSAGES -> {
+                                                    BadgedBox(
+                                                        badge = {
+                                                            if (totalUnreadMessages > 0) {
+                                                                Badge(containerColor = MaterialTheme.colorScheme.primary) {
+                                                                    Text("$totalUnreadMessages", fontSize = 9.sp)
+                                                                }
+                                                            }
+                                                        }
+                                                    ) {
+                                                        Icon(item.icon, contentDescription = item.label)
+                                                    }
+                                                }
+                                                AppTab.PROFILE -> {
+                                                    BadgedBox(
+                                                        badge = {
+                                                            if (unreadNotifs > 0) {
+                                                                Badge(containerColor = MaterialTheme.colorScheme.primary) {
+                                                                    Text("$unreadNotifs", fontSize = 9.sp)
+                                                                }
+                                                            }
+                                                        }
+                                                    ) {
+                                                        Icon(item.icon, contentDescription = item.label)
+                                                    }
+                                                }
+                                                else -> Icon(item.icon, contentDescription = item.label)
+                                            }
                                         }
-                                    }
-                                },
-                                label = {
-                                    Text(
-                                        text = item.label,
-                                        fontSize = 11.sp,
-                                        fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
-                                        maxLines = 1
-                                    )
-                                },
-                                colors = NavigationBarItemDefaults.colors(
-                                    selectedIconColor = MaterialTheme.colorScheme.primary,
-                                    selectedTextColor = MaterialTheme.colorScheme.primary,
-                                    unselectedIconColor = MaterialTheme.colorScheme.onSurfaceVariant,
-                                    unselectedTextColor = MaterialTheme.colorScheme.onSurfaceVariant,
-                                    indicatorColor = MaterialTheme.colorScheme.primaryContainer
-                                ),
-                                modifier = Modifier.testTag("nav_tab_${item.tab.name.lowercase()}")
-                            )
+                                    },
+                                    alwaysShowLabel = isSelected || !isCompactPhone,
+                                    label = {
+                                        Text(
+                                            text = item.label,
+                                            fontSize = if (isCompactPhone) 10.sp else 11.sp,
+                                            fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
+                                            maxLines = 1,
+                                            overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis
+                                        )
+                                    },
+                                    colors = NavigationBarItemDefaults.colors(
+                                        selectedIconColor = MaterialTheme.colorScheme.primary,
+                                        selectedTextColor = MaterialTheme.colorScheme.primary,
+                                        unselectedIconColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        unselectedTextColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        indicatorColor = MaterialTheme.colorScheme.primaryContainer
+                                    ),
+                                    modifier = Modifier.testTag("nav_tab_${item.tab.name.lowercase()}")
+                                )
+                            }
                         }
                     }
                 }
@@ -843,71 +1055,167 @@ fun LogementApp(viewModel: MainViewModel = viewModel()) {
         Box(
             modifier = Modifier
                 .fillMaxSize()
-                .padding(innerPadding)
+                .padding(innerPadding),
+            contentAlignment = Alignment.TopCenter
         ) {
-            AnimatedContent(
-                targetState = selectedProperty,
-                transitionSpec = {
-                    if (targetState != null) {
-                        (slideInVertically(
-                            animationSpec = spring(
-                                dampingRatio = Spring.DampingRatioLowBouncy,
-                                stiffness = Spring.StiffnessMediumLow
-                            ),
-                            initialOffsetY = { (it * 0.16f).toInt() }
-                        ) + fadeIn(
-                            animationSpec = tween(320, easing = FastOutSlowInEasing)
-                        ) + scaleIn(
-                            animationSpec = spring(
-                                dampingRatio = Spring.DampingRatioNoBouncy,
-                                stiffness = Spring.StiffnessMediumLow
-                            ),
-                            initialScale = 0.93f
-                        )) togetherWith (
-                            fadeOut(animationSpec = tween(220)) +
-                            scaleOut(animationSpec = tween(220), targetScale = 0.97f)
-                        )
-                    } else {
-                        (fadeIn(animationSpec = tween(260, delayMillis = 50)) +
-                         scaleIn(animationSpec = tween(260, delayMillis = 50), initialScale = 0.97f)
-                        ) togetherWith (
-                            slideOutVertically(
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .widthIn(max = 1200.dp)
+            ) {
+                AnimatedContent(
+                    targetState = selectedProperty,
+                    transitionSpec = {
+                        if (targetState != null) {
+                            (slideInVertically(
+                                animationSpec = spring(
+                                    dampingRatio = Spring.DampingRatioLowBouncy,
+                                    stiffness = Spring.StiffnessMediumLow
+                                ),
+                                initialOffsetY = { (it * 0.16f).toInt() }
+                            ) + fadeIn(
+                                animationSpec = tween(320, easing = FastOutSlowInEasing)
+                            ) + scaleIn(
                                 animationSpec = spring(
                                     dampingRatio = Spring.DampingRatioNoBouncy,
-                                    stiffness = Spring.StiffnessMedium
+                                    stiffness = Spring.StiffnessMediumLow
                                 ),
-                                targetOffsetY = { (it * 0.20f).toInt() }
-                            ) + fadeOut(animationSpec = tween(220)) +
-                            scaleOut(animationSpec = tween(240), targetScale = 0.94f)
+                                initialScale = 0.93f
+                            )) togetherWith (
+                                fadeOut(animationSpec = tween(220)) +
+                                scaleOut(animationSpec = tween(220), targetScale = 0.97f)
+                            )
+                        } else {
+                            (fadeIn(animationSpec = tween(260, delayMillis = 50)) +
+                             scaleIn(animationSpec = tween(260, delayMillis = 50), initialScale = 0.97f)
+                            ) togetherWith (
+                                slideOutVertically(
+                                    animationSpec = spring(
+                                        dampingRatio = Spring.DampingRatioNoBouncy,
+                                        stiffness = Spring.StiffnessMedium
+                                    ),
+                                    targetOffsetY = { (it * 0.20f).toInt() }
+                                ) + fadeOut(animationSpec = tween(220)) +
+                                scaleOut(animationSpec = tween(240), targetScale = 0.94f)
+                            )
+                        }
+                    },
+                    label = "property_detail_immersive_transition"
+                ) { property ->
+                    if (property != null) {
+                        PropertyDetailScreen(
+                            propertyDetails = property,
+                            viewModel = viewModel,
+                            modifier = Modifier.fillMaxSize()
                         )
-                    }
-                },
-                label = "property_detail_immersive_transition"
-            ) { property ->
-                if (property != null) {
-                    PropertyDetailScreen(
-                        propertyDetails = property,
-                        viewModel = viewModel,
-                        modifier = Modifier.fillMaxSize()
-                    )
-                } else {
-                    AnimatedContent(
-                        targetState = currentTab,
-                        transitionSpec = { fadeIn(tween(240)) togetherWith fadeOut(tween(180)) },
-                        label = "tab_transition"
-                    ) { tab ->
-                        when (tab) {
-                            AppTab.HOME -> HomeScreen(viewModel = viewModel)
-                            AppTab.SEARCH -> SearchScreen(viewModel = viewModel)
-                            AppTab.FAVORITES -> FavoritesScreen(viewModel = viewModel)
-                            AppTab.MY_PROPERTIES -> MyPropertiesScreen(viewModel = viewModel)
-                            AppTab.PUBLISH -> PublishScreen(viewModel = viewModel)
-                            AppTab.VISITS -> VisitsScreen(viewModel = viewModel)
-                            AppTab.MESSAGES -> MessagesScreen(viewModel = viewModel)
-                            AppTab.ADMIN -> AdminScreen(viewModel = viewModel)
-                            AppTab.PROFILE -> ProfileScreen(viewModel = viewModel)
+                    } else {
+                        AnimatedContent(
+                            targetState = currentTab,
+                            transitionSpec = { fadeIn(tween(240)) togetherWith fadeOut(tween(180)) },
+                            label = "tab_transition"
+                        ) { tab ->
+                            when (tab) {
+                                AppTab.HOME -> HomeScreen(viewModel = viewModel)
+                                AppTab.SEARCH -> SearchScreen(viewModel = viewModel)
+                                AppTab.FAVORITES -> FavoritesScreen(viewModel = viewModel)
+                                AppTab.MY_PROPERTIES -> MyPropertiesScreen(viewModel = viewModel)
+                                AppTab.PUBLISH -> PublishScreen(viewModel = viewModel)
+                                AppTab.VISITS -> VisitsScreen(viewModel = viewModel)
+                                AppTab.MESSAGES -> MessagesScreen(viewModel = viewModel)
+                                AppTab.ADMIN -> {
+                                    if (!isAuthenticated || currentUser?.role != UserRole.ADMIN) {
+                                        LaunchedEffect(currentUser) {
+                                            viewModel.recordUnauthorizedAccessAttempt("/admin", currentUser?.role?.name ?: "ANONYMOUS")
+                                        }
+                                        AdminAccessDeniedView(
+                                            isAuthenticated = isAuthenticated,
+                                            userRole = currentUser?.role,
+                                            onLoginClick = {
+                                                viewModel.setGuestMode(false)
+                                                authScreenMode = AuthScreenState.ADMIN_LOGIN
+                                            },
+                                            onHomeClick = { viewModel.navigateToTab(AppTab.HOME) }
+                                        )
+                                    } else {
+                                        AdminScreen(viewModel = viewModel)
+                                    }
+                                }
+                                AppTab.PROFILE -> ProfileScreen(viewModel = viewModel)
+                            }
                         }
                     }
+                }
+            }
+        }
+    }
+}
+}
+}
+
+@Composable
+fun AdminAccessDeniedView(
+    isAuthenticated: Boolean,
+    userRole: UserRole?,
+    onLoginClick: () -> Unit,
+    onHomeClick: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    Column(
+        modifier = modifier
+            .fillMaxSize()
+            .background(MaterialTheme.colorScheme.background)
+            .padding(Spacing.xl),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.Center
+    ) {
+        Surface(
+            shape = CircleShape,
+            color = DesignColors.Error.copy(alpha = 0.15f),
+            modifier = Modifier.size(80.dp)
+        ) {
+            Box(contentAlignment = Alignment.Center) {
+                Icon(
+                    imageVector = Icons.Default.Lock,
+                    contentDescription = null,
+                    tint = DesignColors.Error,
+                    modifier = Modifier.size(40.dp)
+                )
+            }
+        }
+        Spacer(modifier = Modifier.height(Spacing.lg))
+        Text(
+            text = "Accès refusé : vous n'avez pas les autorisations nécessaires.",
+            style = MaterialTheme.typography.titleMedium,
+            fontWeight = FontWeight.Bold,
+            color = DesignColors.Error,
+            textAlign = androidx.compose.ui.text.style.TextAlign.Center
+        )
+        Spacer(modifier = Modifier.height(Spacing.sm))
+        Text(
+            text = if (!isAuthenticated) {
+                "Vous devez être authentifié avec un compte Administrateur pour consulter cet espace. Cette tentative a été enregistrée dans le journal de sécurité."
+            } else {
+                "Votre compte possède le rôle ${userRole?.name ?: "Inconnu"}, insuffisant pour accéder aux fonctions d'administration. Cette tentative a été enregistrée dans le journal de sécurité."
+            },
+            style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            textAlign = androidx.compose.ui.text.style.TextAlign.Center
+        )
+        Spacer(modifier = Modifier.height(Spacing.xl))
+        Row(horizontalArrangement = Arrangement.spacedBy(Spacing.md)) {
+            OutlinedButton(
+                onClick = onHomeClick,
+                shape = RoundedCornerShape(CornerRadius.md)
+            ) {
+                Text("Retour à l'espace autorisé", fontWeight = FontWeight.SemiBold)
+            }
+            if (!isAuthenticated) {
+                Button(
+                    onClick = onLoginClick,
+                    shape = RoundedCornerShape(CornerRadius.md),
+                    colors = ButtonDefaults.buttonColors(containerColor = DesignColors.Error)
+                ) {
+                    Text("Connexion Admin", fontWeight = FontWeight.Bold, color = Color.White)
                 }
             }
         }

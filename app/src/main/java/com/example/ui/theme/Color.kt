@@ -36,6 +36,8 @@ val Slate600 = Color(0xFF475569)
 val SuccessGreen = Color(0xFF16A34A)
 val WarningAmber = Color(0xFFEA580C)
 val ErrorRed = Color(0xFFDC2626)
+val Purple700 = Color(0xFF7C3AED)
+val Purple50 = Color(0xFFF5F3FF)
 
 object DesignColors {
     val Primary = Blue600
@@ -58,6 +60,20 @@ object DesignColors {
 
     val Error = ErrorRed
     val ErrorContainer = Color(0xFFFEE2E2)
+
+    // Specific Real Estate Transaction & Category Semantics
+    val Sale = Color(0xFF1D4ED8) // Royal Blue for Sale (Achat)
+    val SaleContainer = Color(0xFFEFF6FF)
+    val Rent = Color(0xFF059669) // Emerald for Rent (Location)
+    val RentContainer = Color(0xFFECFDF5)
+    val Sold = Color(0xFFDC2626) // Crimson for Vendu
+    val SoldContainer = Color(0xFFFEF2F2)
+    val Rented = Color(0xFF7C3AED) // Deep Purple for Loué
+    val RentedContainer = Color(0xFFF5F3FF)
+    val Pending = Color(0xFFD97706) // Warm Amber for En attente
+    val PendingContainer = Color(0xFFFFFBEB)
+    val Land = Color(0xFF854D0E) // Warm Earth Brown for Terrains
+    val LandContainer = Color(0xFFFEF9C3)
 }
 
 object Spacing {

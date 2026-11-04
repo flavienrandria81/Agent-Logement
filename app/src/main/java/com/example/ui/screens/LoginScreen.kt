@@ -10,9 +10,12 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
@@ -83,11 +86,19 @@ fun LoginScreen(
         modifier = modifier
             .fillMaxSize()
             .background(MaterialTheme.colorScheme.background)
+            .imePadding()
+            .navigationBarsPadding()
             .verticalScroll(rememberScrollState())
-            .padding(Spacing.xl),
+            .padding(Spacing.lg),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.Center
     ) {
+        Column(
+            modifier = Modifier
+                .widthIn(max = 480.dp)
+                .fillMaxWidth(),
+            horizontalAlignment = Alignment.CenterHorizontally
+        ) {
         // App Branding Header avec logo centré
         Surface(
             shape = RoundedCornerShape(CornerRadius.lg),
@@ -110,14 +121,14 @@ fun LoginScreen(
         Spacer(modifier = Modifier.height(Spacing.md))
 
         Text(
-            text = "Logement France",
+            text = "MadaImmo",
             style = MaterialTheme.typography.headlineMedium,
             fontWeight = FontWeight.ExtraBold,
             color = MaterialTheme.colorScheme.onBackground
         )
 
         Text(
-            text = "Plateforme immobilière sécurisée avec gestion des rôles",
+            text = "Plateforme immobilière à Madagascar • Location & Vente",
             style = MaterialTheme.typography.bodyMedium,
             color = MaterialTheme.colorScheme.onSurfaceVariant
         )
@@ -316,7 +327,7 @@ fun LoginScreen(
             Icon(Icons.Default.Home, contentDescription = null, modifier = Modifier.size(18.dp))
             Spacer(modifier = Modifier.width(Spacing.xs))
             Text(
-                text = "Consulter librement les logements sans compte",
+                text = "Consulter librement les biens sans compte",
                 fontWeight = FontWeight.Bold,
                 fontSize = 13.sp
             )
@@ -427,7 +438,25 @@ fun LoginScreen(
                     )
                 )
 
-                Spacer(modifier = Modifier.height(Spacing.lg))
+                // Mot de passe oublié ?
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.End
+                ) {
+                    TextButton(
+                        onClick = onForgotPassword,
+                        modifier = Modifier.testTag("login_forgot_password_btn")
+                    ) {
+                        Text(
+                            text = "Mot de passe oublié ?",
+                            fontSize = 12.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            color = MaterialTheme.colorScheme.primary
+                        )
+                    }
+                }
+
+                Spacer(modifier = Modifier.height(Spacing.xs))
 
                 // Submit Login Button
                 Button(
@@ -507,4 +536,5 @@ fun LoginScreen(
             }
         }
     }
+}
 }

@@ -162,6 +162,20 @@ class AdminViewModel(application: Application) : AndroidViewModel(application) {
             }
 
             if (dbUser == null) {
+                withContext(Dispatchers.IO) {
+                    database.securityDao().insertLog(
+                        com.example.data.model.SecurityAuditLog(
+                            userId = null,
+                            userEmail = cleanEmail,
+                            userRole = "UNKNOWN",
+                            action = "FAILED_ADMIN_LOGIN_UNKNOWN_EMAIL",
+                            resource = "/admin/login",
+                            statusCode = 401,
+                            details = "Tentative de connexion administrateur avec un email inexistant.",
+                            isThreat = true
+                        )
+                    )
+                }
                 val err = "Identifiants administrateur incorrects. Aucun compte associé à cet email."
                 _adminAuthState.value = AdminAuthState.Error(err)
                 onError(err)
@@ -171,6 +185,20 @@ class AdminViewModel(application: Application) : AndroidViewModel(application) {
             // 2. Vérification du mot de passe haché
             val inputHash = JwtManager.hashPassword(password)
             if (dbUser.passwordHash != inputHash) {
+                withContext(Dispatchers.IO) {
+                    database.securityDao().insertLog(
+                        com.example.data.model.SecurityAuditLog(
+                            userId = dbUser.id,
+                            userEmail = dbUser.email,
+                            userRole = dbUser.role.name,
+                            action = "FAILED_ADMIN_LOGIN_WRONG_PASSWORD",
+                            resource = "/admin/login",
+                            statusCode = 401,
+                            details = "Mot de passe incorrect lors d'une tentative de connexion administrateur.",
+                            isThreat = true
+                        )
+                    )
+                }
                 val err = "Mot de passe administrateur incorrect."
                 _adminAuthState.value = AdminAuthState.Error(err)
                 onError(err)
@@ -179,6 +207,20 @@ class AdminViewModel(application: Application) : AndroidViewModel(application) {
 
             // 3. Vérification STRICTE du rôle ADMIN via la base Room
             if (dbUser.role != UserRole.ADMIN) {
+                withContext(Dispatchers.IO) {
+                    database.securityDao().insertLog(
+                        com.example.data.model.SecurityAuditLog(
+                            userId = dbUser.id,
+                            userEmail = dbUser.email,
+                            userRole = dbUser.role.name,
+                            action = "FORBIDDEN_ADMIN_PORTAL_LOGIN",
+                            resource = "/admin/login",
+                            statusCode = 403,
+                            details = "Tentative de connexion au portail ADMIN avec le rôle non autorisé ${dbUser.role.name}.",
+                            isThreat = true
+                        )
+                    )
+                }
                 // Déconnexion et rejet immédiat
                 authRepository.logout()
                 _currentAdminId.value = null
