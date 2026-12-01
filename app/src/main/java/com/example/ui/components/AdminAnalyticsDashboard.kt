@@ -1,9 +1,13 @@
 package com.example.ui.components
 
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -12,23 +16,35 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ShowChart
+import androidx.compose.material.icons.automirrored.filled.TrendingUp
 import androidx.compose.material.icons.filled.Apartment
 import androidx.compose.material.icons.filled.Assessment
 import androidx.compose.material.icons.filled.BarChart
+import androidx.compose.material.icons.filled.CalendarMonth
 import androidx.compose.material.icons.filled.Category
 import androidx.compose.material.icons.filled.CheckCircle
+import androidx.compose.material.icons.filled.DateRange
 import androidx.compose.material.icons.filled.Group
-import androidx.compose.material.icons.filled.LocationOn
+import androidx.compose.material.icons.filled.Home
+import androidx.compose.material.icons.filled.HomeWork
+import androidx.compose.material.icons.filled.HourglassTop
 import androidx.compose.material.icons.filled.MonetizationOn
+import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.PieChart
 import androidx.compose.material.icons.filled.QuestionAnswer
-import androidx.compose.material.icons.automirrored.filled.ShowChart
+import androidx.compose.material.icons.filled.Security
 import androidx.compose.material.icons.filled.SupervisorAccount
 import androidx.compose.material.icons.filled.SupportAgent
+import androidx.compose.material.icons.filled.Tune
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -41,10 +57,12 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.example.data.model.AccountStatus
 import com.example.data.model.AdminStats
 import com.example.data.model.InquiryStatus
 import com.example.data.model.InquiryType
@@ -57,27 +75,29 @@ import com.example.data.model.TransactionType
 import com.example.data.model.User
 import com.example.data.model.UserRole
 import com.example.data.model.VisitRequest
+import com.example.ui.theme.BorderWidth
 import com.example.ui.theme.CornerRadius
 import com.example.ui.theme.DesignColors
 import com.example.ui.theme.Elevation
+import com.example.ui.theme.IconSize
 import com.example.ui.theme.Spacing
-import java.text.NumberFormat
 import java.text.SimpleDateFormat
+import java.util.Calendar
 import java.util.Date
 import java.util.Locale
 
 /**
- * Dashboard analytique ADMIN avec les 10 graphiques interactifs alimentés par les données Room réelles :
- * 1. Évolution des annonces (jour/semaine/mois/année/tout)
- * 2. Répartition des biens (Appartements, Maisons, Terrains, etc.)
- * 3. Répartition des transactions (Location vs Vente + prix moyens)
- * 4. Évolution des utilisateurs (inscriptions par période)
- * 5. Statut des annonces (publiées, en attente, refusées, archivées)
- * 6. Demandes immobilières (location, achat et visite)
- * 7. Répartition géographique (annonces par ville)
- * 8. Distribution des prix (fourchettes de prix réelles)
- * 9. Performance des propriétaires (annonces & demandes reçues)
- * 10. Performance des agents (mandats & demandes traitées)
+ * Dashboard Analytique Administrateur MadaImmo
+ * Intègre strictement :
+ * - 6 Cartes Statistiques Réelles
+ * - Filtres de période interactifs (7 jours, 30 jours, 3 mois, 6 mois, 1 an)
+ * - 6 Graphiques Métier branchés en temps réel sur la base de données Room SQLite :
+ *   1. Évolution des inscriptions (Courbe temporelle)
+ *   2. Répartition des biens immobiliers (Maisons, Appartements, Terrains - Graphique circulaire)
+ *   3. Comparaison des ventes et locations (Barres par mois / période)
+ *   4. Répartition des annonces (Disponibles, Vendues, Louées, Archivées - Graphique circulaire)
+ *   5. Répartition des utilisateurs par rôle (USER, OWNER, AGENT, ADMIN - Graphique en barres)
+ *   6. Évolution des revenus confirmés (Transactions réellement confirmées avec montants réels - Courbe)
  */
 @Composable
 fun AdminAnalyticsDashboard(
@@ -89,351 +109,456 @@ fun AdminAnalyticsDashboard(
     reports: List<ReportWithDetails> = emptyList(),
     modifier: Modifier = Modifier
 ) {
-    val periods = listOf(
-        ChartTimeFilter.DAY,
-        ChartTimeFilter.WEEK,
-        ChartTimeFilter.MONTH,
-        ChartTimeFilter.YEAR,
-        ChartTimeFilter.ALL
+    // Les 5 filtres de période interactifs requis
+    val globalPeriods = listOf(
+        ChartTimeFilter.SEVEN_DAYS,
+        ChartTimeFilter.THIRTY_DAYS,
+        ChartTimeFilter.THREE_MONTHS,
+        ChartTimeFilter.SIX_MONTHS,
+        ChartTimeFilter.ONE_YEAR
     )
 
-    var periodProperties by remember { mutableStateOf(ChartTimeFilter.MONTH) }
-    var periodUsers by remember { mutableStateOf(ChartTimeFilter.MONTH) }
-    var periodInquiries by remember { mutableStateOf(ChartTimeFilter.ALL) }
+    var selectedGlobalPeriod by remember { mutableStateOf(ChartTimeFilter.THIRTY_DAYS) }
+
+    val now = System.currentTimeMillis()
+    val periodCutoff = now - (selectedGlobalPeriod.days.toLong() * 86_400_000L)
+
+    // Filtrage dynamique selon la période sélectionnée
+    val periodUsers = remember(allUsers, selectedGlobalPeriod) {
+        allUsers.filter { it.createdAt >= periodCutoff }
+    }
+
+    val periodInquiries = remember(allInquiries, selectedGlobalPeriod) {
+        allInquiries.filter { it.createdAt >= periodCutoff }
+    }
+
+    // Transactions réellement confirmées dans la période (Demandes de location / achat avec statut ACCEPTED)
+    val periodConfirmedInquiries = remember(periodInquiries) {
+        periodInquiries.filter { it.status == InquiryStatus.ACCEPTED }
+    }
+
+    // Biens avec statut Vendu / Loué dans la période
+    val periodConfirmedSales = remember(periodConfirmedInquiries, allProperties) {
+        periodConfirmedInquiries.filter { inq ->
+            inq.inquiryType == InquiryType.PURCHASE ||
+            allProperties.any { it.property.id == inq.propertyId && it.property.transactionType == TransactionType.SALE }
+        }
+    }
+
+    val periodConfirmedRentals = remember(periodConfirmedInquiries, allProperties) {
+        periodConfirmedInquiries.filter { inq ->
+            inq.inquiryType == InquiryType.RENTAL ||
+            allProperties.any { it.property.id == inq.propertyId && it.property.transactionType == TransactionType.RENT }
+        }
+    }
 
     Column(
         modifier = modifier
             .fillMaxWidth()
             .testTag("admin_analytics_dashboard"),
-        verticalArrangement = Arrangement.spacedBy(Spacing.md)
+        verticalArrangement = Arrangement.spacedBy(Spacing.lg)
     ) {
-        // En-tête de section
-        Card(
-            shape = RoundedCornerShape(CornerRadius.lg),
-            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-            elevation = CardDefaults.cardElevation(defaultElevation = Elevation.low),
-            modifier = Modifier.fillMaxWidth().border(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.12f), RoundedCornerShape(CornerRadius.lg))
-        ) {
-            Row(
-                modifier = Modifier.fillMaxWidth().padding(Spacing.md),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Surface(
-                    shape = RoundedCornerShape(CornerRadius.sm),
-                    color = DesignColors.PrimaryContainer,
-                    modifier = Modifier.size(36.dp)
-                ) {
-                    Box(contentAlignment = Alignment.Center) {
-                        Icon(
-                            Icons.Default.Assessment,
-                            contentDescription = null,
-                            tint = DesignColors.Primary,
-                            modifier = Modifier.size(20.dp)
-                        )
-                    }
+        // =========================================================================
+        // SECTION 1 : LES 6 CARTES STATISTIQUES RÉSUMÉES
+        // =========================================================================
+        Column(verticalArrangement = Arrangement.spacedBy(Spacing.xs)) {
+            Text(
+                text = "Synthèse Générale de la Plateforme",
+                style = MaterialTheme.typography.titleSmall,
+                fontWeight = FontWeight.Bold,
+                color = MaterialTheme.colorScheme.onBackground
+            )
+            Text(
+                text = "6 indicateurs clés calculés directement depuis la base de données",
+                style = MaterialTheme.typography.bodySmall,
+                fontSize = 11.sp,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+
+            Spacer(modifier = Modifier.height(Spacing.xxs))
+
+            // Cartes en grille responsive (2 lignes de 3 ou défilement harmonieux)
+            BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
+                val isWide = maxWidth >= 600.dp
+
+                // 1. Total Utilisateurs
+                val totalUsers = allUsers.size
+                // 2. Total Biens Immobiliers
+                val totalProperties = allProperties.size
+                // 3. Annonces Disponibles (Statut PUBLISHED)
+                val availableProperties = allProperties.count { it.property.status == PropertyStatus.PUBLISHED }
+                // 4. Transactions Confirmées (Demandes ACCEPTED ou Biens VENDUS/LOUÉS)
+                val confirmedTransactions = allInquiries.count { it.status == InquiryStatus.ACCEPTED }
+                    .coerceAtLeast(allProperties.count { it.property.status == PropertyStatus.SOLD || it.property.status == PropertyStatus.RENTED })
+                // 5. Demandes d'approbation Pro (OWNER et AGENT en attente)
+                val pendingProApprovals = allUsers.count {
+                    it.accountStatus == AccountStatus.PENDING_APPROVAL || (!it.isApproved && (it.role == UserRole.OWNER || it.role == UserRole.AGENT))
                 }
-                Spacer(modifier = Modifier.width(Spacing.sm))
-                Column {
-                    Text(
-                        text = "Visualisation des Données & Graphiques Interactifs",
-                        style = MaterialTheme.typography.titleMedium,
-                        fontWeight = FontWeight.Bold,
-                        color = MaterialTheme.colorScheme.onSurface
-                    )
-                    Text(
-                        text = "10 graphiques décisionnels calculés en temps réel d'après les données de la base.",
-                        style = MaterialTheme.typography.bodySmall,
-                        fontSize = 11.sp,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
+                // 6. Demandes de visite
+                val totalVisitRequests = allVisits.size
+
+                if (isWide) {
+                    Column(verticalArrangement = Arrangement.spacedBy(Spacing.sm)) {
+                        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(Spacing.sm)) {
+                            StatCard("Total utilisateurs", "$totalUsers", "Comptes enregistrés", Icons.Default.Group, DesignColors.Primary, DesignColors.PrimaryContainer, Modifier.weight(1f))
+                            StatCard("Biens immobiliers", "$totalProperties", "Catalogue global", Icons.Default.HomeWork, DesignColors.Secondary, DesignColors.SecondaryContainer, Modifier.weight(1f))
+                            StatCard("Annonces disponibles", "$availableProperties", "En ligne actuellement", Icons.Default.CheckCircle, Color(0xFF10B981), Color(0xFFD1FAE5), Modifier.weight(1f))
+                        }
+                        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(Spacing.sm)) {
+                            StatCard("Transactions confirmées", "$confirmedTransactions", "Ventes & locations validées", Icons.Default.MonetizationOn, Color(0xFF8B5CF6), Color(0xFFEDE9FE), Modifier.weight(1f))
+                            StatCard("Demandes approbation", "$pendingProApprovals", "Propriétaires & Agents", Icons.Default.HourglassTop, DesignColors.Warning, DesignColors.WarningContainer, Modifier.weight(1f))
+                            StatCard("Demandes de visite", "$totalVisitRequests", "Créneaux sollicités", Icons.Default.CalendarMonth, DesignColors.Secondary, DesignColors.SecondaryContainer, Modifier.weight(1f))
+                        }
+                    }
+                } else {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .horizontalScroll(rememberScrollState()),
+                        horizontalArrangement = Arrangement.spacedBy(Spacing.xs)
+                    ) {
+                        StatCard("Total utilisateurs", "$totalUsers", "Comptes", Icons.Default.Group, DesignColors.Primary, DesignColors.PrimaryContainer, Modifier.width(135.dp))
+                        StatCard("Total biens", "$totalProperties", "Catalogue", Icons.Default.HomeWork, DesignColors.Secondary, DesignColors.SecondaryContainer, Modifier.width(135.dp))
+                        StatCard("Disponibles", "$availableProperties", "En ligne", Icons.Default.CheckCircle, Color(0xFF10B981), Color(0xFFD1FAE5), Modifier.width(135.dp))
+                        StatCard("Transactions", "$confirmedTransactions", "Confirmées", Icons.Default.MonetizationOn, Color(0xFF8B5CF6), Color(0xFFEDE9FE), Modifier.width(135.dp))
+                        StatCard("Approbations", "$pendingProApprovals", "Pro en attente", Icons.Default.HourglassTop, DesignColors.Warning, DesignColors.WarningContainer, Modifier.width(135.dp))
+                        StatCard("Visites", "$totalVisitRequests", "Créneaux", Icons.Default.CalendarMonth, DesignColors.Secondary, DesignColors.SecondaryContainer, Modifier.width(135.dp))
+                    }
                 }
             }
         }
 
         // =========================================================================
-        // GRAPHIQUE 1 : ÉVOLUTION DES ANNONCES (Courbe chronologique avec filtres)
+        // SECTION 2 : BARRE DE FILTRE DE PÉRIODE GLOBALE POUR LES GRAPHIQUES
         // =========================================================================
-        val now = System.currentTimeMillis()
-        val propCutoff = now - (periodProperties.days.toLong() * 86_400_000L)
-        val filteredProps = allProperties.filter {
-            periodProperties == ChartTimeFilter.ALL || it.property.createdAt >= propCutoff
+        Card(
+            shape = RoundedCornerShape(CornerRadius.lg),
+            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+            border = BorderStroke(BorderWidth.hairline, MaterialTheme.colorScheme.outline.copy(alpha = 0.15f)),
+            modifier = Modifier.fillMaxWidth()
+        ) {
+            Column(modifier = Modifier.padding(Spacing.md)) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Icon(
+                        imageVector = Icons.Default.DateRange,
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.primary,
+                        modifier = Modifier.size(IconSize.sm)
+                    )
+                    Spacer(modifier = Modifier.width(Spacing.xs))
+                    Text(
+                        text = "Période d'analyse :",
+                        style = MaterialTheme.typography.labelMedium,
+                        fontWeight = FontWeight.Bold,
+                        color = MaterialTheme.colorScheme.onSurface
+                    )
+                }
+
+                Spacer(modifier = Modifier.height(Spacing.xs))
+
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .horizontalScroll(rememberScrollState()),
+                    horizontalArrangement = Arrangement.spacedBy(Spacing.xs)
+                ) {
+                    globalPeriods.forEach { period ->
+                        val isSelected = period == selectedGlobalPeriod
+                        FilterChip(
+                            selected = isSelected,
+                            onClick = { selectedGlobalPeriod = period },
+                            label = {
+                                Text(
+                                    text = period.label,
+                                    fontSize = 11.sp,
+                                    fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Medium
+                                )
+                            },
+                            colors = FilterChipDefaults.filterChipColors(
+                                selectedContainerColor = MaterialTheme.colorScheme.primary,
+                                selectedLabelColor = Color.White
+                            ),
+                            border = madaChipBorder(isSelected),
+                            shape = RoundedCornerShape(CornerRadius.pill),
+                            modifier = Modifier.testTag("admin_period_${period.name.lowercase()}")
+                        )
+                    }
+                }
+            }
         }
-        val propTimePoints = computeTimePoints(filteredProps.map { it.property.createdAt }, periodProperties)
+
+        // =========================================================================
+        // GRAPHIQUE 1 : ÉVOLUTION DES INSCRIPTIONS (Courbe chronologique)
+        // Table : users | Date : createdAt
+        // =========================================================================
+        val userRegistrationsTimePoints = remember(allUsers, selectedGlobalPeriod) {
+            computeRegistrationTimePoints(allUsers.map { it.createdAt }, selectedGlobalPeriod)
+        }
 
         ChartContainer(
-            title = "1. Évolution des annonces créées",
-            subtitle = "Nombre d'annonces déposées sur la plateforme par période",
+            title = "1. Évolution des inscriptions",
+            subtitle = "Nouveaux utilisateurs enregistrés (${selectedGlobalPeriod.label})",
             icon = Icons.AutoMirrored.Filled.ShowChart,
-            periods = periods,
-            selectedPeriod = periodProperties,
-            onPeriodSelected = { periodProperties = it },
-            isEmpty = propTimePoints.isEmpty() || propTimePoints.all { it.value == 0f },
-            emptyMessage = "Aucune annonce créée pour cette période."
+            isEmpty = userRegistrationsTimePoints.isEmpty() || userRegistrationsTimePoints.all { it.value == 0f },
+            emptyMessage = "Aucune inscription enregistrée sur cette période."
         ) {
             InteractiveLineChart(
-                points = propTimePoints,
-                lineColor = DesignColors.Primary,
-                unit = "annonces"
+                points = userRegistrationsTimePoints,
+                lineColor = Color(0xFF7C3AED),
+                unit = "utilisateurs"
             )
         }
 
         // =========================================================================
-        // GRAPHIQUE 2 : RÉPARTITION DES BIENS (Donut Maisons, Appartements, Terrains...)
+        // GRAPHIQUE 2 : RÉPARTITION DES BIENS IMMOBILIERS (Graphique circulaire)
+        // Table : properties | Colonne : propertyType
+        // Catégories : Maisons, Appartements, Terrains
         // =========================================================================
-        val totalApartments = allProperties.count { it.property.propertyType == PropertyType.APARTMENT || it.property.propertyType == PropertyType.STUDIO }
-        val totalHouses = allProperties.count { it.property.propertyType == PropertyType.HOUSE || it.property.propertyType == PropertyType.VILLA }
-        val totalLands = allProperties.count { it.property.propertyType == PropertyType.LAND }
-        val totalCommercial = allProperties.count { it.property.propertyType == PropertyType.COMMERCIAL }
+        val housesCount = allProperties.count {
+            it.property.propertyType == PropertyType.HOUSE || it.property.propertyType == PropertyType.VILLA
+        }
+        val apartmentsCount = allProperties.count {
+            it.property.propertyType == PropertyType.APARTMENT || it.property.propertyType == PropertyType.STUDIO
+        }
+        val landsCount = allProperties.count {
+            it.property.propertyType == PropertyType.LAND
+        }
+        val commercialCount = allProperties.count {
+            it.property.propertyType == PropertyType.COMMERCIAL
+        }
 
-        val propertyTypeSlices = listOf(
-            DonutSliceData("Appartements", totalApartments.toFloat(), Color(0xFF2563EB)),
-            DonutSliceData("Maisons & Villas", totalHouses.toFloat(), Color(0xFF059669)),
-            DonutSliceData("Terrains", totalLands.toFloat(), Color(0xFFD97706)),
-            DonutSliceData("Locaux com.", totalCommercial.toFloat(), Color(0xFF7C3AED))
-        ).filter { it.value > 0f }
+        val propertyCategorySlices = remember(housesCount, apartmentsCount, landsCount, commercialCount) {
+            listOf(
+                DonutSliceData("Maisons", housesCount.toFloat(), Color(0xFF059669)),
+                DonutSliceData("Appartements", apartmentsCount.toFloat(), Color(0xFF2563EB)),
+                DonutSliceData("Terrains", landsCount.toFloat(), Color(0xFFD97706)),
+                DonutSliceData("Locaux com.", commercialCount.toFloat(), Color(0xFF6366F1))
+            ).filter { it.value > 0f }
+        }
 
         ChartContainer(
-            title = "2. Répartition des types de biens",
-            subtitle = "Proportion des logements répertoriés au catalogue",
+            title = "2. Répartition des biens immobiliers",
+            subtitle = "Proportion réelle des Maisons, Appartements et Terrains",
             icon = Icons.Default.Category,
-            isEmpty = propertyTypeSlices.isEmpty(),
-            emptyMessage = "Aucun bien répertorié."
+            isEmpty = propertyCategorySlices.isEmpty(),
+            emptyMessage = "Aucun bien répertorié dans la base."
         ) {
             InteractiveDonutChart(
-                slices = propertyTypeSlices,
+                slices = propertyCategorySlices,
                 centerLabel = "Biens"
             )
         }
 
         // =========================================================================
-        // GRAPHIQUE 3 : RÉPARTITION DES TRANSACTIONS (Location vs Vente + Prix Moyens)
+        // GRAPHIQUE 3 : COMPARAISON DES VENTES ET LOCATIONS (Graphique en barres)
+        // Transactions réellement confirmées par type (Vente vs Location)
         // =========================================================================
-        val rentProperties = allProperties.filter { it.property.transactionType == TransactionType.RENT }
-        val saleProperties = allProperties.filter { it.property.transactionType == TransactionType.SALE }
-        val avgRent = if (rentProperties.isNotEmpty()) rentProperties.map { it.property.price }.average() else 0.0
-        val avgSale = if (saleProperties.isNotEmpty()) saleProperties.map { it.property.price }.average() else 0.0
+        val confirmedSalesCount = periodConfirmedSales.size
+        val confirmedRentalsCount = periodConfirmedRentals.size
 
-        val transactionBars = listOf(
-            BarItemData(
-                label = "Location (${rentProperties.size})",
-                value = rentProperties.size.toFloat(),
-                formattedValue = "Moy. ${com.example.util.CurrencyFormatter.formatRent(avgRent)}",
-                color = Color(0xFF0284C7)
-            ),
-            BarItemData(
-                label = "Vente (${saleProperties.size})",
-                value = saleProperties.size.toFloat(),
-                formattedValue = "Moy. ${com.example.util.CurrencyFormatter.formatSale(avgSale)}",
-                color = Color(0xFF10B981)
-            )
-        )
-
-        ChartContainer(
-            title = "3. Répartition des transactions",
-            subtitle = "Comparaison volume et prix moyen des locations et ventes",
-            icon = Icons.Default.MonetizationOn,
-            isEmpty = allProperties.isEmpty(),
-            emptyMessage = "Aucune annonce disponible."
-        ) {
-            InteractiveBarChart(bars = transactionBars)
-        }
-
-        // =========================================================================
-        // GRAPHIQUE 4 : ÉVOLUTION DES UTILISATEURS (Inscriptions par période)
-        // =========================================================================
-        val userCutoff = now - (periodUsers.days.toLong() * 86_400_000L)
-        val filteredUsers = allUsers.filter {
-            periodUsers == ChartTimeFilter.ALL || it.createdAt >= userCutoff
-        }
-        val userTimePoints = computeTimePoints(filteredUsers.map { it.createdAt }, periodUsers)
-
-        ChartContainer(
-            title = "4. Évolution des inscriptions utilisateurs",
-            subtitle = "Nouveaux comptes créés selon la période choisie",
-            icon = Icons.Default.Group,
-            periods = periods,
-            selectedPeriod = periodUsers,
-            onPeriodSelected = { periodUsers = it },
-            isEmpty = userTimePoints.isEmpty() || userTimePoints.all { it.value == 0f },
-            emptyMessage = "Aucun utilisateur inscrit sur cette période."
-        ) {
-            InteractiveLineChart(
-                points = userTimePoints,
-                lineColor = Color(0xFF8B5CF6),
-                unit = "membres"
+        val salesVsRentalsBars = remember(confirmedSalesCount, confirmedRentalsCount, selectedGlobalPeriod) {
+            listOf(
+                BarItemData(
+                    label = "Locations confirmées",
+                    value = confirmedRentalsCount.toFloat(),
+                    formattedValue = "$confirmedRentalsCount loués",
+                    color = Color(0xFF0284C7)
+                ),
+                BarItemData(
+                    label = "Ventes confirmées",
+                    value = confirmedSalesCount.toFloat(),
+                    formattedValue = "$confirmedSalesCount vendus",
+                    color = Color(0xFF10B981)
+                )
             )
         }
 
-        // =========================================================================
-        // GRAPHIQUE 5 : STATUT DES ANNONCES (Publiées, En attente, Refusées, Archivées)
-        // =========================================================================
-        val pubCount = allProperties.count { it.property.status == PropertyStatus.PUBLISHED }
-        val pendCount = allProperties.count { it.property.status == PropertyStatus.PENDING }
-        val rejCount = allProperties.count { it.property.status == PropertyStatus.REJECTED }
-        val archCount = allProperties.count { it.property.status == PropertyStatus.ARCHIVED || it.property.status == PropertyStatus.DRAFT }
-        val doneCount = allProperties.count { it.property.status == PropertyStatus.RENTED || it.property.status == PropertyStatus.SOLD }
+        ChartContainer(
+            title = "3. Comparaison des ventes et locations",
+            subtitle = "Transactions réellement confirmées sur la période (${selectedGlobalPeriod.label})",
+            icon = Icons.Default.BarChart,
+            isEmpty = confirmedSalesCount == 0 && confirmedRentalsCount == 0,
+            emptyMessage = "Aucune vente ou location confirmée pour la période sélectionnée."
+        ) {
+            InteractiveBarChart(bars = salesVsRentalsBars)
+        }
 
-        val statusSlices = listOf(
-            DonutSliceData("Publiées", pubCount.toFloat(), Color(0xFF10B981)),
-            DonutSliceData("En attente", pendCount.toFloat(), Color(0xFFF59E0B)),
-            DonutSliceData("Refusées", rejCount.toFloat(), Color(0xFFEF4444)),
-            DonutSliceData("Louées/Vendues", doneCount.toFloat(), Color(0xFF3B82F6)),
-            DonutSliceData("Archivées", archCount.toFloat(), Color(0xFF6B7280))
-        ).filter { it.value > 0f }
+        // =========================================================================
+        // GRAPHIQUE 4 : RÉPARTITION DES ANNONCES (Graphique circulaire)
+        // Table : properties | Statuts réels : Disponibles, Vendues, Louées, Archivées
+        // =========================================================================
+        val availableCount = allProperties.count { it.property.status == PropertyStatus.PUBLISHED }
+        val soldPropertiesCount = allProperties.count { it.property.status == PropertyStatus.SOLD }
+        val rentedPropertiesCount = allProperties.count { it.property.status == PropertyStatus.RENTED }
+        val archivedPropertiesCount = allProperties.count {
+            it.property.status == PropertyStatus.ARCHIVED || it.property.status == PropertyStatus.DRAFT
+        }
+        val pendingReviewCount = allProperties.count { it.property.status == PropertyStatus.PENDING }
+
+        val propertyStatusSlices = remember(availableCount, soldPropertiesCount, rentedPropertiesCount, archivedPropertiesCount, pendingReviewCount) {
+            listOf(
+                DonutSliceData("Disponibles", availableCount.toFloat(), Color(0xFF10B981)),
+                DonutSliceData("Vendues", soldPropertiesCount.toFloat(), Color(0xFFD97706)),
+                DonutSliceData("Louées", rentedPropertiesCount.toFloat(), Color(0xFF2563EB)),
+                DonutSliceData("Archivées", archivedPropertiesCount.toFloat(), Color(0xFF6B7280)),
+                DonutSliceData("En attente", pendingReviewCount.toFloat(), Color(0xFFF59E0B))
+            ).filter { it.value > 0f }
+        }
 
         ChartContainer(
-            title = "5. Statut des annonces immobilières",
-            subtitle = "État de modération et cycle de vie des biens",
+            title = "4. Répartition des annonces par statut",
+            subtitle = "Statut réel des annonces : Disponibles, Vendues, Louées et Archivées",
             icon = Icons.Default.PieChart,
-            isEmpty = statusSlices.isEmpty(),
-            emptyMessage = "Aucun statut à afficher."
+            isEmpty = propertyStatusSlices.isEmpty(),
+            emptyMessage = "Aucune annonce disponible en base."
         ) {
             InteractiveDonutChart(
-                slices = statusSlices,
-                centerLabel = "Total"
+                slices = propertyStatusSlices,
+                centerLabel = "Annonces"
             )
         }
 
         // =========================================================================
-        // GRAPHIQUE 6 : DEMANDES IMMOBILIÈRES (Location, Achat, Visites)
+        // GRAPHIQUE 5 : RÉPARTITION DES UTILISATEURS PAR RÔLE (Graphique en barres)
+        // Table : users | Rôles : USER, OWNER, AGENT, ADMIN
         // =========================================================================
-        val rentalInqs = allInquiries.count { it.inquiryType == InquiryType.RENTAL }
-        val purchaseInqs = allInquiries.count { it.inquiryType == InquiryType.PURCHASE }
-        val visitReqs = allVisits.size
+        val usersRoleUser = allUsers.count { it.role == UserRole.USER }
+        val usersRoleOwner = allUsers.count { it.role == UserRole.OWNER }
+        val usersRoleAgent = allUsers.count { it.role == UserRole.AGENT }
+        val usersRoleAdmin = allUsers.count { it.role == UserRole.ADMIN }
 
-        val requestsBars = listOf(
-            BarItemData("Location", rentalInqs.toFloat(), "$rentalInqs demandes", Color(0xFF0284C7)),
-            BarItemData("Achat", purchaseInqs.toFloat(), "$purchaseInqs offres", Color(0xFF10B981)),
-            BarItemData("Visites", visitReqs.toFloat(), "$visitReqs créneaux", Color(0xFFF59E0B))
-        )
-
-        ChartContainer(
-            title = "6. Demandes immobilières reçues",
-            subtitle = "Volume comparatif des dossiers de location, offres d'achat et visites",
-            icon = Icons.Default.QuestionAnswer,
-            isEmpty = rentalInqs == 0 && purchaseInqs == 0 && visitReqs == 0,
-            emptyMessage = "Aucune demande reçue pour le moment."
-        ) {
-            InteractiveBarChart(bars = requestsBars)
-        }
-
-        // =========================================================================
-        // GRAPHIQUE 7 : RÉPARTITION GÉOGRAPHIQUE (Annonces par ville)
-        // =========================================================================
-        val citiesCount = allProperties
-            .map { it.property.city.trim() }
-            .filter { it.isNotBlank() }
-            .groupingBy { it }
-            .eachCount()
-            .toList()
-            .sortedByDescending { it.second }
-
-        ChartContainer(
-            title = "7. Répartition géographique",
-            subtitle = "Concentration des annonces par agglomération",
-            icon = Icons.Default.LocationOn,
-            isEmpty = citiesCount.isEmpty(),
-            emptyMessage = "Aucune localisation renseignée."
-        ) {
-            GeoDistributionList(cities = citiesCount)
-        }
-
-        // =========================================================================
-        // GRAPHIQUE 8 : DISTRIBUTION DES PRIX (Fourchettes de prix réelles)
-        // =========================================================================
-        val priceBrackets = computePriceBrackets(allProperties)
-
-        ChartContainer(
-            title = "8. Distribution des prix des biens",
-            subtitle = "Fourchettes de loyers mensuels et budgets d'acquisition",
-            icon = Icons.Default.BarChart,
-            isEmpty = priceBrackets.all { it.second == 0 },
-            emptyMessage = "Aucune donnée de prix disponible."
-        ) {
-            PriceDistributionChart(brackets = priceBrackets, color = Color(0xFF4F46E5))
-        }
-
-        // =========================================================================
-        // GRAPHIQUE 9 : PERFORMANCE DES PROPRIÉTAIRES (Annonces & demandes reçues)
-        // =========================================================================
-        val owners = allUsers.filter { it.role == UserRole.OWNER }
-        val ownerLeaders = owners.map { owner ->
-            val countProps = allProperties.count { it.property.ownerId == owner.id }
-            val countReqs = allInquiries.count { inq ->
-                allProperties.any { it.property.id == inq.propertyId && it.property.ownerId == owner.id }
-            } + allVisits.count { v ->
-                allProperties.any { it.property.id == v.propertyId && it.property.ownerId == owner.id }
-            }
-            PerformanceLeader(
-                name = owner.fullName,
-                roleLabel = "Propriétaire",
-                propertiesCount = countProps,
-                requestsCount = countReqs,
-                email = owner.email,
-                photoUrl = owner.photoUrl
+        val userRolesBars = remember(usersRoleUser, usersRoleOwner, usersRoleAgent, usersRoleAdmin) {
+            listOf(
+                BarItemData("USER", usersRoleUser.toFloat(), "$usersRoleUser", Color(0xFF3B82F6)),
+                BarItemData("OWNER", usersRoleOwner.toFloat(), "$usersRoleOwner", Color(0xFF10B981)),
+                BarItemData("AGENT", usersRoleAgent.toFloat(), "$usersRoleAgent", Color(0xFFF59E0B)),
+                BarItemData("ADMIN", usersRoleAdmin.toFloat(), "$usersRoleAdmin", Color(0xFFEF4444))
             )
-        }.sortedByDescending { it.propertiesCount }
+        }
 
         ChartContainer(
-            title = "9. Performance des propriétaires",
-            subtitle = "Nombre d'annonces déposées et total des demandes reçues par propriétaire",
+            title = "5. Répartition des utilisateurs par rôle",
+            subtitle = "Effectif réel des comptes USER, OWNER, AGENT et ADMIN",
             icon = Icons.Default.SupervisorAccount,
-            isEmpty = ownerLeaders.isEmpty(),
-            emptyMessage = "Aucun propriétaire enregistré."
+            isEmpty = allUsers.isEmpty(),
+            emptyMessage = "Aucun utilisateur trouvé en base."
         ) {
-            PerformanceLeaderboard(leaders = ownerLeaders)
+            InteractiveBarChart(bars = userRolesBars)
         }
 
         // =========================================================================
-        // GRAPHIQUE 10 : PERFORMANCE DES AGENTS (Mandats & demandes traitées)
+        // GRAPHIQUE 6 : ÉVOLUTION DES REVENUS CONFIRMÉS (Courbe chronologique)
+        // Calculé EXCLUSIVEMENT à partir des transactions financières réellement
+        // confirmées (status = ACCEPTED) avec montants réels en Ariary (Ar)
         // =========================================================================
-        val agents = allUsers.filter { it.role == UserRole.AGENT }
-        val agentLeaders = agents.map { agent ->
-            val countProps = allProperties.count { it.property.managedByAgentId == agent.id }
-            val countProcessed = allInquiries.count { inq ->
-                allProperties.any { it.property.id == inq.propertyId && it.property.managedByAgentId == agent.id } &&
-                (inq.status == InquiryStatus.ACCEPTED || inq.status == InquiryStatus.REJECTED)
-            } + allVisits.count { v ->
-                allProperties.any { it.property.id == v.propertyId && it.property.managedByAgentId == agent.id } &&
-                v.status == com.example.data.model.VisitStatus.ACCEPTED
+        val revenueTimePoints = remember(periodConfirmedInquiries, allProperties, selectedGlobalPeriod) {
+            computeConfirmedRevenueTimePoints(periodConfirmedInquiries, allProperties, selectedGlobalPeriod)
+        }
+
+        val totalConfirmedRevenue = remember(periodConfirmedInquiries, allProperties) {
+            periodConfirmedInquiries.sumOf { inq ->
+                inq.proposedPrice ?: allProperties.find { it.property.id == inq.propertyId }?.property?.price ?: 0.0
             }
-            PerformanceLeader(
-                name = agent.fullName,
-                roleLabel = "Agent Immobilier",
-                propertiesCount = countProps,
-                requestsCount = countProcessed,
-                email = agent.email,
-                photoUrl = agent.photoUrl
-            )
-        }.sortedByDescending { it.propertiesCount }
+        }
 
         ChartContainer(
-            title = "10. Performance des agents immobiliers",
-            subtitle = "Mandats gérés et demandes traitées par agent",
-            icon = Icons.Default.SupportAgent,
-            isEmpty = agentLeaders.isEmpty(),
-            emptyMessage = "Aucun agent immobilier enregistré."
+            title = "6. Évolution des revenus confirmés",
+            subtitle = if (totalConfirmedRevenue > 0) {
+                "Total : ${com.example.util.CurrencyFormatter.formatAriary(totalConfirmedRevenue)} (transactions validées)"
+            } else {
+                "Revenus issus des transactions réellement confirmées"
+            },
+            icon = Icons.Default.MonetizationOn,
+            isEmpty = revenueTimePoints.isEmpty() || revenueTimePoints.all { it.value == 0f },
+            emptyMessage = "Aucune transaction confirmée avec revenus financiers pour cette période."
         ) {
-            PerformanceLeaderboard(leaders = agentLeaders)
+            InteractiveLineChart(
+                points = revenueTimePoints,
+                lineColor = Color(0xFF059669),
+                unit = "Ar"
+            )
         }
     }
 }
 
 /**
- * Calcul dynamique des points temporels pour les graphiques courbes selon le filtre choisi.
+ * Carte statistique standardisée et élégante pour les 6 cartes de résumé
  */
-private fun computeTimePoints(timestamps: List<Long>, filter: ChartTimeFilter): List<TimePoint> {
+@Composable
+private fun StatCard(
+    title: String,
+    value: String,
+    subtitle: String,
+    icon: ImageVector,
+    accentColor: Color,
+    backgroundColor: Color,
+    modifier: Modifier = Modifier
+) {
+    Card(
+        shape = RoundedCornerShape(CornerRadius.lg),
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+        border = BorderStroke(BorderWidth.hairline, MaterialTheme.colorScheme.outline.copy(alpha = 0.15f)),
+        elevation = CardDefaults.cardElevation(defaultElevation = Elevation.low),
+        modifier = modifier
+    ) {
+        Column(modifier = Modifier.padding(Spacing.md)) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Surface(
+                    shape = RoundedCornerShape(CornerRadius.sm),
+                    color = backgroundColor,
+                    modifier = Modifier.size(32.dp)
+                ) {
+                    Box(contentAlignment = Alignment.Center) {
+                        Icon(imageVector = icon, contentDescription = null, tint = accentColor, modifier = Modifier.size(IconSize.md))
+                    }
+                }
+            }
+            Spacer(modifier = Modifier.height(Spacing.xs))
+            Text(
+                text = value,
+                style = MaterialTheme.typography.titleLarge,
+                fontWeight = FontWeight.Bold,
+                color = MaterialTheme.colorScheme.onSurface
+            )
+            Spacer(modifier = Modifier.height(2.dp))
+            Text(
+                text = title,
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurface,
+                fontWeight = FontWeight.SemiBold,
+                fontSize = 11.sp,
+                maxLines = 1
+            )
+            Text(
+                text = subtitle,
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                fontSize = 10.sp,
+                maxLines = 1
+            )
+        }
+    }
+}
+
+/**
+ * Calcul dynamique des points temporels pour les inscriptions selon la période demandée.
+ */
+private fun computeRegistrationTimePoints(timestamps: List<Long>, filter: ChartTimeFilter): List<TimePoint> {
     if (timestamps.isEmpty()) {
-        return listOf(
-            TimePoint("P-3", 0f),
-            TimePoint("P-2", 0f),
-            TimePoint("P-1", 0f),
-            TimePoint("Aujourd'hui", 0f)
-        )
+        return emptyList()
     }
 
     val now = System.currentTimeMillis()
     val sdf = when (filter) {
+        ChartTimeFilter.SEVEN_DAYS -> SimpleDateFormat("EEE", Locale.FRANCE)
+        ChartTimeFilter.THIRTY_DAYS -> SimpleDateFormat("dd MMM", Locale.FRANCE)
+        ChartTimeFilter.THREE_MONTHS -> SimpleDateFormat("dd MMM", Locale.FRANCE)
+        ChartTimeFilter.SIX_MONTHS -> SimpleDateFormat("MMM", Locale.FRANCE)
+        ChartTimeFilter.ONE_YEAR -> SimpleDateFormat("MMM", Locale.FRANCE)
         ChartTimeFilter.DAY -> SimpleDateFormat("HH'h'", Locale.FRANCE)
         ChartTimeFilter.WEEK -> SimpleDateFormat("EEE", Locale.FRANCE)
         ChartTimeFilter.MONTH -> SimpleDateFormat("dd MMM", Locale.FRANCE)
@@ -442,11 +567,12 @@ private fun computeTimePoints(timestamps: List<Long>, filter: ChartTimeFilter): 
     }
 
     val numSegments = when (filter) {
-        ChartTimeFilter.DAY -> 6
-        ChartTimeFilter.WEEK -> 7
-        ChartTimeFilter.MONTH -> 6
-        ChartTimeFilter.YEAR -> 6
-        ChartTimeFilter.ALL -> 5
+        ChartTimeFilter.SEVEN_DAYS -> 7
+        ChartTimeFilter.THIRTY_DAYS -> 6
+        ChartTimeFilter.THREE_MONTHS -> 6
+        ChartTimeFilter.SIX_MONTHS -> 6
+        ChartTimeFilter.ONE_YEAR -> 12
+        else -> 6
     }
 
     val segmentDuration = (filter.days.toLong() * 86_400_000L) / numSegments
@@ -460,28 +586,55 @@ private fun computeTimePoints(timestamps: List<Long>, filter: ChartTimeFilter): 
         result.add(TimePoint(label = label, value = count.toFloat(), timestamp = segEnd))
     }
 
-    // Include any remaining in the current window
-    if (result.isEmpty()) {
-        result.add(TimePoint(sdf.format(Date(now)), timestamps.size.toFloat(), now))
-    }
     return result
 }
 
 /**
- * Calcul des tranches de distribution de prix réelles.
+ * Calcul dynamique des revenus issus des transactions RÉELLEMENT confirmées.
  */
-private fun computePriceBrackets(properties: List<PropertyWithDetails>): List<Pair<String, Int>> {
-    val b1 = properties.count { it.property.price < 2_000_000.0 }
-    val b2 = properties.count { it.property.price in 2_000_000.0..5_000_000.0 }
-    val b3 = properties.count { it.property.price in 5_000_000.0..100_000_000.0 }
-    val b4 = properties.count { it.property.price in 100_000_000.0..400_000_000.0 }
-    val b5 = properties.count { it.property.price > 400_000_000.0 }
+private fun computeConfirmedRevenueTimePoints(
+    confirmedInquiries: List<PropertyInquiry>,
+    allProperties: List<PropertyWithDetails>,
+    filter: ChartTimeFilter
+): List<TimePoint> {
+    if (confirmedInquiries.isEmpty()) {
+        return emptyList()
+    }
 
-    return listOf(
-        "< 2 M Ar" to b1,
-        "2 M - 5 M Ar" to b2,
-        "5 M - 100 M Ar" to b3,
-        "100 M - 400 M Ar" to b4,
-        "> 400 M Ar" to b5
-    )
+    val now = System.currentTimeMillis()
+    val sdf = when (filter) {
+        ChartTimeFilter.SEVEN_DAYS -> SimpleDateFormat("EEE", Locale.FRANCE)
+        ChartTimeFilter.THIRTY_DAYS -> SimpleDateFormat("dd MMM", Locale.FRANCE)
+        ChartTimeFilter.THREE_MONTHS -> SimpleDateFormat("dd MMM", Locale.FRANCE)
+        ChartTimeFilter.SIX_MONTHS -> SimpleDateFormat("MMM", Locale.FRANCE)
+        ChartTimeFilter.ONE_YEAR -> SimpleDateFormat("MMM", Locale.FRANCE)
+        else -> SimpleDateFormat("MMM", Locale.FRANCE)
+    }
+
+    val numSegments = when (filter) {
+        ChartTimeFilter.SEVEN_DAYS -> 7
+        ChartTimeFilter.THIRTY_DAYS -> 6
+        ChartTimeFilter.THREE_MONTHS -> 6
+        ChartTimeFilter.SIX_MONTHS -> 6
+        ChartTimeFilter.ONE_YEAR -> 12
+        else -> 6
+    }
+
+    val segmentDuration = (filter.days.toLong() * 86_400_000L) / numSegments
+    val result = mutableListOf<TimePoint>()
+
+    for (i in 0 until numSegments) {
+        val segStart = now - ((numSegments - i) * segmentDuration)
+        val segEnd = segStart + segmentDuration
+
+        val segInquiries = confirmedInquiries.filter { it.updatedAt in segStart..segEnd || it.createdAt in segStart..segEnd }
+        val totalSegmentRevenue = segInquiries.sumOf { inq ->
+            inq.proposedPrice ?: allProperties.find { it.property.id == inq.propertyId }?.property?.price ?: 0.0
+        }
+
+        val label = sdf.format(Date(segEnd))
+        result.add(TimePoint(label = label, value = totalSegmentRevenue.toFloat(), timestamp = segEnd))
+    }
+
+    return result
 }

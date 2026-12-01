@@ -38,6 +38,30 @@ class DataStoreTokenStorage(private val context: Context) {
         val KEY_USER_ID = longPreferencesKey("auth_user_id")
         val KEY_USER_EMAIL = stringPreferencesKey("auth_user_email")
         val KEY_USER_ROLE = stringPreferencesKey("auth_user_role")
+        val KEY_COMPARED_PROPERTY_IDS = stringPreferencesKey("compared_property_ids")
+    }
+
+    val comparedPropertyIdsFlow: Flow<List<Long>> = context.authDataStore.data
+        .catch { exception ->
+            if (exception is IOException) {
+                emit(emptyPreferences())
+            } else {
+                throw exception
+            }
+        }
+        .map { preferences ->
+            val raw = preferences[KEY_COMPARED_PROPERTY_IDS].orEmpty()
+            raw.split(',')
+                .mapNotNull { it.trim().toLongOrNull() }
+                .distinct()
+                .take(3)
+        }
+
+    suspend fun saveComparedPropertyIds(ids: Collection<Long>) {
+        val serialized = ids.distinct().take(3).joinToString(",")
+        context.authDataStore.edit { preferences ->
+            preferences[KEY_COMPARED_PROPERTY_IDS] = serialized
+        }
     }
 
     val sessionFlow: Flow<StoredAuthSession> = context.authDataStore.data
@@ -91,7 +115,11 @@ class DataStoreTokenStorage(private val context: Context) {
 
     suspend fun clearSession() {
         context.authDataStore.edit { preferences ->
+            val savedCompared = preferences[KEY_COMPARED_PROPERTY_IDS]
             preferences.clear()
+            if (!savedCompared.isNullOrBlank()) {
+                preferences[KEY_COMPARED_PROPERTY_IDS] = savedCompared
+            }
         }
     }
 }

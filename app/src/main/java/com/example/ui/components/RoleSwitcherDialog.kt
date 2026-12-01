@@ -112,6 +112,7 @@ fun RoleSwitcherDialog(
 
     AlertDialog(
         onDismissRequest = onDismiss,
+        shape = RoundedCornerShape(CornerRadius.xl),
         title = {
             Row(
                 modifier = Modifier.fillMaxWidth(),
@@ -123,7 +124,7 @@ fun RoleSwitcherDialog(
                         imageVector = Icons.Default.SwapHoriz,
                         contentDescription = null,
                         tint = MaterialTheme.colorScheme.primary,
-                        modifier = Modifier.size(24.dp)
+                        modifier = Modifier.size(22.dp)
                     )
                     Spacer(modifier = Modifier.width(Spacing.xs))
                     Text(
@@ -132,7 +133,7 @@ fun RoleSwitcherDialog(
                         fontSize = 17.sp
                     )
                 }
-                IconButton(onClick = onDismiss, modifier = Modifier.size(28.dp)) {
+                IconButton(onClick = onDismiss, modifier = Modifier.size(40.dp)) {
                     Icon(Icons.Default.Close, contentDescription = "Fermer", modifier = Modifier.size(18.dp))
                 }
             }
@@ -199,9 +200,9 @@ fun RoleSwitcherDialog(
                                         Text(
                                             text = option.roleBadge,
                                             color = Color.White,
-                                            fontSize = 9.sp,
-                                            fontWeight = FontWeight.ExtraBold,
-                                            modifier = Modifier.padding(horizontal = 5.dp, vertical = 1.dp)
+                                            fontSize = 10.sp,
+                                            fontWeight = FontWeight.Bold,
+                                            modifier = Modifier.padding(horizontal = 7.dp, vertical = 2.dp)
                                         )
                                     }
                                 }

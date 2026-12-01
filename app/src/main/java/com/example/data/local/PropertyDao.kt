@@ -32,6 +32,15 @@ interface PropertyDao {
     @Query("SELECT * FROM properties WHERE managedByAgentId = :agentId")
     suspend fun getPropertiesByAgentSync(agentId: Long): List<Property>
 
+    @Query("SELECT * FROM properties WHERE status IN ('SOLD', 'RENTED', 'ARCHIVED') ORDER BY COALESCE(archivedAt, updatedAt) DESC")
+    fun getArchivedProperties(): Flow<List<Property>>
+
+    @Query("SELECT * FROM properties WHERE ownerId = :ownerId AND status IN ('SOLD', 'RENTED', 'ARCHIVED') ORDER BY COALESCE(archivedAt, updatedAt) DESC")
+    fun getArchivedPropertiesByOwner(ownerId: Long): Flow<List<Property>>
+
+    @Query("SELECT * FROM properties WHERE managedByAgentId = :agentId AND status IN ('SOLD', 'RENTED', 'ARCHIVED') ORDER BY COALESCE(archivedAt, updatedAt) DESC")
+    fun getArchivedPropertiesByAgent(agentId: Long): Flow<List<Property>>
+
     @Query("SELECT * FROM properties WHERE id = :id LIMIT 1")
     fun getPropertyById(id: Long): Flow<Property?>
 
@@ -47,8 +56,13 @@ interface PropertyDao {
     @Update
     suspend fun updateProperty(property: Property)
 
-    @Query("UPDATE properties SET status = :status, updatedAt = :updatedAt WHERE id = :id")
-    suspend fun updatePropertyStatus(id: Long, status: PropertyStatus, updatedAt: Long = System.currentTimeMillis())
+    @Query("UPDATE properties SET status = :status, rejectionReason = :rejectionReason, updatedAt = :updatedAt WHERE id = :id")
+    suspend fun updatePropertyStatus(
+        id: Long,
+        status: PropertyStatus,
+        rejectionReason: String? = null,
+        updatedAt: Long = System.currentTimeMillis()
+    )
 
     @Query("UPDATE properties SET viewCount = viewCount + 1 WHERE id = :id")
     suspend fun incrementViewCount(id: Long)
@@ -107,7 +121,22 @@ interface PropertyDao {
             OR (:status IS NULL AND :isHistory = 0 AND :allowAnyStatus = 1)
             OR (:status IS NULL AND :isHistory = 0 AND :allowAnyStatus = 0 AND status = 'PUBLISHED')
         )
-        AND (:city IS NULL OR city LIKE '%' || :city || '%' OR district LIKE '%' || :city || '%' OR address LIKE '%' || :city || '%' OR title LIKE '%' || :city || '%' OR description LIKE '%' || :city || '%')
+        AND (
+            :city IS NULL 
+            OR city LIKE '%' || :city || '%' 
+            OR region LIKE '%' || :city || '%'
+            OR adminDistrict LIKE '%' || :city || '%'
+            OR commune LIKE '%' || :city || '%'
+            OR fokontany LIKE '%' || :city || '%'
+            OR quartier LIKE '%' || :city || '%'
+            OR district LIKE '%' || :city || '%' 
+            OR address LIKE '%' || :city || '%' 
+            OR title LIKE '%' || :city || '%' 
+            OR description LIKE '%' || :city || '%'
+        )
+        AND (:commune IS NULL OR LOWER(CASE WHEN commune != '' THEN commune ELSE city END) = LOWER(:commune))
+        AND (:fokontany IS NULL OR LOWER(CASE WHEN fokontany != '' THEN fokontany ELSE district END) = LOWER(:fokontany))
+        AND (:quartier IS NULL OR LOWER(CASE WHEN quartier != '' THEN quartier ELSE address END) = LOWER(:quartier))
         AND (
             :category IS NULL 
             OR (:category = 'HOUSES' AND propertyType IN ('HOUSE', 'VILLA'))
@@ -129,6 +158,9 @@ interface PropertyDao {
     """)
     fun filterProperties(
         city: String? = null,
+        commune: String? = null,
+        fokontany: String? = null,
+        quartier: String? = null,
         category: String? = null,
         type: PropertyType? = null,
         transaction: TransactionType? = null,
@@ -139,6 +171,42 @@ interface PropertyDao {
         minBedrooms: Int? = null,
         hasParking: Boolean? = null
     ): Flow<List<Property>>
+
+    /**
+     * Récupère dynamiquement la hiérarchie réelle (Commune -> Fokontany -> Quartier)
+     * et le nombre de biens correspondants directement depuis les annonces en base de données.
+     */
+    @Query("""
+        SELECT 
+            CASE WHEN commune != '' THEN commune ELSE city END AS commune,
+            CASE WHEN fokontany != '' THEN fokontany ELSE district END AS fokontany,
+            CASE WHEN quartier != '' THEN quartier ELSE address END AS quartier,
+            COUNT(*) AS propertyCount,
+            region AS region,
+            adminDistrict AS district,
+            '' AS province,
+            AVG(latitude) AS latitude,
+            AVG(longitude) AS longitude
+        FROM properties
+        WHERE (
+            (:status IS NOT NULL AND status = :status)
+            OR (:status IS NULL AND :isHistory = 1 AND status IN ('SOLD', 'RENTED'))
+            OR (:status IS NULL AND :isHistory = 0 AND :allowAnyStatus = 1)
+            OR (:status IS NULL AND :isHistory = 0 AND :allowAnyStatus = 0 AND status = 'PUBLISHED')
+        )
+        GROUP BY 
+            CASE WHEN commune != '' THEN commune ELSE city END,
+            CASE WHEN fokontany != '' THEN fokontany ELSE district END,
+            CASE WHEN quartier != '' THEN quartier ELSE address END,
+            region,
+            adminDistrict
+        ORDER BY propertyCount DESC, commune ASC, fokontany ASC, quartier ASC
+    """)
+    fun getLocationHierarchy(
+        status: PropertyStatus? = PropertyStatus.PUBLISHED,
+        isHistory: Boolean = false,
+        allowAnyStatus: Boolean = false
+    ): Flow<List<com.example.data.model.LocationHierarchyItem>>
 
     /**
      * Recherche les annonces dans une zone géographique délimitée par des coordonnées (Bounding Box).

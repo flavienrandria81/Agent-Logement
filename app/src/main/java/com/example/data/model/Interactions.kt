@@ -17,6 +17,10 @@ enum class NotificationType {
     VISIT_REQUEST,
     MESSAGE,
     PROPERTY_STATUS,
+    CONTRACT,
+    PAYMENT,
+    COMMISSION,
+    IDENTITY_VERIFICATION,
     SYSTEM
 }
 
@@ -81,6 +85,10 @@ data class VisitRequest(
     val requestedTime: String,
     val message: String = "",
     val status: VisitStatus = VisitStatus.PENDING,
+    val completedNotes: String = "",
+    val cancellationReason: String = "",
+    val rescheduledFromVisitId: Long? = null,
+    val completedAt: Long? = null,
     val createdAt: Long = System.currentTimeMillis(),
     val updatedAt: Long = System.currentTimeMillis()
 )

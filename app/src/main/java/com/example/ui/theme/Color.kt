@@ -104,3 +104,23 @@ object Elevation {
     val high = 6.dp
     val overlay = 12.dp
 }
+
+object IconSize {
+    val xs = 14.dp
+    val sm = 16.dp
+    val md = 18.dp
+    val lg = 20.dp
+    val xl = 24.dp
+}
+
+object ButtonHeight {
+    val compact = 38.dp
+    val standard = 48.dp
+    val large = 52.dp
+}
+
+object BorderWidth {
+    val hairline = 1.dp
+    val emphasis = 1.5.dp
+}
+

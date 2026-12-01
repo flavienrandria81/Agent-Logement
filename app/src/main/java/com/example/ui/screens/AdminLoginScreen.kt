@@ -65,9 +65,13 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.R
+import com.example.ui.components.madaOutlinedTextFieldColors
+import com.example.ui.theme.BorderWidth
+import com.example.ui.theme.ButtonHeight
 import com.example.ui.theme.CornerRadius
 import com.example.ui.theme.DesignColors
 import com.example.ui.theme.Elevation
+import com.example.ui.theme.IconSize
 import com.example.ui.theme.Spacing
 import com.example.ui.viewmodel.AdminAuthState
 import com.example.ui.viewmodel.AdminViewModel
@@ -216,30 +220,18 @@ fun AdminLoginScreen(
                 Text(
                     text = "PORTAIL DE SÉCURITÉ & MODÉRATION",
                     fontSize = 11.sp,
-                    fontWeight = FontWeight.ExtraBold,
+                    fontWeight = FontWeight.Bold,
                     color = MaterialTheme.colorScheme.error
                 )
             }
         }
 
-        // Logo de l'application Logement
-        Surface(
-            shape = RoundedCornerShape(CornerRadius.xl),
-            color = MaterialTheme.colorScheme.surface,
-            shadowElevation = Elevation.medium,
-            border = BorderStroke(1.5.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.2f)),
-            modifier = Modifier.size(80.dp)
-        ) {
-            Box(contentAlignment = Alignment.Center, modifier = Modifier.padding(Spacing.xs)) {
-                Image(
-                    painter = painterResource(id = R.drawable.apex_realty_logo),
-                    contentDescription = "Logo MadaImmo",
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .clip(RoundedCornerShape(CornerRadius.lg))
-                )
-            }
-        }
+        // Logo officiel de la plateforme MadaImmo
+        com.example.ui.components.MadaImmoLogo(
+            size = 84.dp,
+            showContainer = true,
+            testTag = "admin_login_logo"
+        )
 
         Spacer(modifier = Modifier.height(Spacing.md))
 
@@ -247,7 +239,7 @@ fun AdminLoginScreen(
         Text(
             text = "Administration MadaImmo",
             style = MaterialTheme.typography.headlineMedium,
-            fontWeight = FontWeight.ExtraBold,
+            fontWeight = FontWeight.Bold,
             color = MaterialTheme.colorScheme.onBackground
         )
 
@@ -265,8 +257,8 @@ fun AdminLoginScreen(
         Card(
             shape = RoundedCornerShape(CornerRadius.xl),
             colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-            elevation = CardDefaults.cardElevation(defaultElevation = Elevation.medium),
-            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.18f)),
+            elevation = CardDefaults.cardElevation(defaultElevation = Elevation.low),
+            border = BorderStroke(BorderWidth.hairline, MaterialTheme.colorScheme.outline.copy(alpha = 0.18f)),
             modifier = Modifier.fillMaxWidth()
         ) {
             Column(modifier = Modifier.padding(Spacing.xl)) {
@@ -369,10 +361,7 @@ fun AdminLoginScreen(
                     modifier = Modifier
                         .fillMaxWidth()
                         .testTag("admin_login_email_input"),
-                    colors = OutlinedTextFieldDefaults.colors(
-                        focusedBorderColor = MaterialTheme.colorScheme.primary,
-                        unfocusedBorderColor = MaterialTheme.colorScheme.outline.copy(alpha = 0.3f)
-                    )
+                    colors = madaOutlinedTextFieldColors()
                 )
 
                 Spacer(modifier = Modifier.height(Spacing.md))
@@ -420,10 +409,7 @@ fun AdminLoginScreen(
                     modifier = Modifier
                         .fillMaxWidth()
                         .testTag("admin_login_password_input"),
-                    colors = OutlinedTextFieldDefaults.colors(
-                        focusedBorderColor = MaterialTheme.colorScheme.primary,
-                        unfocusedBorderColor = MaterialTheme.colorScheme.outline.copy(alpha = 0.3f)
-                    )
+                    colors = madaOutlinedTextFieldColors()
                 )
 
                 Spacer(modifier = Modifier.height(Spacing.lg))
@@ -439,7 +425,7 @@ fun AdminLoginScreen(
                     ),
                     modifier = Modifier
                         .fillMaxWidth()
-                        .height(50.dp)
+                        .height(ButtonHeight.large)
                         .testTag("admin_login_submit_button")
                 ) {
                     if (isLoading) {

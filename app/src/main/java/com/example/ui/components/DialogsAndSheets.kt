@@ -51,12 +51,14 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.example.data.model.LocationHierarchyItem
 import com.example.data.model.PropertyType
 import com.example.data.model.TransactionType
 import com.example.ui.theme.CornerRadius
 import com.example.ui.theme.DesignColors
 import com.example.ui.theme.Spacing
 import com.example.ui.viewmodel.SearchFilter
+import com.example.util.LocationSuggestionEngine
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -64,13 +66,44 @@ fun FilterBottomSheet(
     sheetState: SheetState,
     currentFilter: SearchFilter,
     onApplyFilter: (SearchFilter) -> Unit,
-    onDismiss: () -> Unit
+    onDismiss: () -> Unit,
+    locationHierarchyItems: List<LocationHierarchyItem> = emptyList()
 ) {
+    var selectedRegion by remember { mutableStateOf<String?>(null) }
+    var communeQuickFilter by remember { mutableStateOf("") }
+    var selectedCommune by remember { mutableStateOf(currentFilter.commune) }
+    var selectedFokontany by remember { mutableStateOf(currentFilter.fokontany) }
+    var selectedQuartier by remember { mutableStateOf(currentFilter.quartier) }
     var selectedTransaction by remember { mutableStateOf(currentFilter.transactionType) }
     var selectedPropertyType by remember { mutableStateOf(currentFilter.propertyType) }
     var maxPrice by remember { mutableStateOf<Double?>(currentFilter.maxPrice) }
     var minBedrooms by remember { mutableStateOf(currentFilter.minBedrooms) }
     var hasParking by remember { mutableStateOf(currentFilter.hasParking ?: false) }
+
+    val availableRegions = remember(locationHierarchyItems) {
+        LocationSuggestionEngine.getRegions(locationHierarchyItems)
+    }
+    val availableCommunes = remember(locationHierarchyItems, selectedRegion, communeQuickFilter) {
+        val countsByCommune = locationHierarchyItems
+            .groupBy { it.commune.trim() }
+            .mapValues { (_, items) -> items.sumOf { it.propertyCount } }
+
+        LocationSuggestionEngine.getCommunes(locationHierarchyItems, region = selectedRegion)
+            .filter { communeQuickFilter.isBlank() || it.contains(communeQuickFilter.trim(), ignoreCase = true) }
+            .sortedWith(
+                compareByDescending<String> { countsByCommune[it] ?: 0 }
+                    .thenBy { it }
+            )
+            .take(40)
+    }
+    val availableFokontany = remember(locationHierarchyItems, selectedCommune) {
+        if (selectedCommune.isNullOrBlank()) emptyList()
+        else LocationSuggestionEngine.getFokontany(locationHierarchyItems, selectedCommune)
+    }
+    val availableQuartiers = remember(locationHierarchyItems, selectedCommune, selectedFokontany) {
+        if (selectedFokontany.isNullOrBlank()) emptyList()
+        else LocationSuggestionEngine.getQuartiers(locationHierarchyItems, selectedCommune, selectedFokontany)
+    }
 
     ModalBottomSheet(
         onDismissRequest = onDismiss,
@@ -98,6 +131,11 @@ fun FilterBottomSheet(
                     color = MaterialTheme.colorScheme.onSurface
                 )
                 TextButton(onClick = {
+                    selectedRegion = null
+                    communeQuickFilter = ""
+                    selectedCommune = null
+                    selectedFokontany = null
+                    selectedQuartier = null
                     selectedTransaction = null
                     selectedPropertyType = null
                     maxPrice = null
@@ -110,6 +148,190 @@ fun FilterBottomSheet(
 
             Spacer(modifier = Modifier.height(Spacing.md))
 
+            // Localisation à 3 niveaux depuis la base de données (Région -> Commune -> Fokontany -> Quartier)
+            if (availableCommunes.isNotEmpty() || availableRegions.isNotEmpty() || communeQuickFilter.isNotBlank()) {
+                Text(text = "Localisation (Région / Commune / Fokontany / Quartier)", fontWeight = FontWeight.Bold, fontSize = 14.sp)
+                Spacer(modifier = Modifier.height(Spacing.xs))
+
+                if (availableRegions.isNotEmpty()) {
+                    Text(text = "Région (${availableRegions.size} disponibles)", fontWeight = FontWeight.SemiBold, fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Spacer(modifier = Modifier.height(4.dp))
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .horizontalScroll(rememberScrollState()),
+                        horizontalArrangement = Arrangement.spacedBy(Spacing.xs)
+                    ) {
+                        FilterChip(
+                            selected = selectedRegion == null,
+                            onClick = { selectedRegion = null },
+                            shape = RoundedCornerShape(CornerRadius.pill),
+                            border = madaChipBorder(selectedRegion == null),
+                            label = { Text("Toutes régions", fontSize = 11.sp, fontWeight = FontWeight.Medium) }
+                        )
+                        availableRegions.forEach { regName ->
+                            val isRegSel = selectedRegion.equals(regName, ignoreCase = true)
+                            FilterChip(
+                                selected = isRegSel,
+                                onClick = {
+                                    selectedRegion = if (isRegSel) null else regName
+                                    selectedCommune = null
+                                    selectedFokontany = null
+                                    selectedQuartier = null
+                                },
+                                shape = RoundedCornerShape(CornerRadius.pill),
+                                border = madaChipBorder(isRegSel),
+                                label = { Text(regName, fontSize = 11.sp, fontWeight = if (isRegSel) FontWeight.SemiBold else FontWeight.Medium) },
+                                modifier = Modifier.testTag("sheet_region_$regName")
+                            )
+                        }
+                    }
+                    Spacer(modifier = Modifier.height(Spacing.xs))
+                }
+
+                OutlinedTextField(
+                    value = communeQuickFilter,
+                    onValueChange = { communeQuickFilter = it },
+                    placeholder = { Text("Filtrer une commune (ex: Sambava, Toliara...)", fontSize = 12.sp) },
+                    singleLine = true,
+                    shape = RoundedCornerShape(CornerRadius.md),
+                    colors = madaOutlinedTextFieldColors(highlightBorder = communeQuickFilter.isNotBlank()),
+                    modifier = Modifier.fillMaxWidth().testTag("sheet_commune_search_input")
+                )
+                Spacer(modifier = Modifier.height(6.dp))
+
+                Text(text = "1. Commune", fontWeight = FontWeight.SemiBold, fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Spacer(modifier = Modifier.height(4.dp))
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .horizontalScroll(rememberScrollState()),
+                    horizontalArrangement = Arrangement.spacedBy(Spacing.xs)
+                ) {
+                    FilterChip(
+                        selected = selectedCommune == null,
+                        onClick = {
+                            selectedCommune = null
+                            selectedFokontany = null
+                            selectedQuartier = null
+                        },
+                        shape = RoundedCornerShape(CornerRadius.pill),
+                        border = madaChipBorder(selectedCommune == null),
+                        label = { Text("Toutes", fontSize = 12.sp, fontWeight = FontWeight.Medium) }
+                    )
+                    availableCommunes.forEach { communeName ->
+                        val isSel = selectedCommune.equals(communeName, ignoreCase = true)
+                        FilterChip(
+                            selected = isSel,
+                            onClick = {
+                                if (isSel) {
+                                    selectedCommune = null
+                                    selectedFokontany = null
+                                    selectedQuartier = null
+                                } else {
+                                    selectedCommune = communeName
+                                    selectedFokontany = null
+                                    selectedQuartier = null
+                                }
+                            },
+                            shape = RoundedCornerShape(CornerRadius.pill),
+                            border = madaChipBorder(isSel),
+                            label = { Text(communeName, fontSize = 12.sp, fontWeight = if (isSel) FontWeight.SemiBold else FontWeight.Medium) },
+                            colors = FilterChipDefaults.filterChipColors(
+                                selectedContainerColor = MaterialTheme.colorScheme.primary,
+                                selectedLabelColor = Color.White
+                            ),
+                            modifier = Modifier.testTag("sheet_commune_$communeName")
+                        )
+                    }
+                }
+
+                if (availableFokontany.isNotEmpty()) {
+                    Spacer(modifier = Modifier.height(Spacing.xs))
+                    Text(text = "2. Fokontany (${selectedCommune ?: ""})", fontWeight = FontWeight.SemiBold, fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Spacer(modifier = Modifier.height(4.dp))
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .horizontalScroll(rememberScrollState()),
+                        horizontalArrangement = Arrangement.spacedBy(Spacing.xs)
+                    ) {
+                        FilterChip(
+                            selected = selectedFokontany == null,
+                            onClick = {
+                                selectedFokontany = null
+                                selectedQuartier = null
+                            },
+                            shape = RoundedCornerShape(CornerRadius.pill),
+                            border = madaChipBorder(selectedFokontany == null),
+                            label = { Text("Tous", fontSize = 12.sp, fontWeight = FontWeight.Medium) }
+                        )
+                        availableFokontany.forEach { fktName ->
+                            val isSel = selectedFokontany.equals(fktName, ignoreCase = true)
+                            FilterChip(
+                                selected = isSel,
+                                onClick = {
+                                    if (isSel) {
+                                        selectedFokontany = null
+                                        selectedQuartier = null
+                                    } else {
+                                        selectedFokontany = fktName
+                                        selectedQuartier = null
+                                    }
+                                },
+                                shape = RoundedCornerShape(CornerRadius.pill),
+                                border = madaChipBorder(isSel),
+                                label = { Text(fktName, fontSize = 12.sp, fontWeight = if (isSel) FontWeight.SemiBold else FontWeight.Medium) },
+                                colors = FilterChipDefaults.filterChipColors(
+                                    selectedContainerColor = DesignColors.Secondary,
+                                    selectedLabelColor = Color.White
+                                ),
+                                modifier = Modifier.testTag("sheet_fokontany_$fktName")
+                            )
+                        }
+                    }
+                }
+
+                if (availableQuartiers.isNotEmpty()) {
+                    Spacer(modifier = Modifier.height(Spacing.xs))
+                    Text(text = "3. Quartier (${selectedFokontany ?: ""})", fontWeight = FontWeight.SemiBold, fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Spacer(modifier = Modifier.height(4.dp))
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .horizontalScroll(rememberScrollState()),
+                        horizontalArrangement = Arrangement.spacedBy(Spacing.xs)
+                    ) {
+                        FilterChip(
+                            selected = selectedQuartier == null,
+                            onClick = { selectedQuartier = null },
+                            shape = RoundedCornerShape(CornerRadius.pill),
+                            border = madaChipBorder(selectedQuartier == null),
+                            label = { Text("Tous", fontSize = 12.sp, fontWeight = FontWeight.Medium) }
+                        )
+                        availableQuartiers.forEach { qName ->
+                            val isSel = selectedQuartier.equals(qName, ignoreCase = true)
+                            FilterChip(
+                                selected = isSel,
+                                onClick = {
+                                    selectedQuartier = if (isSel) null else qName
+                                },
+                                shape = RoundedCornerShape(CornerRadius.pill),
+                                border = madaChipBorder(isSel),
+                                label = { Text(qName, fontSize = 12.sp, fontWeight = if (isSel) FontWeight.SemiBold else FontWeight.Medium) },
+                                colors = FilterChipDefaults.filterChipColors(
+                                    selectedContainerColor = Color(0xFF0369A1),
+                                    selectedLabelColor = Color.White
+                                ),
+                                modifier = Modifier.testTag("sheet_quartier_$qName")
+                            )
+                        }
+                    }
+                }
+
+                Spacer(modifier = Modifier.height(Spacing.lg))
+            }
+
             // Transaction Type (Location vs Vente)
             Text(text = "Type de projet", fontWeight = FontWeight.Bold, fontSize = 14.sp)
             Spacer(modifier = Modifier.height(Spacing.xs))
@@ -119,7 +341,9 @@ fun FilterBottomSheet(
                     FilterChip(
                         selected = isSelected,
                         onClick = { selectedTransaction = type },
-                        label = { Text(label, fontSize = 12.sp, fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Normal) },
+                        shape = RoundedCornerShape(CornerRadius.pill),
+                        border = madaChipBorder(isSelected),
+                        label = { Text(label, fontSize = 12.sp, fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Medium) },
                         colors = FilterChipDefaults.filterChipColors(
                             selectedContainerColor = MaterialTheme.colorScheme.primary,
                             selectedLabelColor = Color.White
@@ -142,18 +366,21 @@ fun FilterBottomSheet(
                 FilterChip(
                     selected = selectedPropertyType == null,
                     onClick = { selectedPropertyType = null },
-                    label = { Text("Tous") }
+                    shape = RoundedCornerShape(CornerRadius.pill),
+                    border = madaChipBorder(selectedPropertyType == null),
+                    label = { Text("Tous", fontSize = 12.sp, fontWeight = FontWeight.Medium) }
                 )
                 PropertyType.entries.forEach { pType ->
+                    val isSelected = selectedPropertyType == pType
                     FilterChip(
-                        selected = selectedPropertyType == pType,
+                        selected = isSelected,
                         onClick = { selectedPropertyType = pType },
-                        label = { Text(pType.label) }
+                        shape = RoundedCornerShape(CornerRadius.pill),
+                        border = madaChipBorder(isSelected),
+                        label = { Text(pType.label, fontSize = 12.sp, fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Medium) }
                     )
                 }
             }
-
-            Spacer(modifier = Modifier.height(Spacing.lg))
 
             Spacer(modifier = Modifier.height(Spacing.lg))
 
@@ -169,13 +396,18 @@ fun FilterBottomSheet(
                 FilterChip(
                     selected = minBedrooms == null,
                     onClick = { minBedrooms = null },
-                    label = { Text("Peu importe") }
+                    shape = RoundedCornerShape(CornerRadius.pill),
+                    border = madaChipBorder(minBedrooms == null),
+                    label = { Text("Peu importe", fontSize = 12.sp, fontWeight = FontWeight.Medium) }
                 )
                 listOf(1, 2, 3, 4).forEach { count ->
+                    val isSelected = minBedrooms == count
                     FilterChip(
-                        selected = minBedrooms == count,
+                        selected = isSelected,
                         onClick = { minBedrooms = if (minBedrooms == count) null else count },
-                        label = { Text("$count+ ch.") }
+                        shape = RoundedCornerShape(CornerRadius.pill),
+                        border = madaChipBorder(isSelected),
+                        label = { Text("$count+ ch.", fontSize = 12.sp, fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Medium) }
                     )
                 }
             }
@@ -216,7 +448,9 @@ fun FilterBottomSheet(
                 FilterChip(
                     selected = maxPrice == null,
                     onClick = { maxPrice = null },
-                    label = { Text("Illimité") }
+                    shape = RoundedCornerShape(CornerRadius.pill),
+                    border = madaChipBorder(maxPrice == null),
+                    label = { Text("Illimité", fontSize = 12.sp, fontWeight = FontWeight.Medium) }
                 )
                 if (isSale) {
                     listOf(
@@ -225,10 +459,13 @@ fun FilterBottomSheet(
                         500_000_000.0 to "≤ 500 M Ar",
                         800_000_000.0 to "≤ 800 M Ar"
                     ).forEach { (price, lbl) ->
+                        val isSelected = maxPrice == price
                         FilterChip(
-                            selected = maxPrice == price,
+                            selected = isSelected,
                             onClick = { maxPrice = if (maxPrice == price) null else price },
-                            label = { Text(lbl) }
+                            shape = RoundedCornerShape(CornerRadius.pill),
+                            border = madaChipBorder(isSelected),
+                            label = { Text(lbl, fontSize = 12.sp, fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Medium) }
                         )
                     }
                 } else {
@@ -238,10 +475,13 @@ fun FilterBottomSheet(
                         3_500_000.0 to "≤ 3,5 M Ar",
                         5_000_000.0 to "≤ 5 M Ar"
                     ).forEach { (price, lbl) ->
+                        val isSelected = maxPrice == price
                         FilterChip(
-                            selected = maxPrice == price,
+                            selected = isSelected,
                             onClick = { maxPrice = if (maxPrice == price) null else price },
-                            label = { Text(lbl) }
+                            shape = RoundedCornerShape(CornerRadius.pill),
+                            border = madaChipBorder(isSelected),
+                            label = { Text(lbl, fontSize = 12.sp, fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Medium) }
                         )
                     }
                 }
@@ -272,6 +512,9 @@ fun FilterBottomSheet(
                 onClick = {
                     onApplyFilter(
                         currentFilter.copy(
+                            commune = selectedCommune,
+                            fokontany = selectedFokontany,
+                            quartier = selectedQuartier,
                             transactionType = selectedTransaction,
                             propertyType = selectedPropertyType,
                             maxPrice = maxPrice,
@@ -333,10 +576,13 @@ fun VisitRequestDialog(
                     horizontalArrangement = Arrangement.spacedBy(Spacing.xs)
                 ) {
                     dateOptions.forEach { d ->
+                        val isSelected = selectedDate == d
                         FilterChip(
-                            selected = selectedDate == d,
+                            selected = isSelected,
                             onClick = { selectedDate = d },
-                            label = { Text(d, fontSize = 12.sp, fontWeight = FontWeight.Medium) }
+                            shape = RoundedCornerShape(CornerRadius.pill),
+                            border = madaChipBorder(isSelected),
+                            label = { Text(d, fontSize = 12.sp, fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Medium) }
                         )
                     }
                 }
@@ -352,10 +598,13 @@ fun VisitRequestDialog(
                     horizontalArrangement = Arrangement.spacedBy(Spacing.xs)
                 ) {
                     timeOptions.forEach { t ->
+                        val isSelected = selectedTime == t
                         FilterChip(
-                            selected = selectedTime == t,
+                            selected = isSelected,
                             onClick = { selectedTime = t },
-                            label = { Text(t, fontSize = 12.sp, fontWeight = FontWeight.Medium) }
+                            shape = RoundedCornerShape(CornerRadius.pill),
+                            border = madaChipBorder(isSelected),
+                            label = { Text(t, fontSize = 12.sp, fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Medium) }
                         )
                     }
                 }
@@ -368,6 +617,7 @@ fun VisitRequestDialog(
                     label = { Text("Message au bailleur") },
                     maxLines = 3,
                     shape = RoundedCornerShape(CornerRadius.md),
+                    colors = madaOutlinedTextFieldColors(),
                     modifier = Modifier
                         .fillMaxWidth()
                         .testTag("visit_message_input")
@@ -472,6 +722,7 @@ fun ReportDialog(
                     label = { Text("Détails complémentaires (facultatif)") },
                     maxLines = 3,
                     shape = RoundedCornerShape(CornerRadius.md),
+                    colors = madaOutlinedTextFieldColors(),
                     modifier = Modifier.fillMaxWidth()
                 )
             }
@@ -512,6 +763,7 @@ fun ForgotPasswordDialog(
 
     AlertDialog(
         onDismissRequest = onDismiss,
+        shape = RoundedCornerShape(CornerRadius.xl),
         title = {
             Text(
                 text = if (step == 1) "Récupération du mot de passe" else "Définir un nouveau mot de passe",
@@ -548,6 +800,7 @@ fun ForgotPasswordDialog(
                         label = { Text("Adresse email") },
                         singleLine = true,
                         shape = RoundedCornerShape(CornerRadius.md),
+                        colors = madaOutlinedTextFieldColors(),
                         modifier = Modifier.fillMaxWidth().testTag("forgot_pwd_email_input")
                     )
                 } else {
@@ -562,6 +815,7 @@ fun ForgotPasswordDialog(
                         label = { Text("Nouveau mot de passe (min. 6 caractères)") },
                         singleLine = true,
                         shape = RoundedCornerShape(CornerRadius.md),
+                        colors = madaOutlinedTextFieldColors(),
                         modifier = Modifier.fillMaxWidth().testTag("forgot_pwd_new_password_input")
                     )
                     OutlinedTextField(
@@ -570,6 +824,7 @@ fun ForgotPasswordDialog(
                         label = { Text("Confirmer le mot de passe") },
                         singleLine = true,
                         shape = RoundedCornerShape(CornerRadius.md),
+                        colors = madaOutlinedTextFieldColors(),
                         modifier = Modifier.fillMaxWidth().testTag("forgot_pwd_confirm_password_input")
                     )
                 }

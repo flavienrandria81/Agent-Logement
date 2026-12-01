@@ -1,6 +1,7 @@
 package com.example.ui.screens
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -22,9 +23,12 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Apartment
 import androidx.compose.material.icons.filled.Clear
+import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.filled.Place
 import androidx.compose.material.icons.filled.Lock
+import androidx.compose.material.icons.filled.CompareArrows
+import androidx.compose.material.icons.filled.NotificationsActive
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FilterChipDefaults
@@ -37,6 +41,8 @@ import com.example.data.model.AvailabilityFilter
 import com.example.data.model.PropertyCategory
 import com.example.data.model.PropertyType
 import com.example.data.model.TransactionType
+import com.example.ui.components.PropertyComparatorDialog
+import com.example.ui.components.CreateAlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -64,11 +70,16 @@ import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.ui.components.EmptyStateView
 import com.example.ui.components.FilterBottomSheet
+import com.example.ui.components.LocationAutocompleteSearchBar
 import com.example.ui.components.OsmPropertyMapView
 import com.example.ui.components.InteractiveMapCanvas
 import com.example.ui.components.PropertyCard
+import com.example.ui.components.madaChipBorder
+import com.example.ui.theme.BorderWidth
+import com.example.ui.theme.ButtonHeight
 import com.example.ui.theme.CornerRadius
 import com.example.ui.theme.DesignColors
+import com.example.ui.theme.IconSize
 import com.example.ui.theme.Spacing
 import com.example.ui.viewmodel.MainViewModel
 import com.example.ui.viewmodel.SearchDisplayMode
@@ -81,10 +92,17 @@ fun SearchScreen(
 ) {
     val filteredProperties by viewModel.filteredProperties.collectAsStateWithLifecycle()
     val searchFilter by viewModel.searchFilter.collectAsStateWithLifecycle()
+    val locationSuggestions by viewModel.locationSuggestions.collectAsStateWithLifecycle()
+    val locationHierarchyItems by viewModel.locationHierarchyItems.collectAsStateWithLifecycle()
     val displayMode by viewModel.searchDisplayMode.collectAsStateWithLifecycle()
     val selectedPropertyId by viewModel.selectedPropertyId.collectAsStateWithLifecycle()
     val mapFocusedPropertyId by viewModel.mapFocusedPropertyId.collectAsStateWithLifecycle()
     val isAuthenticated by viewModel.isAuthenticated.collectAsStateWithLifecycle()
+    val comparedPropertyIds by viewModel.comparedPropertyIds.collectAsStateWithLifecycle()
+    val comparedProperties by viewModel.comparedProperties.collectAsStateWithLifecycle()
+    val comparedLegalStatus by viewModel.comparedPropertiesLegalStatus.collectAsStateWithLifecycle()
+    val showComparatorDialog by viewModel.showComparatorDialog.collectAsStateWithLifecycle()
+    var showCreateAlertDialog by remember { mutableStateOf(false) }
     var authRequiredAction by remember { mutableStateOf<String?>(null) }
 
     var showFilterSheet by remember { mutableStateOf(false) }
@@ -101,61 +119,31 @@ fun SearchScreen(
                 .fillMaxWidth()
                 .padding(horizontal = Spacing.lg, vertical = Spacing.md)
         ) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(Spacing.sm)
-            ) {
-                OutlinedTextField(
-                    value = searchFilter.query,
-                    onValueChange = { viewModel.updateSearchQuery(it) },
-                    placeholder = { Text("Ville, quartier, mot-clé...", fontSize = 13.sp) },
-                    leadingIcon = {
-                        Icon(
-                            Icons.Default.Search,
-                            contentDescription = null,
-                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                            modifier = Modifier.size(20.dp)
-                        )
-                    },
-                    trailingIcon = {
-                        if (searchFilter.query.isNotBlank()) {
-                            IconButton(onClick = { viewModel.updateSearchQuery("") }) {
-                                Icon(Icons.Default.Clear, contentDescription = "Effacer", modifier = Modifier.size(18.dp))
-                            }
-                        }
-                    },
-                    singleLine = true,
-                    shape = RoundedCornerShape(CornerRadius.md),
-                    colors = OutlinedTextFieldDefaults.colors(
-                        focusedContainerColor = MaterialTheme.colorScheme.surface,
-                        unfocusedContainerColor = MaterialTheme.colorScheme.surface
-                    ),
-                    modifier = Modifier
-                        .weight(1f)
-                        .testTag("search_query_input")
-                )
+            val isAdvancedFilterActive = searchFilter.maxPrice != null ||
+                searchFilter.propertyType != null ||
+                searchFilter.transactionType != null ||
+                searchFilter.minBedrooms != null ||
+                searchFilter.hasParking != null ||
+                searchFilter.isLocationFilterActive
 
-                // Filter Sheet Toggle Button
-                Surface(
-                    shape = RoundedCornerShape(CornerRadius.md),
-                    color = MaterialTheme.colorScheme.surface,
-                    shadowElevation = 1.dp,
-                    modifier = Modifier.size(52.dp)
-                ) {
-                    IconButton(
-                        onClick = { showFilterSheet = true },
-                        modifier = Modifier.fillMaxSize().testTag("filter_button")
-                    ) {
-                        Icon(
-                            Icons.Default.Tune,
-                            contentDescription = "Filtres",
-                            tint = MaterialTheme.colorScheme.primary,
-                            modifier = Modifier.size(22.dp)
-                        )
-                    }
-                }
-            }
+            LocationAutocompleteSearchBar(
+                query = searchFilter.query,
+                selectedCommune = searchFilter.commune,
+                selectedFokontany = searchFilter.fokontany,
+                selectedQuartier = searchFilter.quartier,
+                suggestions = locationSuggestions,
+                resultsCount = filteredProperties.size,
+                onQueryChange = { viewModel.updateSearchQuery(it) },
+                onSelectSuggestion = { viewModel.selectLocationSuggestion(it) },
+                onClearCommune = { viewModel.selectCommune(null) },
+                onClearFokontany = { viewModel.selectFokontany(null) },
+                onClearQuartier = { viewModel.selectQuartier(null) },
+                onClearAllLocation = { viewModel.clearLocationFilters() },
+                onFilterClick = { showFilterSheet = true },
+                isFilterActive = isAdvancedFilterActive,
+                searchFieldTestTag = "search_query_input",
+                modifier = Modifier.fillMaxWidth()
+            )
 
             Spacer(modifier = Modifier.height(Spacing.xs))
 
@@ -187,11 +175,12 @@ fun SearchScreen(
                                 tint = if (isCatSelected) Color.White else MaterialTheme.colorScheme.primary
                             )
                         },
-                        label = { Text(cat.label, fontSize = 12.sp, fontWeight = FontWeight.SemiBold) },
+                        label = { Text(cat.label, fontSize = 12.sp, fontWeight = if (isCatSelected) FontWeight.SemiBold else FontWeight.Medium) },
                         colors = FilterChipDefaults.filterChipColors(
                             selectedContainerColor = MaterialTheme.colorScheme.primary,
                             selectedLabelColor = Color.White
                         ),
+                        border = madaChipBorder(isCatSelected),
                         shape = RoundedCornerShape(CornerRadius.pill),
                         modifier = Modifier.testTag("search_cat_${cat.name.lowercase()}")
                     )
@@ -200,7 +189,7 @@ fun SearchScreen(
 
             Spacer(modifier = Modifier.height(4.dp))
 
-            // Ligne 2 : Modes de transaction & Statuts de disponibilité (Disponibles, À vendre, À louer, Vendus, Loués, Historique)
+            // Ligne 2 : Modes de transaction & Disponibilité (Disponibles, À vendre, À louer uniquement)
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -208,27 +197,21 @@ fun SearchScreen(
                 horizontalArrangement = Arrangement.spacedBy(Spacing.xs),
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                AvailabilityFilter.entries.forEach { avail ->
+                AvailabilityFilter.publicFilters.forEach { avail ->
                     val isAvailSelected = searchFilter.availability == avail
                     FilterChip(
                         selected = isAvailSelected,
                         onClick = { viewModel.updateAvailability(avail) },
-                        label = { Text(avail.label, fontSize = 11.sp, fontWeight = if (isAvailSelected) FontWeight.Bold else FontWeight.Medium) },
+                        label = { Text(avail.label, fontSize = 11.sp, fontWeight = if (isAvailSelected) FontWeight.SemiBold else FontWeight.Medium) },
                         colors = FilterChipDefaults.filterChipColors(
                             selectedContainerColor = when (avail) {
                                 AvailabilityFilter.FOR_SALE -> DesignColors.Sale
                                 AvailabilityFilter.FOR_RENT -> DesignColors.Rent
-                                AvailabilityFilter.SOLD -> DesignColors.Sold
-                                AvailabilityFilter.RENTED -> DesignColors.Rented
-                                AvailabilityFilter.HISTORY -> Color(0xFF475569)
                                 else -> MaterialTheme.colorScheme.primary
                             },
                             selectedLabelColor = Color.White
                         ),
-                        border = androidx.compose.foundation.BorderStroke(
-                            1.dp,
-                            if (isAvailSelected) Color.Transparent else MaterialTheme.colorScheme.outline.copy(alpha = 0.18f)
-                        ),
+                        border = madaChipBorder(isAvailSelected),
                         shape = RoundedCornerShape(CornerRadius.pill),
                         modifier = Modifier.testTag("search_avail_${avail.name.lowercase()}")
                     )
@@ -244,144 +227,307 @@ fun SearchScreen(
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Text(
-                    text = "${filteredProperties.size} bien(s) trouvé(s)",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    fontWeight = FontWeight.SemiBold
-                )
-
-                // List vs Map Toggle Switch
-                Surface(
-                    shape = RoundedCornerShape(CornerRadius.pill),
-                    color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.7f)
-                ) {
-                    Row(modifier = Modifier.padding(2.dp)) {
-                        val isList = displayMode == SearchDisplayMode.LIST
+                Column {
+                    Text(
+                        text = "${filteredProperties.size} bien(s) trouvé(s)",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        fontWeight = FontWeight.SemiBold
+                    )
+                    if (searchFilter.isGeoFilterActive) {
                         Surface(
                             shape = RoundedCornerShape(CornerRadius.pill),
-                            color = if (isList) MaterialTheme.colorScheme.primary else Color.Transparent,
+                            color = MaterialTheme.colorScheme.primaryContainer,
                             modifier = Modifier
-                                .testTag("list_mode_btn")
+                                .clickable { viewModel.clearGeoFilter() }
+                                .padding(top = 2.dp)
+                                .testTag("active_geo_zone_chip")
                         ) {
-                            IconButton(
-                                onClick = { viewModel.setSearchDisplayMode(SearchDisplayMode.LIST) },
-                                modifier = Modifier.size(32.dp)
+                            Row(
+                                modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
+                                verticalAlignment = Alignment.CenterVertically
                             ) {
-                                Icon(
-                                    Icons.AutoMirrored.Filled.FormatListBulleted,
-                                    contentDescription = "Liste",
-                                    tint = if (isList) Color.White else MaterialTheme.colorScheme.onSurfaceVariant,
-                                    modifier = Modifier.size(16.dp)
+                                Text(
+                                    text = "📍 ${searchFilter.geoZoneLabel ?: "Zone carte"}",
+                                    fontSize = 10.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    color = MaterialTheme.colorScheme.onPrimaryContainer
                                 )
-                            }
-                        }
-
-                        Surface(
-                            shape = RoundedCornerShape(CornerRadius.pill),
-                            color = if (!isList) MaterialTheme.colorScheme.primary else Color.Transparent,
-                            modifier = Modifier
-                                .testTag("map_mode_btn")
-                        ) {
-                            IconButton(
-                                onClick = { viewModel.setSearchDisplayMode(SearchDisplayMode.MAP) },
-                                modifier = Modifier.size(32.dp)
-                            ) {
+                                Spacer(modifier = Modifier.width(4.dp))
                                 Icon(
-                                    Icons.Default.Map,
-                                    contentDescription = "Carte",
-                                    tint = if (!isList) Color.White else MaterialTheme.colorScheme.onSurfaceVariant,
-                                    modifier = Modifier.size(16.dp)
+                                    Icons.Default.Close,
+                                    contentDescription = "Effacer la zone",
+                                    tint = MaterialTheme.colorScheme.onPrimaryContainer,
+                                    modifier = Modifier.size(12.dp)
                                 )
                             }
                         }
                     }
                 }
-            }
-        }
 
-        // View Mode: Map or List
-        if (displayMode == SearchDisplayMode.MAP) {
-            Box(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .padding(horizontal = Spacing.md, vertical = Spacing.xs)
-            ) {
-                OsmPropertyMapView(
-                    properties = filteredProperties,
-                    selectedPropertyId = mapFocusedPropertyId ?: selectedPropertyId,
-                    onSelectProperty = { propId -> viewModel.openPropertyDetail(propId) },
-                    modifier = Modifier.fillMaxSize()
-                )
-            }
-        } else {
-            if (filteredProperties.isEmpty()) {
-                EmptyStateView(
-                    icon = Icons.Default.Search,
-                    title = "Aucun logement ne correspond",
-                    description = "Essayez d'élargir vos filtres ou de modifier votre terme de recherche.",
-                    modifier = Modifier.fillMaxSize()
-                )
-            } else {
-                BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
-                    val isTwoColumns = maxWidth >= 600.dp
-                    if (isTwoColumns) {
-                        val chunkedList = remember(filteredProperties) { filteredProperties.chunked(2) }
-                        LazyColumn(
-                            contentPadding = PaddingValues(horizontal = Spacing.lg, vertical = Spacing.sm),
-                            verticalArrangement = Arrangement.spacedBy(Spacing.md),
-                            modifier = Modifier.fillMaxSize().testTag("search_results_list")
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(Spacing.xs)
+                ) {
+                    // Create Alert Pill Button
+                    Surface(
+                        shape = RoundedCornerShape(CornerRadius.pill),
+                        color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.7f),
+                        modifier = Modifier
+                            .clickable {
+                                if (!isAuthenticated) {
+                                    authRequiredAction = "Créer une alerte de recherche"
+                                } else {
+                                    showCreateAlertDialog = true
+                                }
+                            }
+                            .testTag("create_alert_btn")
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 7.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(4.dp)
                         ) {
-                            items(chunkedList, key = { chunk -> chunk.first().property.id }) { pair ->
-                                Row(
-                                    modifier = Modifier.fillMaxWidth(),
-                                    horizontalArrangement = Arrangement.spacedBy(Spacing.md)
+                            Icon(
+                                Icons.Default.NotificationsActive,
+                                contentDescription = "Créer une alerte",
+                                tint = MaterialTheme.colorScheme.primary,
+                                modifier = Modifier.size(15.dp)
+                            )
+                            Text(
+                                text = "Alerte",
+                                fontSize = 11.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                color = MaterialTheme.colorScheme.primary
+                            )
+                        }
+                    }
+
+                    // List vs Map Toggle Switch
+                    Surface(
+                        shape = RoundedCornerShape(CornerRadius.pill),
+                        color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.7f)
+                    ) {
+                        Row(modifier = Modifier.padding(2.dp)) {
+                            val isList = displayMode == SearchDisplayMode.LIST
+                            Surface(
+                                shape = RoundedCornerShape(CornerRadius.pill),
+                                color = if (isList) MaterialTheme.colorScheme.primary else Color.Transparent,
+                                modifier = Modifier
+                                    .testTag("list_mode_btn")
+                            ) {
+                                IconButton(
+                                    onClick = { viewModel.setSearchDisplayMode(SearchDisplayMode.LIST) },
+                                    modifier = Modifier.size(32.dp)
                                 ) {
-                                    pair.forEach { item ->
-                                        Box(modifier = Modifier.weight(1f)) {
-                                            PropertyCard(
-                                                propertyDetails = item,
-                                                onClick = { viewModel.openPropertyDetail(item.property.id) },
-                                                onToggleFavorite = {
-                                                    if (!isAuthenticated) {
-                                                        authRequiredAction = "Ajouter aux favoris"
-                                                    } else {
-                                                        viewModel.toggleFavorite(item.property.id)
-                                                    }
-                                                }
-                                            )
-                                        }
-                                    }
-                                    if (pair.size == 1) {
-                                        Spacer(modifier = Modifier.weight(1f))
-                                    }
+                                    Icon(
+                                        Icons.AutoMirrored.Filled.FormatListBulleted,
+                                        contentDescription = "Liste",
+                                        tint = if (isList) Color.White else MaterialTheme.colorScheme.onSurfaceVariant,
+                                        modifier = Modifier.size(16.dp)
+                                    )
+                                }
+                            }
+
+                            Surface(
+                                shape = RoundedCornerShape(CornerRadius.pill),
+                                color = if (!isList) MaterialTheme.colorScheme.primary else Color.Transparent,
+                                modifier = Modifier
+                                    .testTag("map_mode_btn")
+                            ) {
+                                IconButton(
+                                    onClick = { viewModel.setSearchDisplayMode(SearchDisplayMode.MAP) },
+                                    modifier = Modifier.size(32.dp)
+                                ) {
+                                    Icon(
+                                        Icons.Default.Map,
+                                        contentDescription = "Carte",
+                                        tint = if (!isList) Color.White else MaterialTheme.colorScheme.onSurfaceVariant,
+                                        modifier = Modifier.size(16.dp)
+                                    )
                                 }
                             }
                         }
-                    } else {
-                        LazyColumn(
-                            contentPadding = PaddingValues(horizontal = Spacing.lg, vertical = Spacing.sm),
-                            verticalArrangement = Arrangement.spacedBy(Spacing.md),
-                            modifier = Modifier.fillMaxSize().testTag("search_results_list")
-                        ) {
-                            items(filteredProperties, key = { it.property.id }) { item ->
-                                PropertyCard(
-                                    propertyDetails = item,
-                                    onClick = { viewModel.openPropertyDetail(item.property.id) },
-                                    onToggleFavorite = {
-                                        if (!isAuthenticated) {
-                                            authRequiredAction = "Ajouter aux favoris"
-                                        } else {
-                                            viewModel.toggleFavorite(item.property.id)
+                    }
+                }
+            }
+        }
+
+        // View Mode: Map or List with Floating Comparator Bar
+        Box(modifier = Modifier.fillMaxSize()) {
+            if (displayMode == SearchDisplayMode.MAP) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .padding(horizontal = Spacing.md, vertical = Spacing.xs)
+                ) {
+                    OsmPropertyMapView(
+                        properties = filteredProperties,
+                        selectedPropertyId = mapFocusedPropertyId ?: selectedPropertyId,
+                        onSelectProperty = { propId -> viewModel.openPropertyDetail(propId) },
+                        onSearchInZone = { minLat, maxLat, minLon, maxLon, label ->
+                            viewModel.searchByGeoBoundingBox(minLat, maxLat, minLon, maxLon, label)
+                        },
+                        onClearZone = {
+                            viewModel.clearGeoFilter()
+                        },
+                        isZoneFilterActive = searchFilter.isGeoFilterActive,
+                        activeZoneLabel = searchFilter.geoZoneLabel,
+                        modifier = Modifier.fillMaxSize()
+                    )
+                }
+            } else {
+                if (filteredProperties.isEmpty()) {
+                    EmptyStateView(
+                        icon = Icons.Default.Search,
+                        title = "Aucun logement ne correspond",
+                        description = "Essayez d'élargir vos filtres ou de modifier votre terme de recherche.",
+                        modifier = Modifier.fillMaxSize()
+                    )
+                } else {
+                    BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
+                        val isTwoColumns = maxWidth >= 600.dp
+                        if (isTwoColumns) {
+                            val chunkedList = remember(filteredProperties) { filteredProperties.chunked(2) }
+                            LazyColumn(
+                                contentPadding = PaddingValues(horizontal = Spacing.lg, vertical = Spacing.sm),
+                                verticalArrangement = Arrangement.spacedBy(Spacing.md),
+                                modifier = Modifier.fillMaxSize().testTag("search_results_list")
+                            ) {
+                                items(chunkedList, key = { chunk -> chunk.first().property.id }) { pair ->
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        horizontalArrangement = Arrangement.spacedBy(Spacing.md)
+                                    ) {
+                                        pair.forEach { item ->
+                                            Box(modifier = Modifier.weight(1f)) {
+                                                PropertyCard(
+                                                    propertyDetails = item,
+                                                    isCompared = comparedPropertyIds.contains(item.property.id),
+                                                    onToggleCompare = { viewModel.toggleCompareProperty(item.property.id) },
+                                                    onClick = { viewModel.openPropertyDetail(item.property.id) },
+                                                    onToggleFavorite = {
+                                                        if (!isAuthenticated) {
+                                                            authRequiredAction = "Ajouter aux favoris"
+                                                        } else {
+                                                            viewModel.toggleFavorite(item.property.id)
+                                                        }
+                                                    }
+                                                )
+                                            }
+                                        }
+                                        if (pair.size == 1) {
+                                            Spacer(modifier = Modifier.weight(1f))
                                         }
                                     }
-                                )
+                                }
+                            }
+                        } else {
+                            LazyColumn(
+                                contentPadding = PaddingValues(horizontal = Spacing.lg, vertical = Spacing.sm),
+                                verticalArrangement = Arrangement.spacedBy(Spacing.md),
+                                modifier = Modifier.fillMaxSize().testTag("search_results_list")
+                            ) {
+                                items(filteredProperties, key = { it.property.id }) { item ->
+                                    PropertyCard(
+                                        propertyDetails = item,
+                                        isCompared = comparedPropertyIds.contains(item.property.id),
+                                        onToggleCompare = { viewModel.toggleCompareProperty(item.property.id) },
+                                        onClick = { viewModel.openPropertyDetail(item.property.id) },
+                                        onToggleFavorite = {
+                                            if (!isAuthenticated) {
+                                                authRequiredAction = "Ajouter aux favoris"
+                                            } else {
+                                                viewModel.toggleFavorite(item.property.id)
+                                            }
+                                        }
+                                    )
+                                }
                             }
                         }
                     }
                 }
             }
+
+            // Floating Comparator Bar
+            if (comparedPropertyIds.isNotEmpty()) {
+                Surface(
+                    shape = RoundedCornerShape(CornerRadius.pill),
+                    color = MaterialTheme.colorScheme.primary,
+                    shadowElevation = 6.dp,
+                    modifier = Modifier
+                        .align(Alignment.BottomCenter)
+                        .padding(bottom = Spacing.lg)
+                        .clickable { viewModel.openComparator() }
+                        .testTag("floating_comparator_bar")
+                ) {
+                    Row(
+                        modifier = Modifier.padding(horizontal = Spacing.lg, vertical = Spacing.sm),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Icon(
+                            Icons.Default.CompareArrows,
+                            contentDescription = null,
+                            tint = Color.White,
+                            modifier = Modifier.size(20.dp)
+                        )
+                        Spacer(modifier = Modifier.width(Spacing.xs))
+                        Text(
+                            text = "Comparateur (${comparedPropertyIds.size}/3)",
+                            color = Color.White,
+                            fontWeight = FontWeight.Bold,
+                            fontSize = 13.sp
+                        )
+                        Spacer(modifier = Modifier.width(Spacing.sm))
+                        Surface(
+                            shape = RoundedCornerShape(CornerRadius.pill),
+                            color = Color.White.copy(alpha = 0.25f)
+                        ) {
+                            Text(
+                                text = "Comparer",
+                                color = Color.White,
+                                fontWeight = FontWeight.Bold,
+                                fontSize = 11.sp,
+                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp)
+                            )
+                        }
+                    }
+                }
+            }
         }
+    }
+
+    if (showComparatorDialog) {
+        PropertyComparatorDialog(
+            comparedProperties = comparedProperties,
+            legalStatusMap = comparedLegalStatus,
+            onDismiss = { viewModel.closeComparator() },
+            onRemoveProperty = { id -> viewModel.removeComparedProperty(id) },
+            onClearAll = { viewModel.clearComparedProperties() },
+            onOpenPropertyDetail = { id -> viewModel.openPropertyDetail(id) }
+        )
+    }
+
+    if (showCreateAlertDialog) {
+        CreateAlertDialog(
+            initialCity = searchFilter.commune ?: searchFilter.query.ifBlank { "" },
+            initialQuery = searchFilter.query,
+            initialPropertyType = searchFilter.propertyType,
+            initialTransactionType = searchFilter.transactionType,
+            initialMaxPrice = searchFilter.maxPrice,
+            onConfirm = { title, query, city, propertyType, transactionType, maxPrice, minArea ->
+                viewModel.createSearchAlert(
+                    title = title,
+                    query = query,
+                    city = city,
+                    propertyType = propertyType,
+                    transactionType = transactionType,
+                    maxPrice = maxPrice,
+                    minArea = minArea
+                )
+            },
+            onDismiss = { showCreateAlertDialog = false }
+        )
     }
 
     if (showFilterSheet) {
@@ -389,7 +535,8 @@ fun SearchScreen(
             sheetState = sheetState,
             currentFilter = searchFilter,
             onApplyFilter = { newFilter -> viewModel.applySearchFilter(newFilter) },
-            onDismiss = { showFilterSheet = false }
+            onDismiss = { showFilterSheet = false },
+            locationHierarchyItems = locationHierarchyItems
         )
     }
 
@@ -397,6 +544,7 @@ fun SearchScreen(
         val actionName = authRequiredAction!!
         AlertDialog(
             onDismissRequest = { authRequiredAction = null },
+            shape = RoundedCornerShape(CornerRadius.xl),
             icon = {
                 Surface(
                     shape = androidx.compose.foundation.shape.CircleShape,
@@ -441,7 +589,7 @@ fun SearchScreen(
                         },
                         shape = RoundedCornerShape(CornerRadius.md),
                         colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.primary),
-                        modifier = Modifier.fillMaxWidth()
+                        modifier = Modifier.fillMaxWidth().height(ButtonHeight.standard)
                     ) {
                         Text("Se connecter", fontWeight = FontWeight.Bold)
                     }
@@ -452,7 +600,7 @@ fun SearchScreen(
                             viewModel.requestAuth("REGISTER")
                         },
                         shape = RoundedCornerShape(CornerRadius.md),
-                        modifier = Modifier.fillMaxWidth()
+                        modifier = Modifier.fillMaxWidth().height(ButtonHeight.standard)
                     ) {
                         Text("Créer un compte", fontWeight = FontWeight.SemiBold)
                     }

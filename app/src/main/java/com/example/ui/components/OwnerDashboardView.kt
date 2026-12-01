@@ -73,9 +73,11 @@ import com.example.data.model.PropertyWithDetails
 import com.example.data.model.TransactionType
 import com.example.data.model.VisitRequestWithDetails
 import com.example.data.model.VisitStatus
+import com.example.ui.theme.BorderWidth
 import com.example.ui.theme.CornerRadius
 import com.example.ui.theme.DesignColors
 import com.example.ui.theme.Elevation
+import com.example.ui.theme.IconSize
 import com.example.ui.theme.Spacing
 import java.text.NumberFormat
 import java.text.SimpleDateFormat
@@ -375,25 +377,25 @@ fun OwnerStatCard(
     modifier: Modifier = Modifier
 ) {
     Card(
-        shape = RoundedCornerShape(CornerRadius.md),
+        shape = RoundedCornerShape(CornerRadius.lg),
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
         elevation = CardDefaults.cardElevation(defaultElevation = Elevation.low),
         modifier = modifier
-            .border(1.dp, color.copy(alpha = 0.2f), RoundedCornerShape(CornerRadius.md))
+            .border(BorderWidth.hairline, color.copy(alpha = 0.22f), RoundedCornerShape(CornerRadius.lg))
     ) {
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(Spacing.sm),
+                .padding(Spacing.md),
             verticalAlignment = Alignment.CenterVertically
         ) {
             Surface(
-                shape = RoundedCornerShape(CornerRadius.xs),
+                shape = RoundedCornerShape(CornerRadius.sm),
                 color = color.copy(alpha = 0.12f),
-                modifier = Modifier.size(36.dp)
+                modifier = Modifier.size(38.dp)
             ) {
                 Box(contentAlignment = Alignment.Center) {
-                    Icon(icon, contentDescription = null, tint = color, modifier = Modifier.size(20.dp))
+                    Icon(icon, contentDescription = null, tint = color, modifier = Modifier.size(IconSize.lg))
                 }
             }
             Spacer(modifier = Modifier.width(Spacing.sm))

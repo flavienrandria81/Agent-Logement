@@ -40,10 +40,15 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowForward
 import androidx.compose.material.icons.filled.Bed
 import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.CropFree
+import androidx.compose.material.icons.filled.FilterAlt
+import androidx.compose.material.icons.filled.Layers
 import androidx.compose.material.icons.filled.LocationOn
 import androidx.compose.material.icons.filled.MyLocation
 import androidx.compose.material.icons.filled.Place
 import androidx.compose.material.icons.filled.Public
+import androidx.compose.material.icons.filled.Refresh
+import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.SquareFoot
 import androidx.compose.material.icons.filled.ZoomIn
 import androidx.compose.material.icons.filled.ZoomOut
@@ -85,16 +90,20 @@ import com.example.data.model.Property
 import com.example.data.model.PropertyType
 import com.example.data.model.PropertyWithDetails
 import com.example.data.model.TransactionType
+import com.example.ui.theme.BorderWidth
 import com.example.ui.theme.CornerRadius
 import com.example.ui.theme.DesignColors
 import com.example.ui.theme.Elevation
+import com.example.ui.theme.IconSize
 import com.example.ui.theme.Spacing
 import org.osmdroid.config.Configuration
 import org.osmdroid.tileprovider.tilesource.TileSourceFactory
+import org.osmdroid.util.BoundingBox
 import org.osmdroid.util.GeoPoint
 import org.osmdroid.views.CustomZoomButtonsController
 import org.osmdroid.views.MapView
 import org.osmdroid.views.overlay.Marker
+import org.osmdroid.views.overlay.Polygon
 import org.osmdroid.views.overlay.mylocation.GpsMyLocationProvider
 import org.osmdroid.views.overlay.mylocation.MyLocationNewOverlay
 import kotlinx.coroutines.delay
@@ -118,13 +127,18 @@ val OSM_MADAGASCAR_CITIES = listOf(
 /**
  * Vue cartographique interactive basée sur OpenStreetMap (OSM)
  * 100% libre et gratuite, sans clé API Google Maps ni carte bancaire.
+ * Intègre la recherche par zone géographique visible ou sélectionnée via osmdroid BoundingBox et Polygon.
  */
 @Composable
 fun OsmPropertyMapView(
     properties: List<PropertyWithDetails>,
     selectedPropertyId: Long?,
     onSelectProperty: (Long) -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    onSearchInZone: ((minLat: Double, maxLat: Double, minLon: Double, maxLon: Double, label: String) -> Unit)? = null,
+    onClearZone: (() -> Unit)? = null,
+    isZoneFilterActive: Boolean = false,
+    activeZoneLabel: String? = null
 ) {
     val context = LocalContext.current
 
@@ -142,6 +156,10 @@ fun OsmPropertyMapView(
     var locationOverlayInstance by remember { mutableStateOf<MyLocationNewOverlay?>(null) }
     var isLocating by remember { mutableStateOf(false) }
     var locationBannerMessage by remember { mutableStateOf<String?>(null) }
+
+    // Zone géographique active délimitée
+    var activeBoundingBox by remember { mutableStateOf<BoundingBox?>(null) }
+    var zonePolygonOverlay by remember { mutableStateOf<Polygon?>(null) }
 
     // Demande d'autorisation de localisation à l'exécution (Runtime Permission)
     val locationPermissionLauncher = rememberLauncherForActivityResult(
@@ -184,6 +202,44 @@ fun OsmPropertyMapView(
             delay(3500)
             locationBannerMessage = null
         }
+    }
+
+    // Déclencher la recherche dans la zone visible actuelle de la carte
+    val triggerSearchInCurrentZone: () -> Unit = {
+        val mapView = mapViewInstance
+        if (mapView != null) {
+            val bb = mapView.boundingBox
+            if (bb != null) {
+                activeBoundingBox = bb
+                val minLat = minOf(bb.latSouth, bb.latNorth)
+                val maxLat = maxOf(bb.latSouth, bb.latNorth)
+                val minLon = minOf(bb.lonWest, bb.lonEast)
+                val maxLon = maxOf(bb.lonWest, bb.lonEast)
+
+                val label = if (selectedCityName != "Toute l'île") {
+                    "Zone $selectedCityName délimitée"
+                } else {
+                    "Zone cartographique visible"
+                }
+
+                // Mettre à jour le polygone de contour de zone
+                updateZonePolygon(mapView, bb)
+                locationBannerMessage = "Recherche appliquée à la zone visible (${properties.size} bien(s))"
+                onSearchInZone?.invoke(minLat, maxLat, minLon, maxLon, label)
+            }
+        }
+    }
+
+    // Réinitialiser la zone géographique
+    val resetZoneSearch: () -> Unit = {
+        activeBoundingBox = null
+        val mapView = mapViewInstance
+        if (mapView != null) {
+            mapView.overlays.removeAll { it is Polygon }
+            mapView.invalidate()
+        }
+        locationBannerMessage = "Zone géographique effacée - Affichage complet"
+        onClearZone?.invoke()
     }
 
     // Action déclenchée par le bouton 'Ma position'
@@ -318,13 +374,14 @@ fun OsmPropertyMapView(
                             Text(
                                 text = "${city.icon} ${city.name}",
                                 fontSize = 11.sp,
-                                fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium
+                                fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Medium
                             )
                         },
                         colors = FilterChipDefaults.filterChipColors(
                             selectedContainerColor = MaterialTheme.colorScheme.primary,
                             selectedLabelColor = Color.White
                         ),
+                        border = madaChipBorder(isSelected),
                         shape = RoundedCornerShape(CornerRadius.pill),
                         modifier = Modifier.testTag("osm_city_chip_${city.name.lowercase().replace(" ", "_")}")
                     )
@@ -485,6 +542,74 @@ fun OsmPropertyMapView(
         }
 
         // =========================================================================
+        // BOUTON FLOTTANT CENTRAL : RECHERCHER DANS CETTE ZONE
+        // =========================================================================
+        Column(
+            modifier = Modifier
+                .align(Alignment.TopCenter)
+                .padding(top = if (locationBannerMessage != null) 96.dp else 52.dp),
+            horizontalAlignment = Alignment.CenterHorizontally
+        ) {
+            Surface(
+                shape = RoundedCornerShape(CornerRadius.pill),
+                color = if (isZoneFilterActive) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surface.copy(alpha = 0.95f),
+                shadowElevation = Elevation.medium,
+                border = BorderStroke(1.5.dp, if (isZoneFilterActive) Color.White else MaterialTheme.colorScheme.primary.copy(alpha = 0.4f)),
+                modifier = Modifier
+                    .testTag("osm_search_in_zone_fab")
+            ) {
+                Row(
+                    modifier = Modifier
+                        .clickable {
+                            if (isZoneFilterActive) {
+                                resetZoneSearch()
+                            } else {
+                                triggerSearchInCurrentZone()
+                            }
+                        }
+                        .padding(horizontal = Spacing.md, vertical = 7.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Icon(
+                        imageVector = if (isZoneFilterActive) Icons.Default.Close else Icons.Default.CropFree,
+                        contentDescription = null,
+                        tint = if (isZoneFilterActive) Color.White else MaterialTheme.colorScheme.primary,
+                        modifier = Modifier.size(16.dp)
+                    )
+                    Spacer(modifier = Modifier.width(Spacing.xs))
+                    Text(
+                        text = if (isZoneFilterActive) {
+                            "Effacer la zone (${properties.size} bien(s))"
+                        } else {
+                            "Rechercher dans cette zone"
+                        },
+                        fontSize = 12.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = if (isZoneFilterActive) Color.White else MaterialTheme.colorScheme.primary
+                    )
+                }
+            }
+
+            if (isZoneFilterActive) {
+                Spacer(modifier = Modifier.height(4.dp))
+                Surface(
+                    shape = RoundedCornerShape(CornerRadius.pill),
+                    color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.95f),
+                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.3f)),
+                    modifier = Modifier.testTag("osm_zone_active_badge")
+                ) {
+                    Text(
+                        text = "📍 ${activeZoneLabel ?: "Zone délimitée"} • ${properties.size} annonce(s)",
+                        fontSize = 10.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        color = MaterialTheme.colorScheme.onPrimaryContainer,
+                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
+                    )
+                }
+            }
+        }
+
+        // =========================================================================
         // ATTRIBUTION OFFICIELLE OPENSTREETMAP (Obligation légale & transparence)
         // =========================================================================
         Surface(
@@ -508,7 +633,7 @@ fun OsmPropertyMapView(
                 Spacer(modifier = Modifier.width(4.dp))
                 Text(
                     text = "© OpenStreetMap contributeurs",
-                    fontSize = 9.sp,
+                    fontSize = 10.sp,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     fontWeight = FontWeight.Medium
                 )
@@ -535,6 +660,32 @@ fun OsmPropertyMapView(
             }
         }
     }
+}
+
+/**
+ * Dessine ou met à jour le polygone de la zone délimitée sur la carte osmdroid
+ */
+private fun updateZonePolygon(mapView: MapView, boundingBox: BoundingBox) {
+    // Supprimer les anciens polygones de zone
+    mapView.overlays.removeAll { it is Polygon }
+
+    val polygon = Polygon(mapView).apply {
+        // Points du rectangle délimitant la zone
+        val p1 = GeoPoint(boundingBox.latNorth, boundingBox.lonWest)
+        val p2 = GeoPoint(boundingBox.latNorth, boundingBox.lonEast)
+        val p3 = GeoPoint(boundingBox.latSouth, boundingBox.lonEast)
+        val p4 = GeoPoint(boundingBox.latSouth, boundingBox.lonWest)
+        setPoints(listOf(p1, p2, p3, p4, p1))
+
+        // Style moderne : Bleu semi-transparent avec bordure contrastée
+        fillColor = 0x222563EB // Bleu primaire avec ~14% d'opacité
+        strokeColor = 0xFF2563EB.toInt() // Bordure bleu vive
+        strokeWidth = 3.5f
+        title = "Périmètre de recherche"
+    }
+
+    mapView.overlays.add(0, polygon) // Ajouter en arrière-plan sous les marqueurs
+    mapView.invalidate()
 }
 
 /**
@@ -711,9 +862,9 @@ fun OsmPropertyPreviewCard(
                     Text(
                         text = prop.transactionType.label.uppercase(),
                         color = Color.White,
-                        fontSize = 8.sp,
+                        fontSize = 10.sp,
                         fontWeight = FontWeight.Bold,
-                        modifier = Modifier.padding(horizontal = 4.dp, vertical = 2.dp)
+                        modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
                     )
                 }
             }
@@ -730,7 +881,7 @@ fun OsmPropertyPreviewCard(
                     Text(
                         text = prop.formattedPrice,
                         fontSize = 15.sp,
-                        fontWeight = FontWeight.ExtraBold,
+                        fontWeight = FontWeight.Bold,
                         color = MaterialTheme.colorScheme.primary,
                         maxLines = 1
                     )
@@ -826,15 +977,15 @@ fun OsmPropertyPreviewCard(
                         colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.primary),
                         contentPadding = PaddingValues(horizontal = Spacing.sm, vertical = 2.dp),
                         modifier = Modifier
-                            .height(32.dp)
+                            .height(36.dp)
                             .testTag("osm_card_view_details_btn")
                     ) {
-                        Text("Consulter", fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                        Text("Consulter", fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
                         Spacer(modifier = Modifier.width(Spacing.xxs))
                         Icon(
                             Icons.AutoMirrored.Filled.ArrowForward,
                             contentDescription = null,
-                            modifier = Modifier.size(12.dp)
+                            modifier = Modifier.size(IconSize.xs)
                         )
                     }
                 }

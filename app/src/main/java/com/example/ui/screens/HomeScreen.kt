@@ -28,7 +28,6 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowForward
-import androidx.compose.material.icons.automirrored.filled.Login
 import androidx.compose.material.icons.automirrored.filled.TrendingUp
 import androidx.compose.material.icons.filled.Apartment
 import androidx.compose.material.icons.filled.CalendarMonth
@@ -95,12 +94,17 @@ import com.example.data.model.TransactionType
 import com.example.data.model.UserRole
 import com.example.ui.components.EmptyStateView
 import com.example.ui.components.FilterBottomSheet
+import com.example.ui.components.LocationAutocompleteSearchBar
 import com.example.ui.components.PropertyCard
-import com.example.ui.components.SearchableTextField
 import com.example.ui.components.SectionHeader
+import com.example.ui.components.madaChipBorder
+import com.example.ui.components.madaOutlinedTextFieldColors
+import com.example.ui.theme.BorderWidth
+import com.example.ui.theme.ButtonHeight
 import com.example.ui.theme.CornerRadius
 import com.example.ui.theme.DesignColors
 import com.example.ui.theme.Elevation
+import com.example.ui.theme.IconSize
 import com.example.ui.theme.Spacing
 import com.example.ui.viewmodel.AppTab
 import com.example.ui.viewmodel.MainViewModel
@@ -129,6 +133,8 @@ fun HomeScreen(
     val publishedProperties by viewModel.publishedProperties.collectAsStateWithLifecycle()
     val filteredProperties by viewModel.filteredProperties.collectAsStateWithLifecycle()
     val searchFilter by viewModel.searchFilter.collectAsStateWithLifecycle()
+    val locationSuggestions by viewModel.locationSuggestions.collectAsStateWithLifecycle()
+    val locationHierarchyItems by viewModel.locationHierarchyItems.collectAsStateWithLifecycle()
     val currentUser by viewModel.currentUser.collectAsStateWithLifecycle()
     val isAuthenticated by viewModel.isAuthenticated.collectAsStateWithLifecycle()
     var authRequiredAction by remember { mutableStateOf<String?>(null) }
@@ -141,12 +147,15 @@ fun HomeScreen(
 
     // Vérifier si un filtre personnalisé est actif
     val isFilteringActive = searchFilter.query.isNotBlank() ||
+            searchFilter.isLocationFilterActive ||
             searchFilter.category != PropertyCategory.ALL ||
             searchFilter.availability != AvailabilityFilter.AVAILABLE ||
             searchFilter.propertyType != null ||
             searchFilter.maxPrice != null ||
             searchFilter.transactionType != null ||
-            searchFilter.status != null
+            searchFilter.status != null ||
+            searchFilter.minBedrooms != null ||
+            searchFilter.hasParking != null
 
     // Biens affichés : filtrés en direct si recherche/filtre actif, sinon populaires (mémorisé pour éviter tri répété)
     val displayProperties = remember(isFilteringActive, filteredProperties, publishedProperties) {
@@ -359,7 +368,7 @@ fun HomeScreen(
                 .testTag("home_screen_scroll"),
             contentPadding = PaddingValues(bottom = Spacing.xxxl)
         ) {
-        // Welcome Header Bar avec Logo épuré (symbole uniquement) et Persona
+        // Welcome Header Bar épuré (sans logo ni bouton de connexion en doublon avec l'entête)
         item {
             val isSmallScreen = maxWidth < 400.dp
             Row(
@@ -369,89 +378,41 @@ fun HomeScreen(
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Row(
-                    modifier = Modifier.weight(1f, fill = false),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Surface(
-                        shape = RoundedCornerShape(CornerRadius.sm),
-                        color = MaterialTheme.colorScheme.surface,
-                        modifier = Modifier.size(if (isSmallScreen) 36.dp else 42.dp)
-                    ) {
-                        Image(
-                            painter = painterResource(id = R.drawable.apex_realty_logo),
-                            contentDescription = "Logo",
-                            modifier = Modifier
-                                .fillMaxSize()
-                                .clip(RoundedCornerShape(CornerRadius.sm)),
-                            contentScale = ContentScale.Fit
-                        )
+                Column(modifier = Modifier.weight(1f)) {
+                    val greetingTitle = when {
+                        !isAuthenticated -> "Bienvenue sur MadaImmo 👋"
+                        currentUser?.role == UserRole.OWNER -> "Bonjour ${currentUser?.firstName ?: ""} 👋"
+                        currentUser?.role == UserRole.AGENT -> "Bonjour ${currentUser?.firstName ?: ""} 👋"
+                        currentUser?.role == UserRole.ADMIN -> "Bonjour ${currentUser?.firstName ?: ""} 👋"
+                        else -> "Bonjour ${currentUser?.firstName ?: ""} 👋"
+                    }
+                    val greetingSubtitle = when {
+                        !isAuthenticated -> "Consultez librement nos annonces"
+                        currentUser?.role == UserRole.OWNER -> "Gérez vos biens"
+                        currentUser?.role == UserRole.AGENT -> "Votre activité immobilière"
+                        currentUser?.role == UserRole.ADMIN -> "Supervision de la plateforme"
+                        else -> "Trouvez votre prochain logement"
                     }
 
-                    Spacer(modifier = Modifier.width(Spacing.sm))
-
-                    Column(modifier = Modifier.weight(1f, fill = false)) {
-                        val greetingTitle = when {
-                            !isAuthenticated -> "Bienvenue sur MadaImmo 👋"
-                            currentUser?.role == UserRole.OWNER -> "Bonjour ${currentUser?.firstName ?: ""} 👋"
-                            currentUser?.role == UserRole.AGENT -> "Bonjour ${currentUser?.firstName ?: ""} 👋"
-                            currentUser?.role == UserRole.ADMIN -> "Bonjour ${currentUser?.firstName ?: ""} 👋"
-                            else -> "Bonjour ${currentUser?.firstName ?: ""} 👋"
-                        }
-                        val greetingSubtitle = when {
-                            !isAuthenticated -> "Consultez librement nos annonces"
-                            currentUser?.role == UserRole.OWNER -> "Gérez vos biens"
-                            currentUser?.role == UserRole.AGENT -> "Votre activité immobilière"
-                            currentUser?.role == UserRole.ADMIN -> "Supervision de la plateforme"
-                            else -> "Trouvez votre prochain logement"
-                        }
-
-                        Text(
-                            text = greetingTitle,
-                            style = if (isSmallScreen) MaterialTheme.typography.titleSmall else MaterialTheme.typography.titleMedium,
-                            fontWeight = FontWeight.Bold,
-                            color = MaterialTheme.colorScheme.onBackground,
-                            maxLines = 1,
-                            overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis
-                        )
-                        Text(
-                            text = greetingSubtitle,
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            maxLines = 1,
-                            overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis
-                        )
-                    }
+                    Text(
+                        text = greetingTitle,
+                        style = if (isSmallScreen) MaterialTheme.typography.titleSmall else MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.Bold,
+                        color = MaterialTheme.colorScheme.onBackground,
+                        maxLines = 1,
+                        overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis
+                    )
+                    Text(
+                        text = greetingSubtitle,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 1,
+                        overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis
+                    )
                 }
 
-                Spacer(modifier = Modifier.width(Spacing.xs))
-
-                if (!isAuthenticated) {
-                    Button(
-                        onClick = { viewModel.requestAuth("LOGIN") },
-                        shape = RoundedCornerShape(CornerRadius.pill),
-                        colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.primary),
-                        contentPadding = PaddingValues(
-                            horizontal = if (isSmallScreen) Spacing.sm else Spacing.md,
-                            vertical = Spacing.xs
-                        ),
-                        modifier = Modifier
-                            .testTag("home_header_login_btn")
-                    ) {
-                        Icon(
-                            Icons.AutoMirrored.Filled.Login,
-                            contentDescription = null,
-                            modifier = Modifier.size(15.dp)
-                        )
-                        Spacer(modifier = Modifier.width(4.dp))
-                        Text(
-                            text = "Connexion",
-                            fontSize = if (isSmallScreen) 11.sp else 12.sp,
-                            fontWeight = FontWeight.Bold,
-                            maxLines = 1
-                        )
-                    }
-                } else {
+                if (isAuthenticated) {
+                    Spacer(modifier = Modifier.width(Spacing.xs))
                     Surface(
                         shape = RoundedCornerShape(CornerRadius.pill),
                         color = DesignColors.PrimaryContainer,
@@ -460,8 +421,8 @@ fun HomeScreen(
                         Text(
                             text = currentUser?.role?.name ?: "USER",
                             color = DesignColors.Primary,
-                            fontSize = 10.sp,
-                            fontWeight = FontWeight.ExtraBold,
+                            fontSize = 11.sp,
+                            fontWeight = FontWeight.Bold,
                             modifier = Modifier.padding(horizontal = Spacing.md, vertical = Spacing.xs)
                         )
                     }
@@ -479,17 +440,30 @@ fun HomeScreen(
                     .padding(horizontal = Spacing.lg)
                     .padding(bottom = Spacing.md)
             ) {
-                // Champ de recherche SearchableTextField avec filtrage par ville ou mot-clé
-                SearchableTextField(
+                // Barre de recherche géographique à 3 niveaux (Commune -> Fokontany -> Quartier) avec autocomplétion DB
+                val isAdvancedFilterActive = searchFilter.maxPrice != null ||
+                    searchFilter.propertyType != null ||
+                    searchFilter.transactionType != null ||
+                    searchFilter.minBedrooms != null ||
+                    searchFilter.hasParking != null ||
+                    searchFilter.isLocationFilterActive
+
+                LocationAutocompleteSearchBar(
                     query = searchFilter.query,
+                    selectedCommune = searchFilter.commune,
+                    selectedFokontany = searchFilter.fokontany,
+                    selectedQuartier = searchFilter.quartier,
+                    suggestions = locationSuggestions,
+                    resultsCount = displayProperties.size,
                     onQueryChange = { viewModel.searchByCityOrKeyword(it) },
-                    onClearQuery = { viewModel.updateSearchQuery("") },
+                    onSelectSuggestion = { viewModel.selectLocationSuggestion(it) },
+                    onClearCommune = { viewModel.selectCommune(null) },
+                    onClearFokontany = { viewModel.selectFokontany(null) },
+                    onClearQuartier = { viewModel.selectQuartier(null) },
+                    onClearAllLocation = { viewModel.clearLocationFilters() },
                     onFilterClick = { showFilterSheet = true },
-                    isFilterActive = searchFilter.maxPrice != null || searchFilter.propertyType != null,
-                    placeholderText = "Rechercher par ville ou mot-clé (ex: Antananarivo, piscine...)",
-                    showQuickSuggestions = true,
-                    quickCities = listOf("Antananarivo", "Nosy Be", "Toamasina", "Mahajanga"),
-                    quickKeywords = listOf("Piscine", "Jardin", "Terrasse", "Balcon", "Meublé"),
+                    isFilterActive = isAdvancedFilterActive,
+                    searchFieldTestTag = "home_search_bar",
                     modifier = Modifier.fillMaxWidth()
                 )
 
@@ -523,12 +497,12 @@ fun HomeScreen(
                                     tint = if (isCatSelected) Color.White else MaterialTheme.colorScheme.primary
                                 )
                             },
-                            label = { Text(cat.label, fontSize = 12.sp, fontWeight = if (isCatSelected) FontWeight.Bold else FontWeight.Medium) },
+                            label = { Text(cat.label, fontSize = 12.sp, fontWeight = if (isCatSelected) FontWeight.SemiBold else FontWeight.Medium) },
                             colors = FilterChipDefaults.filterChipColors(
                                 selectedContainerColor = MaterialTheme.colorScheme.primary,
                                 selectedLabelColor = Color.White
                             ),
-                            border = BorderStroke(1.dp, if (isCatSelected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outline.copy(alpha = 0.2f)),
+                            border = madaChipBorder(isCatSelected),
                             shape = RoundedCornerShape(CornerRadius.pill),
                             modifier = Modifier.testTag("home_cat_${cat.name.lowercase()}")
                         )
@@ -562,7 +536,7 @@ fun HomeScreen(
                             selectedContainerColor = DesignColors.Secondary,
                             selectedLabelColor = Color.White
                         ),
-                        border = BorderStroke(1.dp, if (isBudgetActive) DesignColors.Secondary else MaterialTheme.colorScheme.outline.copy(alpha = 0.2f)),
+                        border = madaChipBorder(isBudgetActive),
                         shape = RoundedCornerShape(CornerRadius.pill),
                         modifier = Modifier.testTag("home_filter_chip_budget")
                     )
@@ -583,7 +557,7 @@ fun HomeScreen(
 
                 Spacer(modifier = Modifier.height(Spacing.xs))
 
-                // Ligne 2 : Mode de transaction et Disponibilité (Disponibles, À vendre, À louer, Vendus, Loués, Historique)
+                // Ligne 2 : Mode de transaction et Disponibilité (Disponibles, À vendre, À louer uniquement)
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -591,24 +565,21 @@ fun HomeScreen(
                     horizontalArrangement = Arrangement.spacedBy(Spacing.xs),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    AvailabilityFilter.entries.forEach { avail ->
+                    AvailabilityFilter.publicFilters.forEach { avail ->
                         val isAvailSelected = searchFilter.availability == avail
                         FilterChip(
                             selected = isAvailSelected,
                             onClick = { viewModel.updateAvailability(avail) },
-                            label = { Text(avail.label, fontSize = 11.sp, fontWeight = if (isAvailSelected) FontWeight.Bold else FontWeight.Medium) },
+                            label = { Text(avail.label, fontSize = 11.sp, fontWeight = if (isAvailSelected) FontWeight.SemiBold else FontWeight.Medium) },
                             colors = FilterChipDefaults.filterChipColors(
                                 selectedContainerColor = when (avail) {
                                     AvailabilityFilter.FOR_SALE -> DesignColors.Sale
                                     AvailabilityFilter.FOR_RENT -> DesignColors.Rent
-                                    AvailabilityFilter.SOLD -> DesignColors.Sold
-                                    AvailabilityFilter.RENTED -> DesignColors.Rented
-                                    AvailabilityFilter.HISTORY -> Color(0xFF475569)
                                     else -> MaterialTheme.colorScheme.primary
                                 },
                                 selectedLabelColor = Color.White
                             ),
-                            border = BorderStroke(1.dp, if (isAvailSelected) Color.Transparent else MaterialTheme.colorScheme.outline.copy(alpha = 0.18f)),
+                            border = madaChipBorder(isAvailSelected),
                             shape = RoundedCornerShape(CornerRadius.pill),
                             modifier = Modifier.testTag("home_avail_${avail.name.lowercase()}")
                         )
@@ -707,7 +678,7 @@ fun HomeScreen(
                                     text = slide.badge,
                                     color = Color.White,
                                     fontSize = 10.sp,
-                                    fontWeight = FontWeight.ExtraBold,
+                                    fontWeight = FontWeight.Bold,
                                     letterSpacing = 0.6.sp,
                                     modifier = Modifier.padding(horizontal = Spacing.sm, vertical = 3.dp)
                                 )
@@ -739,7 +710,7 @@ fun HomeScreen(
                                 shape = RoundedCornerShape(CornerRadius.md),
                                 colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.primary),
                                 modifier = Modifier
-                                    .height(38.dp)
+                                    .height(ButtonHeight.compact)
                                     .testTag("slide_cta_${slide.id}")
                             ) {
                                 Icon(
@@ -876,12 +847,12 @@ fun HomeScreen(
                 ) {
                     // Carte Portail Admin
                     Card(
-                        shape = RoundedCornerShape(CornerRadius.md),
+                        shape = RoundedCornerShape(CornerRadius.lg),
                         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-                        border = BorderStroke(1.dp, DesignColors.Primary.copy(alpha = 0.35f)),
-                        elevation = CardDefaults.cardElevation(defaultElevation = Elevation.low),
+                        border = BorderStroke(BorderWidth.hairline, DesignColors.Primary.copy(alpha = 0.35f)),
+                        elevation = CardDefaults.cardElevation(defaultElevation = Elevation.none),
                         modifier = Modifier
-                            .width(180.dp)
+                            .width(184.dp)
                             .clickable {
                                 if (currentUser?.role != UserRole.ADMIN) {
                                     viewModel.login("sophie.bernard@logement-admin.fr", "admin123")
@@ -899,14 +870,14 @@ fun HomeScreen(
                                 Surface(
                                     shape = CircleShape,
                                     color = DesignColors.Primary.copy(alpha = 0.12f),
-                                    modifier = Modifier.size(34.dp)
+                                    modifier = Modifier.size(36.dp)
                                 ) {
                                     Box(contentAlignment = Alignment.Center) {
                                         Icon(
                                             Icons.Default.Security,
                                             contentDescription = null,
                                             tint = DesignColors.Primary,
-                                            modifier = Modifier.size(18.dp)
+                                            modifier = Modifier.size(IconSize.md)
                                         )
                                     }
                                 }
@@ -916,10 +887,10 @@ fun HomeScreen(
                                 ) {
                                     Text(
                                         text = "SUPERVISION",
-                                        fontSize = 8.sp,
-                                        fontWeight = FontWeight.ExtraBold,
+                                        fontSize = 10.sp,
+                                        fontWeight = FontWeight.Bold,
                                         color = DesignColors.Primary,
-                                        modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
+                                        modifier = Modifier.padding(horizontal = 7.dp, vertical = 2.dp)
                                     )
                                 }
                             }
@@ -943,12 +914,12 @@ fun HomeScreen(
 
                     // Carte Espace Propriétaire
                     Card(
-                        shape = RoundedCornerShape(CornerRadius.md),
+                        shape = RoundedCornerShape(CornerRadius.lg),
                         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-                        border = BorderStroke(1.dp, DesignColors.Accent.copy(alpha = 0.35f)),
-                        elevation = CardDefaults.cardElevation(defaultElevation = Elevation.low),
+                        border = BorderStroke(BorderWidth.hairline, DesignColors.Accent.copy(alpha = 0.35f)),
+                        elevation = CardDefaults.cardElevation(defaultElevation = Elevation.none),
                         modifier = Modifier
-                            .width(180.dp)
+                            .width(184.dp)
                             .clickable {
                                 if (currentUser?.role != UserRole.OWNER) {
                                     viewModel.login("claire.martin@proprietaire.fr", "password123")
@@ -966,14 +937,14 @@ fun HomeScreen(
                                 Surface(
                                     shape = CircleShape,
                                     color = DesignColors.Accent.copy(alpha = 0.12f),
-                                    modifier = Modifier.size(34.dp)
+                                    modifier = Modifier.size(36.dp)
                                 ) {
                                     Box(contentAlignment = Alignment.Center) {
                                         Icon(
                                             Icons.Default.HomeWork,
                                             contentDescription = null,
                                             tint = DesignColors.Accent,
-                                            modifier = Modifier.size(18.dp)
+                                            modifier = Modifier.size(IconSize.md)
                                         )
                                     }
                                 }
@@ -983,10 +954,10 @@ fun HomeScreen(
                                 ) {
                                     Text(
                                         text = "BAILLEUR",
-                                        fontSize = 8.sp,
-                                        fontWeight = FontWeight.ExtraBold,
+                                        fontSize = 10.sp,
+                                        fontWeight = FontWeight.Bold,
                                         color = DesignColors.Accent,
-                                        modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
+                                        modifier = Modifier.padding(horizontal = 7.dp, vertical = 2.dp)
                                     )
                                 }
                             }
@@ -1010,12 +981,12 @@ fun HomeScreen(
 
                     // Carte Espace Agent Immobilier
                     Card(
-                        shape = RoundedCornerShape(CornerRadius.md),
+                        shape = RoundedCornerShape(CornerRadius.lg),
                         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-                        border = BorderStroke(1.dp, DesignColors.Secondary.copy(alpha = 0.35f)),
-                        elevation = CardDefaults.cardElevation(defaultElevation = Elevation.low),
+                        border = BorderStroke(BorderWidth.hairline, DesignColors.Secondary.copy(alpha = 0.35f)),
+                        elevation = CardDefaults.cardElevation(defaultElevation = Elevation.none),
                         modifier = Modifier
-                            .width(180.dp)
+                            .width(184.dp)
                             .clickable {
                                 if (currentUser?.role != UserRole.AGENT) {
                                     viewModel.login("marc.lefebvre@agence-horizon.fr", "password123")
@@ -1033,14 +1004,14 @@ fun HomeScreen(
                                 Surface(
                                     shape = CircleShape,
                                     color = DesignColors.Secondary.copy(alpha = 0.12f),
-                                    modifier = Modifier.size(34.dp)
+                                    modifier = Modifier.size(36.dp)
                                 ) {
                                     Box(contentAlignment = Alignment.Center) {
                                         Icon(
                                             Icons.Default.Apartment,
                                             contentDescription = null,
                                             tint = DesignColors.Secondary,
-                                            modifier = Modifier.size(18.dp)
+                                            modifier = Modifier.size(IconSize.md)
                                         )
                                     }
                                 }
@@ -1050,10 +1021,10 @@ fun HomeScreen(
                                 ) {
                                     Text(
                                         text = "AGENCE",
-                                        fontSize = 8.sp,
-                                        fontWeight = FontWeight.ExtraBold,
+                                        fontSize = 10.sp,
+                                        fontWeight = FontWeight.Bold,
                                         color = DesignColors.Secondary,
-                                        modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
+                                        modifier = Modifier.padding(horizontal = 7.dp, vertical = 2.dp)
                                     )
                                 }
                             }
@@ -1133,7 +1104,7 @@ fun HomeScreen(
                             ) {
                                 Text(
                                     text = "OpenStreetMap",
-                                    fontSize = 9.sp,
+                                    fontSize = 10.sp,
                                     fontWeight = FontWeight.Bold,
                                     color = Color.White,
                                     modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
@@ -1231,8 +1202,13 @@ fun HomeScreen(
                 }
             }
         } else {
+            // Affichage 1 colonne sur les écrans mobiles verticaux (< 600dp)
             items(displayProperties, key = { it.property.id }) { item ->
-                Box(modifier = Modifier.padding(horizontal = Spacing.lg, vertical = Spacing.xs)) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = Spacing.lg, vertical = Spacing.xs)
+                ) {
                     PropertyCard(
                         propertyDetails = item,
                         onClick = { viewModel.openPropertyDetail(item.property.id) },
@@ -1243,6 +1219,61 @@ fun HomeScreen(
                                 viewModel.toggleFavorite(item.property.id)
                             }
                         }
+                    )
+                }
+            }
+        }
+        
+        // =====================================================================
+        // FOOTER PROFESSIONNEL MADAIMMO
+        // =====================================================================
+        item {
+            Card(
+                shape = RoundedCornerShape(CornerRadius.lg),
+                colors = CardDefaults.cardColors(
+                    containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f)
+                ),
+                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.12f)),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = Spacing.lg, vertical = Spacing.md)
+                    .testTag("home_footer_card")
+            ) {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(Spacing.lg),
+                    horizontalAlignment = Alignment.CenterHorizontally
+                ) {
+                    com.example.ui.components.MadaImmoLogo(
+                        size = 56.dp,
+                        showContainer = true,
+                        testTag = "footer_logo"
+                    )
+
+                    Spacer(modifier = Modifier.height(Spacing.sm))
+
+                    Text(
+                        text = "MadaImmo",
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.Bold,
+                        color = MaterialTheme.colorScheme.primary
+                    )
+
+                    Text(
+                        text = "Trouvez le bien qui vous ressemble",
+                        style = MaterialTheme.typography.bodySmall,
+                        fontWeight = FontWeight.Medium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+
+                    Spacer(modifier = Modifier.height(Spacing.xs))
+
+                    Text(
+                        text = "Plateforme immobilière à Madagascar • Location & Vente vérifiées",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.75f),
+                        textAlign = androidx.compose.ui.text.style.TextAlign.Center
                     )
                 }
             }
@@ -1260,6 +1291,7 @@ fun HomeScreen(
 
         AlertDialog(
             onDismissRequest = { showBudgetDialog = false },
+            shape = RoundedCornerShape(CornerRadius.xl),
             title = {
                 Text(
                     text = "Définir un budget maximum",
@@ -1287,6 +1319,7 @@ fun HomeScreen(
                                     viewModel.updateMaxPrice(price)
                                     showBudgetDialog = false
                                 },
+                                shape = RoundedCornerShape(CornerRadius.sm),
                                 colors = ButtonDefaults.buttonColors(
                                     containerColor = if (searchFilter.maxPrice == price) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surfaceVariant,
                                     contentColor = if (searchFilter.maxPrice == price) Color.White else MaterialTheme.colorScheme.onSurfaceVariant
@@ -1312,6 +1345,7 @@ fun HomeScreen(
                                     viewModel.updateMaxPrice(price)
                                     showBudgetDialog = false
                                 },
+                                shape = RoundedCornerShape(CornerRadius.sm),
                                 colors = ButtonDefaults.buttonColors(
                                     containerColor = if (searchFilter.maxPrice == price) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surfaceVariant,
                                     contentColor = if (searchFilter.maxPrice == price) Color.White else MaterialTheme.colorScheme.onSurfaceVariant
@@ -1331,6 +1365,8 @@ fun HomeScreen(
                         label = { Text("Montant exact en Ariary (Ar)") },
                         placeholder = { Text("Ex: 2500000") },
                         singleLine = true,
+                        shape = RoundedCornerShape(CornerRadius.md),
+                        colors = madaOutlinedTextFieldColors(),
                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                         modifier = Modifier.fillMaxWidth()
                     )
@@ -1342,7 +1378,8 @@ fun HomeScreen(
                         val parsed = tempCustomPrice.toDoubleOrNull()
                         viewModel.updateMaxPrice(parsed)
                         showBudgetDialog = false
-                    }
+                    },
+                    shape = RoundedCornerShape(CornerRadius.md)
                 ) {
                     Text("Appliquer")
                 }
@@ -1369,7 +1406,8 @@ fun HomeScreen(
                 viewModel.applySearchFilter(newFilter)
                 showFilterSheet = false
             },
-            onDismiss = { showFilterSheet = false }
+            onDismiss = { showFilterSheet = false },
+            locationHierarchyItems = locationHierarchyItems
         )
     }
 
@@ -1377,6 +1415,7 @@ fun HomeScreen(
         val actionName = authRequiredAction!!
         AlertDialog(
             onDismissRequest = { authRequiredAction = null },
+            shape = RoundedCornerShape(CornerRadius.xl),
             icon = {
                 Surface(
                     shape = CircleShape,
@@ -1421,7 +1460,7 @@ fun HomeScreen(
                         },
                         shape = RoundedCornerShape(CornerRadius.md),
                         colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.primary),
-                        modifier = Modifier.fillMaxWidth()
+                        modifier = Modifier.fillMaxWidth().height(ButtonHeight.standard)
                     ) {
                         Text("Se connecter", fontWeight = FontWeight.Bold)
                     }
@@ -1432,7 +1471,7 @@ fun HomeScreen(
                             viewModel.requestAuth("REGISTER")
                         },
                         shape = RoundedCornerShape(CornerRadius.md),
-                        modifier = Modifier.fillMaxWidth()
+                        modifier = Modifier.fillMaxWidth().height(ButtonHeight.standard)
                     ) {
                         Text("Créer un compte", fontWeight = FontWeight.SemiBold)
                     }

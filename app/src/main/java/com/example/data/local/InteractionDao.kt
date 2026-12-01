@@ -42,11 +42,62 @@ interface InteractionDao {
     @Query("SELECT * FROM visit_requests ORDER BY createdAt DESC")
     fun getAllVisits(): Flow<List<VisitRequest>>
 
+    @Query("SELECT * FROM visit_requests WHERE id = :requestId LIMIT 1")
+    suspend fun getVisitById(requestId: Long): VisitRequest?
+
+    @Query("""
+        SELECT COUNT(*) FROM visit_requests
+        WHERE propertyId = :propertyId
+          AND requestedDate = :requestedDate
+          AND requestedTime = :requestedTime
+          AND status IN ('PENDING', 'ACCEPTED')
+          AND id != :excludeVisitId
+    """)
+    suspend fun countConflictingVisits(
+        propertyId: Long,
+        requestedDate: String,
+        requestedTime: String,
+        excludeVisitId: Long = -1L
+    ): Int
+
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun insertVisitRequest(request: VisitRequest): Long
 
-    @Query("UPDATE visit_requests SET status = :status WHERE id = :requestId")
-    suspend fun updateVisitStatus(requestId: Long, status: VisitStatus)
+    @Query("UPDATE visit_requests SET status = :status, updatedAt = :updatedAt WHERE id = :requestId")
+    suspend fun updateVisitStatus(requestId: Long, status: VisitStatus, updatedAt: Long = System.currentTimeMillis())
+
+    @Query("""
+        UPDATE visit_requests
+        SET status = :status,
+            cancellationReason = :cancellationReason,
+            completedNotes = :completedNotes,
+            completedAt = :completedAt,
+            updatedAt = :updatedAt
+        WHERE id = :requestId
+    """)
+    suspend fun updateVisitDetails(
+        requestId: Long,
+        status: VisitStatus,
+        cancellationReason: String,
+        completedNotes: String,
+        completedAt: Long?,
+        updatedAt: Long = System.currentTimeMillis()
+    )
+
+    @Query("""
+        UPDATE visit_requests
+        SET requestedDate = :newDate,
+            requestedTime = :newTime,
+            status = 'PENDING',
+            updatedAt = :updatedAt
+        WHERE id = :requestId
+    """)
+    suspend fun rescheduleVisitSlot(
+        requestId: Long,
+        newDate: String,
+        newTime: String,
+        updatedAt: Long = System.currentTimeMillis()
+    )
 
     @Query("DELETE FROM visit_requests WHERE id = :requestId")
     suspend fun deleteVisitRequest(requestId: Long)
@@ -169,5 +220,116 @@ interface InteractionDao {
 
     @Query("DELETE FROM property_inquiries WHERE id = :inquiryId")
     suspend fun deleteInquiry(inquiryId: Long)
+
+    // ==========================================
+    // Property Alerts (Alertes personnalisées)
+    // ==========================================
+    @Query("SELECT * FROM property_alerts WHERE userId = :userId ORDER BY createdAt DESC")
+    fun getAlertsForUser(userId: Long): Flow<List<com.example.data.model.PropertyAlert>>
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun insertAlert(alert: com.example.data.model.PropertyAlert): Long
+
+    @Query("DELETE FROM property_alerts WHERE id = :alertId")
+    suspend fun deleteAlert(alertId: Long)
+
+    @Query("UPDATE property_alerts SET isActive = :isActive WHERE id = :alertId")
+    suspend fun updateAlertActiveState(alertId: Long, isActive: Boolean)
+
+    // ==========================================
+    // Property Contracts (Contrats et transactions)
+    // ==========================================
+    @Query("SELECT * FROM property_contracts WHERE ownerId = :ownerId ORDER BY createdAt DESC")
+    fun getContractsForOwner(ownerId: Long): Flow<List<com.example.data.model.PropertyContract>>
+
+    @Query("""
+        SELECT pc.* FROM property_contracts pc
+        INNER JOIN properties p ON pc.propertyId = p.id
+        WHERE p.managedByAgentId = :agentId
+        ORDER BY pc.createdAt DESC
+    """)
+    fun getContractsForAgent(agentId: Long): Flow<List<com.example.data.model.PropertyContract>>
+
+    @Query("""
+        SELECT * FROM property_contracts
+        WHERE clientUserId = :userId OR (LOWER(TRIM(clientEmail)) = LOWER(TRIM(:email)) AND :email != '')
+        ORDER BY createdAt DESC
+    """)
+    fun getContractsForClient(userId: Long, email: String): Flow<List<com.example.data.model.PropertyContract>>
+
+    @Query("SELECT * FROM property_contracts ORDER BY createdAt DESC")
+    fun getAllContracts(): Flow<List<com.example.data.model.PropertyContract>>
+
+    @Query("SELECT * FROM property_contracts WHERE id = :contractId LIMIT 1")
+    suspend fun getContractById(contractId: Long): com.example.data.model.PropertyContract?
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun insertContract(contract: com.example.data.model.PropertyContract): Long
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun insertContracts(contracts: List<com.example.data.model.PropertyContract>)
+
+    @Query("UPDATE property_contracts SET status = :status WHERE id = :contractId")
+    suspend fun updateContractStatus(contractId: Long, status: com.example.data.model.ContractStatus)
+
+    @Query("UPDATE property_contracts SET status = :status, completedAt = :completedAt, cancellationReason = :reason WHERE id = :contractId")
+    suspend fun updateContractStatusWithMetadata(
+        contractId: Long,
+        status: com.example.data.model.ContractStatus,
+        completedAt: Long?,
+        reason: String
+    )
+
+    @Query("UPDATE property_contracts SET clientUserId = :clientUserId, clientConfirmedAt = :confirmedAt WHERE id = :contractId")
+    suspend fun markContractConfirmedByClient(contractId: Long, clientUserId: Long, confirmedAt: Long)
+
+    @Query("UPDATE property_contracts SET status = :newStatus WHERE propertyId = :propertyId AND contractType = :contractType AND status = 'ACTIVE'")
+    suspend fun updateContractsStatusForProperty(
+        propertyId: Long,
+        contractType: com.example.data.model.TransactionType,
+        newStatus: com.example.data.model.ContractStatus
+    )
+
+    // ==========================================
+    // Property Change Logs (Historique des modifications)
+    // ==========================================
+    @Query("SELECT * FROM property_change_logs WHERE propertyId = :propertyId ORDER BY timestamp DESC")
+    fun getChangeLogsForProperty(propertyId: Long): Flow<List<com.example.data.model.PropertyChangeLog>>
+
+    @Query("SELECT * FROM property_change_logs WHERE propertyId = :propertyId ORDER BY timestamp DESC")
+    suspend fun getChangeLogsForPropertySync(propertyId: Long): List<com.example.data.model.PropertyChangeLog>
+
+    @Query("SELECT * FROM property_change_logs ORDER BY timestamp DESC LIMIT :limit")
+    fun getRecentChangeLogs(limit: Int = 100): Flow<List<com.example.data.model.PropertyChangeLog>>
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun insertChangeLog(log: com.example.data.model.PropertyChangeLog): Long
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun insertChangeLogs(logs: List<com.example.data.model.PropertyChangeLog>)
+
+    // ==========================================
+    // Madagascar Locations (Localisations Madagascar)
+    // ==========================================
+    @Query("SELECT * FROM madagascar_locations ORDER BY province ASC, region ASC, city ASC")
+    fun getAllLocations(): Flow<List<com.example.data.model.MadagascarLocation>>
+
+    @Query("SELECT * FROM madagascar_locations WHERE LOWER(TRIM(city)) = LOWER(TRIM(:city)) AND LOWER(TRIM(region)) = LOWER(TRIM(:region)) LIMIT 1")
+    suspend fun findLocationByCityAndRegion(city: String, region: String): com.example.data.model.MadagascarLocation?
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun insertLocation(location: com.example.data.model.MadagascarLocation): Long
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun insertLocations(locations: List<com.example.data.model.MadagascarLocation>)
+
+    @androidx.room.Update
+    suspend fun updateLocation(location: com.example.data.model.MadagascarLocation)
+
+    @Query("UPDATE madagascar_locations SET isEnabled = :isEnabled WHERE id = :locationId")
+    suspend fun updateLocationStatus(locationId: Long, isEnabled: Boolean)
+
+    @Query("DELETE FROM madagascar_locations WHERE id = :locationId")
+    suspend fun deleteLocation(locationId: Long)
 }
 

@@ -86,14 +86,21 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import coil.compose.AsyncImage
 import coil.request.ImageRequest
 import com.example.R
+import com.example.data.model.PropertyStatus
 import com.example.data.model.PropertyType
 import com.example.data.model.TransactionType
 import com.example.data.model.UserRole
+import com.example.ui.components.madaChipBorder
+import com.example.ui.components.madaOutlinedTextFieldColors
+import com.example.ui.theme.BorderWidth
+import com.example.ui.theme.ButtonHeight
 import com.example.ui.theme.CornerRadius
 import com.example.ui.theme.DesignColors
 import com.example.ui.theme.Elevation
+import com.example.ui.theme.IconSize
 import com.example.ui.theme.Spacing
 import com.example.ui.viewmodel.MainViewModel
+import com.example.util.LocationSuggestionEngine
 
 val SAMPLE_PHOTOS = listOf(
     "https://images.unsplash.com/photo-1600585154340-be6161a56a0c?auto=format&fit=crop&w=800&q=80",
@@ -114,6 +121,7 @@ fun PublishScreen(
     val editingPropertyImages by viewModel.editingPropertyImages.collectAsStateWithLifecycle()
     val isUploadingPhoto by viewModel.isUploadingPhoto.collectAsStateWithLifecycle()
     val photoUploadError by viewModel.photoUploadError.collectAsStateWithLifecycle()
+    val allLocationHierarchyItems by viewModel.allLocationHierarchyItems.collectAsStateWithLifecycle()
 
     var title by remember { mutableStateOf("") }
     var description by remember { mutableStateOf("") }
@@ -121,8 +129,13 @@ fun PublishScreen(
     var selectedTransaction by remember { mutableStateOf(TransactionType.RENT) }
     var selectedType by remember { mutableStateOf(PropertyType.APARTMENT) }
     var address by remember { mutableStateOf("") }
-    var city by remember { mutableStateOf("Paris") }
-    var district by remember { mutableStateOf("11ème") }
+    var selectedRegion by remember { mutableStateOf("") }
+    var selectedAdminDistrict by remember { mutableStateOf("") }
+    var commune by remember { mutableStateOf("Antananarivo Renivohitra") }
+    var fokontany by remember { mutableStateOf("Ambatobe") }
+    var quartier by remember { mutableStateOf("") }
+    var city by remember { mutableStateOf("Antananarivo") }
+    var district by remember { mutableStateOf("Ambatobe") }
     var areaText by remember { mutableStateOf("65") }
     var bedrooms by remember { mutableIntStateOf(2) }
     var bathrooms by remember { mutableIntStateOf(1) }
@@ -211,6 +224,11 @@ fun PublishScreen(
             address = p.address
             city = p.city
             district = p.district
+            selectedRegion = p.region
+            selectedAdminDistrict = p.adminDistrict
+            commune = p.effectiveCommune
+            fokontany = p.effectiveFokontany
+            quartier = p.effectiveQuartier
             areaText = p.area.toInt().toString()
             bedrooms = p.bedrooms
             bathrooms = p.bathrooms
@@ -397,17 +415,55 @@ fun PublishScreen(
             }
         }
 
+        if (editingProperty?.status == PropertyStatus.REJECTED && !editingProperty?.rejectionReason.isNullOrBlank()) {
+            Card(
+                shape = RoundedCornerShape(CornerRadius.lg),
+                colors = CardDefaults.cardColors(containerColor = DesignColors.ErrorContainer.copy(alpha = 0.8f)),
+                border = BorderStroke(BorderWidth.hairline, DesignColors.Error.copy(alpha = 0.5f)),
+                elevation = CardDefaults.cardElevation(defaultElevation = Elevation.none),
+                modifier = Modifier.fillMaxWidth().testTag("rejected_property_banner")
+            ) {
+                Column(modifier = Modifier.padding(Spacing.md)) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Icon(Icons.Default.Warning, contentDescription = null, tint = DesignColors.Error, modifier = Modifier.size(IconSize.lg))
+                        Spacer(modifier = Modifier.width(Spacing.xs))
+                        Text(
+                            text = "Annonce refusée par l'administrateur",
+                            color = DesignColors.Error,
+                            fontWeight = FontWeight.Bold,
+                            fontSize = 14.sp
+                        )
+                    }
+                    Spacer(modifier = Modifier.height(4.dp))
+                    Text(
+                        text = "Motif communiqué : \"${editingProperty?.rejectionReason}\"",
+                        color = MaterialTheme.colorScheme.onSurface,
+                        fontWeight = FontWeight.Medium,
+                        fontSize = 13.sp
+                    )
+                    Spacer(modifier = Modifier.height(4.dp))
+                    Text(
+                        text = "Veuillez corriger les informations ou visuels mentionnés ci-dessus, puis enregistrez pour soumettre à nouveau l'annonce à la modération.",
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        fontSize = 12.sp
+                    )
+                }
+            }
+        }
+
         if (errorMessage != null) {
             Card(
-                shape = RoundedCornerShape(CornerRadius.md),
+                shape = RoundedCornerShape(CornerRadius.lg),
                 colors = CardDefaults.cardColors(containerColor = DesignColors.ErrorContainer),
+                border = BorderStroke(BorderWidth.hairline, DesignColors.Error.copy(alpha = 0.3f)),
+                elevation = CardDefaults.cardElevation(defaultElevation = Elevation.none),
                 modifier = Modifier.fillMaxWidth()
             ) {
                 Row(
                     modifier = Modifier.padding(Spacing.md),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Icon(Icons.Default.Warning, contentDescription = null, tint = DesignColors.Error)
+                    Icon(Icons.Default.Warning, contentDescription = null, tint = DesignColors.Error, modifier = Modifier.size(IconSize.lg))
                     Spacer(modifier = Modifier.width(Spacing.sm))
                     Text(text = errorMessage!!, color = DesignColors.Error, fontWeight = FontWeight.Medium, fontSize = 13.sp)
                 }
@@ -424,6 +480,8 @@ fun PublishScreen(
                     FilterChip(
                         selected = isSelected,
                         onClick = { selectedTransaction = type },
+                        shape = RoundedCornerShape(CornerRadius.pill),
+                        border = madaChipBorder(isSelected),
                         label = { Text(label, fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium) },
                         colors = FilterChipDefaults.filterChipColors(
                             selectedContainerColor = MaterialTheme.colorScheme.primary,
@@ -443,6 +501,8 @@ fun PublishScreen(
                     FilterChip(
                         selected = isSelected,
                         onClick = { selectedType = pType },
+                        shape = RoundedCornerShape(CornerRadius.pill),
+                        border = madaChipBorder(isSelected),
                         label = { Text(pType.label, fontSize = 12.sp) },
                         colors = FilterChipDefaults.filterChipColors(
                             selectedContainerColor = MaterialTheme.colorScheme.primary,
@@ -510,8 +570,223 @@ fun PublishScreen(
             }
         }
 
-        // Section 3: Localization
-        FormSectionCard(title = "Localisation") {
+        // Section 3: Localization complète (Région -> District -> Commune -> Fokontany -> Quartier + Adresse)
+        FormSectionCard(title = "Localisation à Madagascar (Région, District, Commune, Fokontany)") {
+            val regionSuggestions = remember(allLocationHierarchyItems, selectedRegion) {
+                LocationSuggestionEngine.getRegions(allLocationHierarchyItems)
+                    .filter { selectedRegion.isBlank() || it.contains(selectedRegion, ignoreCase = true) }
+                    .take(8)
+            }
+            val adminDistrictSuggestions = remember(allLocationHierarchyItems, selectedRegion, selectedAdminDistrict) {
+                LocationSuggestionEngine.getDistricts(allLocationHierarchyItems, selectedRegion.ifBlank { null })
+                    .filter { selectedAdminDistrict.isBlank() || it.contains(selectedAdminDistrict, ignoreCase = true) }
+                    .take(8)
+            }
+            val communeSuggestions = remember(allLocationHierarchyItems, selectedRegion, selectedAdminDistrict, commune) {
+                LocationSuggestionEngine.getCommunes(
+                    items = allLocationHierarchyItems,
+                    region = selectedRegion.ifBlank { null },
+                    district = selectedAdminDistrict.ifBlank { null }
+                )
+                    .filter { commune.isBlank() || it.contains(commune, ignoreCase = true) }
+                    .take(8)
+            }
+            val fokontanySuggestions = remember(allLocationHierarchyItems, commune, fokontany) {
+                LocationSuggestionEngine.getFokontany(allLocationHierarchyItems, commune.ifBlank { null })
+                    .filter { fokontany.isBlank() || it.contains(fokontany, ignoreCase = true) }
+                    .take(8)
+            }
+            val quartierSuggestions = remember(allLocationHierarchyItems, commune, fokontany, quartier) {
+                LocationSuggestionEngine.getQuartiers(allLocationHierarchyItems, commune.ifBlank { null }, fokontany.ifBlank { null })
+                    .filter { quartier.isBlank() || it.contains(quartier, ignoreCase = true) }
+                    .take(8)
+            }
+
+            Row(horizontalArrangement = Arrangement.spacedBy(Spacing.sm)) {
+                OutlinedTextField(
+                    value = selectedRegion,
+                    onValueChange = { selectedRegion = it },
+                    label = { Text("Région") },
+                    placeholder = { Text("Ex: Analamanga, Boeny...") },
+                    singleLine = true,
+                    shape = RoundedCornerShape(CornerRadius.md),
+                    colors = outlinedColors(),
+                    modifier = Modifier.weight(1f).testTag("publish_region_input")
+                )
+                OutlinedTextField(
+                    value = selectedAdminDistrict,
+                    onValueChange = { selectedAdminDistrict = it },
+                    label = { Text("District") },
+                    placeholder = { Text("Ex: Mahajanga I, Sambava...") },
+                    singleLine = true,
+                    shape = RoundedCornerShape(CornerRadius.md),
+                    colors = outlinedColors(),
+                    modifier = Modifier.weight(1f).testTag("publish_admin_district_input")
+                )
+            }
+            if (regionSuggestions.isNotEmpty()) {
+                LazyRow(
+                    horizontalArrangement = Arrangement.spacedBy(Spacing.xs),
+                    modifier = Modifier.padding(top = 6.dp)
+                ) {
+                    items(regionSuggestions) { reg ->
+                        val isRegSelected = selectedRegion.equals(reg, ignoreCase = true)
+                        FilterChip(
+                            selected = isRegSelected,
+                            onClick = {
+                                if (isRegSelected) {
+                                    selectedRegion = ""
+                                    selectedAdminDistrict = ""
+                                } else {
+                                    selectedRegion = reg
+                                    selectedAdminDistrict = ""
+                                    val firstDist = LocationSuggestionEngine.getDistricts(allLocationHierarchyItems, reg).firstOrNull()
+                                    if (!firstDist.isNullOrBlank()) selectedAdminDistrict = firstDist
+                                }
+                            },
+                            shape = RoundedCornerShape(CornerRadius.pill),
+                            border = madaChipBorder(isRegSelected),
+                            label = { Text(reg, fontSize = 11.sp) }
+                        )
+                    }
+                }
+            }
+            if (adminDistrictSuggestions.isNotEmpty() && selectedRegion.isNotBlank()) {
+                LazyRow(
+                    horizontalArrangement = Arrangement.spacedBy(Spacing.xs),
+                    modifier = Modifier.padding(top = 4.dp)
+                ) {
+                    items(adminDistrictSuggestions) { dist ->
+                        val isDistSelected = selectedAdminDistrict.equals(dist, ignoreCase = true)
+                        FilterChip(
+                            selected = isDistSelected,
+                            onClick = {
+                                selectedAdminDistrict = dist
+                                val firstCommune = LocationSuggestionEngine.getCommunes(allLocationHierarchyItems, selectedRegion, dist).firstOrNull()
+                                if (!firstCommune.isNullOrBlank()) {
+                                    commune = firstCommune
+                                    city = firstCommune
+                                }
+                            },
+                            shape = RoundedCornerShape(CornerRadius.pill),
+                            border = madaChipBorder(isDistSelected),
+                            label = { Text("Dist. $dist", fontSize = 11.sp) }
+                        )
+                    }
+                }
+            }
+
+            Spacer(modifier = Modifier.height(Spacing.md))
+
+            OutlinedTextField(
+                value = commune,
+                onValueChange = {
+                    commune = it
+                    city = it
+                },
+                label = { Text("Commune *") },
+                placeholder = { Text("Ex: Antananarivo Renivohitra, Sambava...") },
+                singleLine = true,
+                shape = RoundedCornerShape(CornerRadius.md),
+                colors = outlinedColors(),
+                modifier = Modifier.fillMaxWidth().testTag("publish_commune_input")
+            )
+            if (communeSuggestions.isNotEmpty()) {
+                LazyRow(
+                    horizontalArrangement = Arrangement.spacedBy(Spacing.xs),
+                    modifier = Modifier.padding(top = 6.dp)
+                ) {
+                    items(communeSuggestions) { item ->
+                        val isCommuneSelected = commune.equals(item, ignoreCase = true)
+                        FilterChip(
+                            selected = isCommuneSelected,
+                            onClick = {
+                                commune = item
+                                city = item
+                                val match = allLocationHierarchyItems.firstOrNull {
+                                    it.commune.equals(item, ignoreCase = true) && it.region.isNotBlank()
+                                }
+                                if (match != null) {
+                                    selectedRegion = match.region
+                                    if (match.district.isNotBlank()) selectedAdminDistrict = match.district
+                                }
+                            },
+                            shape = RoundedCornerShape(CornerRadius.pill),
+                            border = madaChipBorder(isCommuneSelected),
+                            label = { Text(item, fontSize = 11.sp) }
+                        )
+                    }
+                }
+            }
+
+            Spacer(modifier = Modifier.height(Spacing.md))
+
+            OutlinedTextField(
+                value = fokontany,
+                onValueChange = {
+                    fokontany = it
+                    district = it
+                },
+                label = { Text("Fokontany *") },
+                placeholder = { Text("Ex: Ivandry, Ambatobe, Analakely...") },
+                singleLine = true,
+                shape = RoundedCornerShape(CornerRadius.md),
+                colors = outlinedColors(),
+                modifier = Modifier.fillMaxWidth().testTag("publish_fokontany_input")
+            )
+            if (fokontanySuggestions.isNotEmpty()) {
+                LazyRow(
+                    horizontalArrangement = Arrangement.spacedBy(Spacing.xs),
+                    modifier = Modifier.padding(top = 6.dp)
+                ) {
+                    items(fokontanySuggestions) { item ->
+                        val isFokSelected = fokontany.equals(item, ignoreCase = true)
+                        FilterChip(
+                            selected = isFokSelected,
+                            onClick = {
+                                fokontany = item
+                                district = item
+                            },
+                            shape = RoundedCornerShape(CornerRadius.pill),
+                            border = madaChipBorder(isFokSelected),
+                            label = { Text(item, fontSize = 11.sp) }
+                        )
+                    }
+                }
+            }
+
+            Spacer(modifier = Modifier.height(Spacing.md))
+
+            OutlinedTextField(
+                value = quartier,
+                onValueChange = { quartier = it },
+                label = { Text("Quartier / Lotissement") },
+                placeholder = { Text("Ex: Ambodivoanjo Ivandry, Tanjombato Forello...") },
+                singleLine = true,
+                shape = RoundedCornerShape(CornerRadius.md),
+                colors = outlinedColors(),
+                modifier = Modifier.fillMaxWidth().testTag("publish_quartier_input")
+            )
+            if (quartierSuggestions.isNotEmpty()) {
+                LazyRow(
+                    horizontalArrangement = Arrangement.spacedBy(Spacing.xs),
+                    modifier = Modifier.padding(top = 6.dp)
+                ) {
+                    items(quartierSuggestions) { item ->
+                        val isQSelected = quartier.equals(item, ignoreCase = true)
+                        FilterChip(
+                            selected = isQSelected,
+                            onClick = { quartier = item },
+                            shape = RoundedCornerShape(CornerRadius.pill),
+                            border = madaChipBorder(isQSelected),
+                            label = { Text(item, fontSize = 11.sp) }
+                        )
+                    }
+                }
+            }
+
+            Spacer(modifier = Modifier.height(Spacing.md))
+
             OutlinedTextField(
                 value = address,
                 onValueChange = { address = it },
@@ -520,32 +795,8 @@ fun PublishScreen(
                 singleLine = true,
                 shape = RoundedCornerShape(CornerRadius.md),
                 colors = outlinedColors(),
-                modifier = Modifier.fillMaxWidth()
+                modifier = Modifier.fillMaxWidth().testTag("publish_address_input")
             )
-
-            Spacer(modifier = Modifier.height(Spacing.md))
-
-            Row(horizontalArrangement = Arrangement.spacedBy(Spacing.md)) {
-                OutlinedTextField(
-                    value = city,
-                    onValueChange = { city = it },
-                    label = { Text("Ville *") },
-                    singleLine = true,
-                    shape = RoundedCornerShape(CornerRadius.md),
-                    colors = outlinedColors(),
-                    modifier = Modifier.weight(1f)
-                )
-
-                OutlinedTextField(
-                    value = district,
-                    onValueChange = { district = it },
-                    label = { Text("Quartier ou Arrondissement") },
-                    singleLine = true,
-                    shape = RoundedCornerShape(CornerRadius.md),
-                    colors = outlinedColors(),
-                    modifier = Modifier.weight(1f)
-                )
-            }
         }
 
         // Section 4: Specifications
@@ -651,11 +902,11 @@ fun PublishScreen(
                         colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.primary),
                         modifier = Modifier
                             .weight(1f)
-                            .height(44.dp)
+                            .height(ButtonHeight.standard)
                             .testTag("pick_photos_gallery_btn"),
                         contentPadding = PaddingValues(horizontal = Spacing.xs, vertical = 0.dp)
                     ) {
-                        Icon(Icons.Default.AddPhotoAlternate, contentDescription = null, modifier = Modifier.size(16.dp))
+                        Icon(Icons.Default.AddPhotoAlternate, contentDescription = null, modifier = Modifier.size(IconSize.sm))
                         Spacer(modifier = Modifier.width(4.dp))
                         Text("Galerie", fontWeight = FontWeight.Bold, fontSize = 12.sp)
                     }
@@ -680,11 +931,11 @@ fun PublishScreen(
                         ),
                         modifier = Modifier
                             .weight(1f)
-                            .height(44.dp)
+                            .height(ButtonHeight.standard)
                             .testTag("camera_photo_button"),
                         contentPadding = PaddingValues(horizontal = Spacing.xs, vertical = 0.dp)
                     ) {
-                        Icon(Icons.Default.CameraAlt, contentDescription = null, modifier = Modifier.size(16.dp))
+                        Icon(Icons.Default.CameraAlt, contentDescription = null, modifier = Modifier.size(IconSize.sm))
                         Spacer(modifier = Modifier.width(4.dp))
                         Text("Appareil photo", fontWeight = FontWeight.Bold, fontSize = 12.sp)
                     }
@@ -693,11 +944,11 @@ fun PublishScreen(
                         onClick = { showUrlInput = !showUrlInput },
                         shape = RoundedCornerShape(CornerRadius.md),
                         modifier = Modifier
-                            .height(44.dp)
+                            .height(ButtonHeight.standard)
                             .testTag("toggle_custom_url_btn"),
                         contentPadding = PaddingValues(horizontal = Spacing.sm, vertical = 0.dp)
                     ) {
-                        Icon(Icons.Default.AddLink, contentDescription = null, modifier = Modifier.size(16.dp))
+                        Icon(Icons.Default.AddLink, contentDescription = null, modifier = Modifier.size(IconSize.sm))
                         Spacer(modifier = Modifier.width(2.dp))
                         Text(if (showUrlInput) "Fermer" else "URL", fontSize = 12.sp)
                     }
@@ -784,8 +1035,9 @@ fun PublishScreen(
                             onValueChange = { customImageUrl = it },
                             placeholder = { Text("https://exemple.com/photo.jpg", fontSize = 12.sp) },
                             singleLine = true,
+                            colors = outlinedColors(),
                             modifier = Modifier.weight(1f),
-                            shape = RoundedCornerShape(CornerRadius.sm)
+                            shape = RoundedCornerShape(CornerRadius.md)
                         )
                         Button(
                             onClick = {
@@ -795,10 +1047,10 @@ fun PublishScreen(
                                     showUrlInput = false
                                 }
                             },
-                            shape = RoundedCornerShape(CornerRadius.sm),
-                            modifier = Modifier.testTag("add_custom_image_url_btn")
+                            shape = RoundedCornerShape(CornerRadius.md),
+                            modifier = Modifier.height(ButtonHeight.standard).testTag("add_custom_image_url_btn")
                         ) {
-                            Text("Ajouter", fontSize = 12.sp)
+                            Text("Ajouter", fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
                         }
                     }
                 }
@@ -863,7 +1115,7 @@ fun PublishScreen(
                                                 ) {
                                                     Icon(Icons.Default.Star, contentDescription = null, tint = Color.White, modifier = Modifier.size(12.dp))
                                                     Spacer(modifier = Modifier.width(2.dp))
-                                                    Text("Principale", color = Color.White, fontSize = 9.sp, fontWeight = FontWeight.Bold)
+                                                    Text("Principale", color = Color.White, fontSize = 10.sp, fontWeight = FontWeight.Bold)
                                                 }
                                             }
                                         }
@@ -881,7 +1133,7 @@ fun PublishScreen(
                                                 ) {
                                                     Icon(Icons.Default.CameraAlt, contentDescription = null, tint = Color.White, modifier = Modifier.size(10.dp))
                                                     Spacer(modifier = Modifier.width(2.dp))
-                                                    Text("Appareil", color = Color.White, fontSize = 8.sp, fontWeight = FontWeight.Medium)
+                                                    Text("Appareil", color = Color.White, fontSize = 10.sp, fontWeight = FontWeight.Medium)
                                                 }
                                             }
                                         }
@@ -990,6 +1242,11 @@ fun PublishScreen(
                         val area = areaText.toDoubleOrNull() ?: 50.0
                         val validPrimaryIndex = primaryImageIndex.coerceIn(0, (selectedImages.size - 1).coerceAtLeast(0))
                         isSaving = true
+                        val resolvedCommune = commune.trim().ifBlank { city.trim().ifBlank { "Antananarivo Renivohitra" } }
+                        val resolvedFokontany = fokontany.trim().ifBlank { district.trim().ifBlank { "Ambatobe" } }
+                        val resolvedQuartier = quartier.trim().ifBlank { resolvedFokontany }
+                        val resolvedCity = resolvedCommune
+                        val resolvedDistrict = resolvedFokontany
                         viewModel.saveEditedProperty(
                             propertyId = editingProperty!!.id,
                             title = title,
@@ -997,9 +1254,14 @@ fun PublishScreen(
                             price = price,
                             propertyType = selectedType,
                             transactionType = selectedTransaction,
-                            address = address,
-                            city = city,
-                            district = district,
+                            address = address.ifBlank { resolvedQuartier },
+                            city = resolvedCity,
+                            district = resolvedDistrict,
+                            commune = resolvedCommune,
+                            fokontany = resolvedFokontany,
+                            quartier = resolvedQuartier,
+                            region = selectedRegion.trim(),
+                            adminDistrict = selectedAdminDistrict.trim(),
                             area = area,
                             bedrooms = bedrooms,
                             bathrooms = bathrooms,
@@ -1015,7 +1277,7 @@ fun PublishScreen(
                     colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.primary),
                     modifier = Modifier
                         .fillMaxWidth()
-                        .height(50.dp)
+                        .height(ButtonHeight.large)
                         .testTag("save_edited_property_btn")
                 ) {
                     if (isSaving) {
@@ -1038,7 +1300,7 @@ fun PublishScreen(
                         shape = RoundedCornerShape(CornerRadius.md),
                         modifier = Modifier
                             .weight(1f)
-                            .height(46.dp)
+                            .height(ButtonHeight.standard)
                             .testTag("cancel_edit_btn")
                     ) {
                         Text("Annuler", fontWeight = FontWeight.SemiBold, fontSize = 13.sp)
@@ -1047,14 +1309,14 @@ fun PublishScreen(
                     OutlinedButton(
                         onClick = { showDeleteConfirmationDialog = true },
                         shape = RoundedCornerShape(CornerRadius.md),
-                        border = BorderStroke(1.dp, DesignColors.Error.copy(alpha = 0.6f)),
+                        border = BorderStroke(BorderWidth.hairline, DesignColors.Error.copy(alpha = 0.6f)),
                         colors = ButtonDefaults.outlinedButtonColors(contentColor = DesignColors.Error),
                         modifier = Modifier
                             .weight(1f)
-                            .height(46.dp)
+                            .height(ButtonHeight.standard)
                             .testTag("delete_property_btn")
                     ) {
-                        Icon(Icons.Default.Delete, contentDescription = null, modifier = Modifier.size(16.dp))
+                        Icon(Icons.Default.Delete, contentDescription = null, modifier = Modifier.size(IconSize.sm))
                         Spacer(modifier = Modifier.width(4.dp))
                         Text("Supprimer", fontWeight = FontWeight.Bold, fontSize = 13.sp)
                     }
@@ -1074,18 +1336,32 @@ fun PublishScreen(
                         val price = priceText.toDoubleOrNull() ?: 1200.0
                         val area = areaText.toDoubleOrNull() ?: 60.0
                         val validPrimaryIndex = primaryImageIndex.coerceIn(0, (selectedImages.size - 1).coerceAtLeast(0))
+                        val resolvedCommune = commune.trim().ifBlank { city.trim().ifBlank { "Antananarivo Renivohitra" } }
+                        val resolvedFokontany = fokontany.trim().ifBlank { district.trim().ifBlank { "Ambatobe" } }
+                        val resolvedQuartier = quartier.trim().ifBlank { resolvedFokontany }
+                        val (resolvedLat, resolvedLon) = LocationSuggestionEngine.resolveCoordinatesForLocation(
+                            items = allLocationHierarchyItems,
+                            commune = resolvedCommune,
+                            district = selectedAdminDistrict,
+                            region = selectedRegion
+                        )
                         isSaving = true
                         viewModel.publishProperty(
                             title = title,
-                            description = description.ifBlank { "Charmant logement situé à $city." },
+                            description = description.ifBlank { "Charmant logement situé à $resolvedFokontany, $resolvedCommune." },
                             price = price,
                             propertyType = selectedType,
                             transactionType = selectedTransaction,
-                            address = address.ifBlank { "Rue principale" },
-                            city = city,
-                            district = district,
-                            latitude = 48.8566,
-                            longitude = 2.3522,
+                            address = address.ifBlank { resolvedQuartier },
+                            city = resolvedCommune,
+                            district = resolvedFokontany,
+                            commune = resolvedCommune,
+                            fokontany = resolvedFokontany,
+                            quartier = resolvedQuartier,
+                            region = selectedRegion.trim(),
+                            adminDistrict = selectedAdminDistrict.trim(),
+                            latitude = resolvedLat,
+                            longitude = resolvedLon,
                             area = area,
                             bedrooms = bedrooms,
                             bathrooms = bathrooms,
@@ -1100,7 +1376,7 @@ fun PublishScreen(
                     shape = RoundedCornerShape(CornerRadius.md),
                     modifier = Modifier
                         .weight(1f)
-                        .height(50.dp)
+                        .height(ButtonHeight.large)
                         .testTag("save_draft_btn")
                 ) {
                     Text("Brouillon", fontWeight = FontWeight.SemiBold, fontSize = 13.sp)
@@ -1130,18 +1406,32 @@ fun PublishScreen(
 
                         val isLand = selectedType == PropertyType.LAND
                         val validPrimaryIndex = primaryImageIndex.coerceIn(0, (selectedImages.size - 1).coerceAtLeast(0))
+                        val resolvedCommune = commune.trim().ifBlank { city.trim().ifBlank { "Antananarivo Renivohitra" } }
+                        val resolvedFokontany = fokontany.trim().ifBlank { district.trim().ifBlank { "Ambatobe" } }
+                        val resolvedQuartier = quartier.trim().ifBlank { resolvedFokontany }
+                        val (resolvedLat, resolvedLon) = LocationSuggestionEngine.resolveCoordinatesForLocation(
+                            items = allLocationHierarchyItems,
+                            commune = resolvedCommune,
+                            district = selectedAdminDistrict,
+                            region = selectedRegion
+                        )
                         isSaving = true
                         viewModel.publishProperty(
                             title = title,
-                            description = description.ifBlank { "Magnifique logement lumineux et idéalement situé à $city." },
+                            description = description.ifBlank { "Magnifique logement lumineux et idéalement situé à $resolvedFokontany, $resolvedCommune." },
                             price = price,
                             propertyType = selectedType,
                             transactionType = selectedTransaction,
-                            address = address.ifBlank { "Avenue des Fleurs" },
-                            city = city,
-                            district = district,
-                            latitude = 48.8566,
-                            longitude = 2.3522,
+                            address = address.ifBlank { resolvedQuartier },
+                            city = resolvedCommune,
+                            district = resolvedFokontany,
+                            commune = resolvedCommune,
+                            fokontany = resolvedFokontany,
+                            quartier = resolvedQuartier,
+                            region = selectedRegion.trim(),
+                            adminDistrict = selectedAdminDistrict.trim(),
+                            latitude = resolvedLat,
+                            longitude = resolvedLon,
                             area = area,
                             bedrooms = if (isLand) 0 else bedrooms,
                             bathrooms = if (isLand) 0 else bathrooms,
@@ -1157,7 +1447,7 @@ fun PublishScreen(
                     colors = ButtonDefaults.buttonColors(containerColor = DesignColors.Secondary),
                     modifier = Modifier
                         .weight(1.4f)
-                        .height(50.dp)
+                        .height(ButtonHeight.large)
                         .testTag("submit_publish_btn")
                 ) {
                     if (isSaving) {
@@ -1171,7 +1461,7 @@ fun PublishScreen(
                             fontSize = 13.sp
                         )
                         if (isApprovedOrAdmin && !isSaving) {
-                            Text("Visible en ligne immédiatement", fontSize = 9.sp, color = Color.White.copy(alpha = 0.85f))
+                            Text("Visible en ligne immédiatement", fontSize = 10.sp, color = Color.White.copy(alpha = 0.85f))
                         }
                     }
                 }
@@ -1186,6 +1476,7 @@ fun PublishScreen(
         val propToDelete = editingProperty!!
         androidx.compose.material3.AlertDialog(
             onDismissRequest = { showDeleteConfirmationDialog = false },
+            shape = RoundedCornerShape(CornerRadius.xl),
             icon = {
                 Surface(
                     shape = CircleShape,
@@ -1249,8 +1540,8 @@ private fun FormSectionCard(
     Card(
         shape = RoundedCornerShape(CornerRadius.lg),
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.18f)),
-        elevation = CardDefaults.cardElevation(defaultElevation = Elevation.low),
+        border = BorderStroke(BorderWidth.hairline, MaterialTheme.colorScheme.outline.copy(alpha = 0.14f)),
+        elevation = CardDefaults.cardElevation(defaultElevation = Elevation.none),
         modifier = Modifier.fillMaxWidth()
     ) {
         Column(modifier = Modifier.padding(Spacing.lg)) {
@@ -1267,9 +1558,4 @@ private fun FormSectionCard(
 }
 
 @Composable
-private fun outlinedColors() = OutlinedTextFieldDefaults.colors(
-    focusedBorderColor = MaterialTheme.colorScheme.primary,
-    unfocusedBorderColor = MaterialTheme.colorScheme.outline.copy(alpha = 0.3f),
-    focusedContainerColor = MaterialTheme.colorScheme.surface,
-    unfocusedContainerColor = MaterialTheme.colorScheme.surface
-)
+private fun outlinedColors() = madaOutlinedTextFieldColors()

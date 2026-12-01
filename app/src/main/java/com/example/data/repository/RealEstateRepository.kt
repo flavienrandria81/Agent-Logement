@@ -4,18 +4,42 @@ import android.content.Context
 import com.example.data.auth.ForbiddenException
 import com.example.data.auth.ServerSecurityManager
 import com.example.data.auth.UnauthorizedException
+import com.example.data.geo.GeoApiSyncResult
+import com.example.data.geo.GeoImportSummary
+import com.example.data.geo.LocalizationApiService
+import com.example.data.geo.MadagascarLocalizationImporter
+import com.example.data.legal.LegalDocumentSecurityValidator
+import com.example.data.legal.LegalDossierRepository
+import androidx.room.withTransaction
 import com.example.data.local.AppDatabase
 import com.example.data.local.DatabaseInitializer
+import com.example.data.local.GeoDao
 import com.example.data.local.InteractionDao
+import com.example.data.local.LegalDocumentDao
 import com.example.data.local.PropertyDao
 import com.example.data.local.SecurityDao
 import com.example.data.local.UserDao
+import java.io.File
 import com.example.data.model.Agency
 import com.example.data.model.Conversation
 import com.example.data.model.ConversationParticipant
 import com.example.data.model.ConversationWithDetails
 import com.example.data.model.Favorite
+import com.example.data.model.GeoCommune
+import com.example.data.model.GeoCoverageStats
+import com.example.data.model.GeoDistrict
+import com.example.data.model.GeoFokontany
+import com.example.data.model.GeoQuartier
+import com.example.data.model.GeoRegion
+import com.example.data.model.GeoSyncMetadata
 import com.example.data.model.Message
+import com.example.data.model.AccountStatus
+import com.example.data.model.ContractStatus
+import com.example.data.model.LocationHierarchyItem
+import com.example.data.model.MadagascarLocation
+import com.example.data.model.PropertyAlert
+import com.example.data.model.PropertyChangeLog
+import com.example.data.model.PropertyContract
 import com.example.data.model.Notification
 import com.example.data.model.NotificationType
 import com.example.data.model.Property
@@ -40,6 +64,7 @@ import com.example.data.model.UserRole
 import com.example.data.model.VisitRequest
 import com.example.data.model.VisitRequestWithDetails
 import com.example.data.model.VisitStatus
+import com.example.util.LocationSuggestionEngine
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
@@ -53,17 +78,40 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
 class RealEstateRepository(context: Context) {
-    private val database = AppDatabase.getDatabase(context)
+    private val appContext = context.applicationContext
+    private val database = AppDatabase.getDatabase(appContext)
     private val userDao: UserDao = database.userDao()
     private val propertyDao: PropertyDao = database.propertyDao()
     private val interactionDao: InteractionDao = database.interactionDao()
+    private val geoDao: GeoDao = database.geoDao()
+    private val legalDocumentDao: LegalDocumentDao = database.legalDocumentDao()
     val securityDao: SecurityDao = database.securityDao()
 
     val securityManager: ServerSecurityManager = ServerSecurityManager(userDao, securityDao)
     val propertyRepository: PropertyRepository = PropertyRepository(propertyDao, userDao, interactionDao)
+    val legalDossierRepository: LegalDossierRepository = LegalDossierRepository(
+        userDao = userDao,
+        propertyDao = propertyDao,
+        interactionDao = interactionDao,
+        securityDao = securityDao,
+        legalDocumentDao = legalDocumentDao,
+        privateStorageRootDir = File(appContext.filesDir, LegalDocumentSecurityValidator.PRIVATE_DOCS_DIR_NAME)
+    )
+    val propertyLifecycleRepository: PropertyLifecycleRepository = PropertyLifecycleRepository(
+        userDao = userDao,
+        propertyDao = propertyDao,
+        interactionDao = interactionDao,
+        securityDao = securityDao,
+        runInTransaction = { block -> database.withTransaction { block() } }
+    )
+    val financeAndContractRepository: FinanceAndContractRepository = FinanceAndContractRepository(database)
+    val identityVerificationRepository: IdentityVerificationRepository = IdentityVerificationRepository(appContext, database)
 
     suspend fun ensureDatabaseReady() = withContext(Dispatchers.IO) {
         DatabaseInitializer.seedDatabaseIfEmpty(database)
+        DatabaseInitializer.ensureExtensionSeedData(database)
+        legalDossierRepository.ensureCategoriesSeeded()
+        MadagascarLocalizationImporter.importBundledAssetIfNeeded(appContext, database)
     }
 
     // Users
@@ -214,6 +262,9 @@ class RealEstateRepository(context: Context) {
     // Filter properties
     fun searchProperties(
         query: String? = null,
+        commune: String? = null,
+        fokontany: String? = null,
+        quartier: String? = null,
         category: PropertyCategory = PropertyCategory.ALL,
         availability: AvailabilityFilter = AvailabilityFilter.AVAILABLE,
         propertyType: PropertyType? = null,
@@ -221,9 +272,13 @@ class RealEstateRepository(context: Context) {
         status: PropertyStatus? = null,
         maxPrice: Double? = null,
         minBedrooms: Int? = null,
-        hasParking: Boolean? = null
+        hasParking: Boolean? = null,
+        publicOnly: Boolean = true
     ): Flow<List<PropertyWithDetails>> {
         val cleanQuery = if (query.isNullOrBlank()) null else query.trim()
+        val cleanCommune = if (commune.isNullOrBlank()) null else commune.trim()
+        val cleanFokontany = if (fokontany.isNullOrBlank()) null else fokontany.trim()
+        val cleanQuartier = if (quartier.isNullOrBlank()) null else quartier.trim()
         val categoryKey = when (category) {
             PropertyCategory.ALL -> null
             PropertyCategory.HOUSES -> "HOUSES"
@@ -238,20 +293,27 @@ class RealEstateRepository(context: Context) {
             else -> transactionType
         }
 
-        val effectiveStatus = when (availability) {
-            AvailabilityFilter.AVAILABLE, AvailabilityFilter.FOR_SALE, AvailabilityFilter.FOR_RENT -> PropertyStatus.PUBLISHED
-            AvailabilityFilter.SOLD -> PropertyStatus.SOLD
-            AvailabilityFilter.RENTED -> PropertyStatus.RENTED
-            AvailabilityFilter.ALL -> status
-            AvailabilityFilter.HISTORY -> null
+        val effectiveStatus = if (publicOnly) {
+            PropertyStatus.PUBLISHED
+        } else {
+            when (availability) {
+                AvailabilityFilter.AVAILABLE, AvailabilityFilter.FOR_SALE, AvailabilityFilter.FOR_RENT -> PropertyStatus.PUBLISHED
+                AvailabilityFilter.SOLD -> PropertyStatus.SOLD
+                AvailabilityFilter.RENTED -> PropertyStatus.RENTED
+                AvailabilityFilter.ALL -> status
+                AvailabilityFilter.HISTORY -> null
+            }
         }
 
-        val isHistory = availability == AvailabilityFilter.HISTORY
-        val allowAny = availability == AvailabilityFilter.ALL && status == null
+        val isHistory = !publicOnly && availability == AvailabilityFilter.HISTORY
+        val allowAny = !publicOnly && availability == AvailabilityFilter.ALL && status == null
 
         return combine(
             propertyDao.filterProperties(
                 city = cleanQuery,
+                commune = cleanCommune,
+                fokontany = cleanFokontany,
+                quartier = cleanQuartier,
                 category = categoryKey,
                 type = propertyType,
                 transaction = effectiveTransaction,
@@ -281,6 +343,76 @@ class RealEstateRepository(context: Context) {
         }.flowOn(Dispatchers.IO)
     }
 
+    /**
+     * Récupère dynamiquement la hiérarchie complète de Madagascar (Région -> District -> Commune -> Fokontany -> Quartier)
+     * fusionnée avec les compteurs réels d'annonces enregistrées dans Room.
+     */
+    fun getLocationHierarchy(
+        availability: AvailabilityFilter = AvailabilityFilter.AVAILABLE,
+        status: PropertyStatus? = null,
+        publicOnly: Boolean = true
+    ): Flow<List<LocationHierarchyItem>> {
+        val effectiveStatus = if (publicOnly) {
+            PropertyStatus.PUBLISHED
+        } else {
+            when (availability) {
+                AvailabilityFilter.AVAILABLE, AvailabilityFilter.FOR_SALE, AvailabilityFilter.FOR_RENT -> PropertyStatus.PUBLISHED
+                AvailabilityFilter.SOLD -> PropertyStatus.SOLD
+                AvailabilityFilter.RENTED -> PropertyStatus.RENTED
+                AvailabilityFilter.ALL -> status
+                AvailabilityFilter.HISTORY -> null
+            }
+        }
+        val isHistory = !publicOnly && availability == AvailabilityFilter.HISTORY
+        val allowAny = !publicOnly && availability == AvailabilityFilter.ALL && status == null
+        return combine(
+            geoDao.getAllFlatGeoLocations(),
+            propertyDao.getLocationHierarchy(
+                status = effectiveStatus,
+                isHistory = isHistory,
+                allowAnyStatus = allowAny
+            )
+        ) { geoRows, propHierarchy ->
+            LocationSuggestionEngine.mergeCatalogWithPropertyCounts(geoRows, propHierarchy)
+        }.flowOn(Dispatchers.IO)
+    }
+
+    fun getAllLocationHierarchy(): Flow<List<LocationHierarchyItem>> {
+        return combine(
+            geoDao.getAllFlatGeoLocations(),
+            propertyDao.getLocationHierarchy(
+                status = null,
+                isHistory = false,
+                allowAnyStatus = true
+            )
+        ) { geoRows, propHierarchy ->
+            LocationSuggestionEngine.mergeCatalogWithPropertyCounts(geoRows, propHierarchy)
+        }.flowOn(Dispatchers.IO)
+    }
+
+    private suspend fun resolveRegionAndDistrict(
+        communeName: String,
+        providedRegion: String,
+        providedDistrict: String
+    ): Pair<String, String> {
+        var resolvedRegion = providedRegion.trim()
+        var resolvedDistrict = providedDistrict.trim()
+        if (resolvedRegion.isNotBlank() && resolvedDistrict.isNotBlank()) {
+            return resolvedRegion to resolvedDistrict
+        }
+        val matchedCommune = geoDao.findCommuneByName(communeName)
+        if (matchedCommune != null) {
+            val dist = geoDao.getAllDistrictsSync().firstOrNull { it.id == matchedCommune.districtId }
+            if (dist != null) {
+                if (resolvedDistrict.isBlank()) resolvedDistrict = dist.name
+                if (resolvedRegion.isBlank()) {
+                    val reg = geoDao.getRegionById(dist.regionId)
+                    if (reg != null) resolvedRegion = reg.name
+                }
+            }
+        }
+        return resolvedRegion to resolvedDistrict
+    }
 
     // Creation & Update with Permissions
     suspend fun createProperty(
@@ -293,6 +425,11 @@ class RealEstateRepository(context: Context) {
         address: String,
         city: String,
         district: String,
+        commune: String = city,
+        fokontany: String = district,
+        quartier: String = address,
+        region: String = "",
+        adminDistrict: String = "",
         latitude: Double,
         longitude: Double,
         area: Double,
@@ -317,13 +454,19 @@ class RealEstateRepository(context: Context) {
             user.role == UserRole.ADMIN -> {
                 if (submitForValidation) PropertyStatus.PUBLISHED else PropertyStatus.DRAFT
             }
-            user.isApproved -> {
-                if (submitForValidation) PropertyStatus.PUBLISHED else PropertyStatus.DRAFT
-            }
             else -> {
                 if (submitForValidation) PropertyStatus.PENDING else PropertyStatus.DRAFT
             }
         }
+
+        val resolvedCommune = commune.trim().ifBlank { city.trim() }
+        val resolvedFokontany = fokontany.trim().ifBlank { district.trim() }
+        val resolvedQuartier = quartier.trim().ifBlank { address.trim() }
+        val (resolvedRegion, resolvedAdminDistrict) = resolveRegionAndDistrict(
+            communeName = resolvedCommune,
+            providedRegion = region,
+            providedDistrict = adminDistrict
+        )
 
         val property = Property(
             ownerId = if (user.role == UserRole.OWNER) userId else userId,
@@ -335,8 +478,13 @@ class RealEstateRepository(context: Context) {
             transactionType = transactionType,
             status = initialStatus,
             address = address,
-            city = city,
-            district = district,
+            city = city.ifBlank { resolvedCommune },
+            district = district.ifBlank { resolvedFokontany },
+            commune = resolvedCommune,
+            fokontany = resolvedFokontany,
+            quartier = resolvedQuartier,
+            region = resolvedRegion,
+            adminDistrict = resolvedAdminDistrict,
             latitude = latitude,
             longitude = longitude,
             area = area,
@@ -375,6 +523,11 @@ class RealEstateRepository(context: Context) {
         address: String,
         city: String,
         district: String,
+        commune: String = city,
+        fokontany: String = district,
+        quartier: String = address,
+        region: String = "",
+        adminDistrict: String = "",
         area: Double,
         bedrooms: Int,
         bathrooms: Int,
@@ -402,15 +555,23 @@ class RealEstateRepository(context: Context) {
 
         val newStatus = when {
             user.role == UserRole.ADMIN -> {
-                if (existing.status == PropertyStatus.DRAFT && submitForValidation) PropertyStatus.PUBLISHED
-                else if (existing.status == PropertyStatus.PENDING && submitForValidation) PropertyStatus.PUBLISHED
+                if ((existing.status == PropertyStatus.DRAFT || existing.status == PropertyStatus.PENDING || existing.status == PropertyStatus.REJECTED) && submitForValidation) PropertyStatus.PUBLISHED
                 else existing.status
             }
             existing.status == PropertyStatus.PUBLISHED -> PropertyStatus.PUBLISHED
-            user.isApproved && submitForValidation -> PropertyStatus.PUBLISHED
+            (existing.status == PropertyStatus.REJECTED || existing.status == PropertyStatus.DRAFT) && submitForValidation -> PropertyStatus.PENDING
             submitForValidation -> PropertyStatus.PENDING
             else -> existing.status
         }
+
+        val resolvedCommune = commune.trim().ifBlank { city.trim() }
+        val resolvedFokontany = fokontany.trim().ifBlank { district.trim() }
+        val resolvedQuartier = quartier.trim().ifBlank { address.trim() }
+        val (resolvedRegion, resolvedAdminDistrict) = resolveRegionAndDistrict(
+            communeName = resolvedCommune,
+            providedRegion = region.ifBlank { existing.region },
+            providedDistrict = adminDistrict.ifBlank { existing.adminDistrict }
+        )
 
         val updated = existing.copy(
             title = title,
@@ -419,9 +580,15 @@ class RealEstateRepository(context: Context) {
             propertyType = propertyType,
             transactionType = transactionType,
             status = newStatus,
+            rejectionReason = if (newStatus == PropertyStatus.PENDING || newStatus == PropertyStatus.PUBLISHED) null else existing.rejectionReason,
             address = address,
-            city = city,
-            district = district,
+            city = city.ifBlank { resolvedCommune },
+            district = district.ifBlank { resolvedFokontany },
+            commune = resolvedCommune,
+            fokontany = resolvedFokontany,
+            quartier = resolvedQuartier,
+            region = resolvedRegion,
+            adminDistrict = resolvedAdminDistrict,
             area = area,
             bedrooms = bedrooms,
             bathrooms = bathrooms,
@@ -447,46 +614,69 @@ class RealEstateRepository(context: Context) {
     suspend fun updatePropertyStatus(
         userId: Long,
         propertyId: Long,
-        newStatus: PropertyStatus
+        newStatus: PropertyStatus,
+        rejectionReason: String? = null
     ): Result<Unit> = withContext(Dispatchers.IO) {
         val user = userDao.getUserByIdSync(userId) ?: return@withContext Result.failure(Exception("Utilisateur non trouvé"))
         val property = propertyDao.getPropertyByIdSync(propertyId) ?: return@withContext Result.failure(Exception("Bien introuvable"))
 
-        // Permissions rule:
-        // ADMIN can publish/reject/archive/rent/sell
-        // OWNER/AGENT can submit (PENDING), mark RENTED, SOLD, DRAFT, ARCHIVED, or republish (PUBLISHED) if approved
-        // USER cannot change status
+        // Règle stricte de sécurité backend :
+        // - Seul ADMIN peut APPROUVER (PUBLISHED) ou REFUSER (REJECTED) une annonce
+        // - OWNER/AGENT peuvent soumettre (PENDING), repasser en brouillon (DRAFT), archiver (ARCHIVED) ou marquer finalisé (SOLD, RENTED)
+        // - Un OWNER ou AGENT ne peut JAMAIS s'auto-approuver ou basculer son annonce en PUBLISHED
         val isAllowed = when (user.role) {
             UserRole.ADMIN -> true
             UserRole.OWNER -> {
-                property.ownerId == userId && (
-                    newStatus in listOf(PropertyStatus.PENDING, PropertyStatus.DRAFT, PropertyStatus.RENTED, PropertyStatus.SOLD, PropertyStatus.ARCHIVED) ||
-                    (newStatus == PropertyStatus.PUBLISHED && user.isApproved)
+                property.ownerId == userId && newStatus in listOf(
+                    PropertyStatus.PENDING,
+                    PropertyStatus.DRAFT,
+                    PropertyStatus.RENTED,
+                    PropertyStatus.SOLD,
+                    PropertyStatus.ARCHIVED
                 )
             }
             UserRole.AGENT -> {
-                property.managedByAgentId == userId && (
-                    newStatus in listOf(PropertyStatus.PENDING, PropertyStatus.DRAFT, PropertyStatus.RENTED, PropertyStatus.SOLD, PropertyStatus.ARCHIVED) ||
-                    (newStatus == PropertyStatus.PUBLISHED && user.isApproved)
+                property.managedByAgentId == userId && newStatus in listOf(
+                    PropertyStatus.PENDING,
+                    PropertyStatus.DRAFT,
+                    PropertyStatus.RENTED,
+                    PropertyStatus.SOLD,
+                    PropertyStatus.ARCHIVED
                 )
             }
             UserRole.USER -> false
         }
 
         if (!isAllowed) {
-            return@withContext Result.failure(Exception("Permission refusée pour changer ce statut"))
+            return@withContext Result.failure(Exception("Action non autorisée : seul un administrateur peut approuver ou refuser une annonce"))
         }
 
-        propertyDao.updatePropertyStatus(propertyId, newStatus)
+        if (property.status == PropertyStatus.SOLD && newStatus == PropertyStatus.PUBLISHED) {
+            return@withContext Result.failure(IllegalStateException("Un bien vendu ne peut pas être republié automatiquement."))
+        }
 
-        // Notification if Admin approved/rejected
+        val reasonToSave = if (newStatus == PropertyStatus.REJECTED) rejectionReason else null
+        propertyDao.updatePropertyStatus(propertyId, newStatus, reasonToSave)
+
+        // Notification envoyée au propriétaire et à l'agent après modération ADMIN
         if (user.role == UserRole.ADMIN) {
-            val title = if (newStatus == PropertyStatus.PUBLISHED) "Annonce validée !" else "Statut de votre annonce mis à jour"
-            val msg = if (newStatus == PropertyStatus.PUBLISHED) {
-                "Votre annonce '${property.title}' a été validée par la modération et est maintenant visible."
-            } else {
-                "Le statut de votre annonce '${property.title}' est désormais : ${newStatus.label}"
+            val title = when (newStatus) {
+                PropertyStatus.PUBLISHED -> "Annonce validée et publiée !"
+                PropertyStatus.REJECTED -> "Annonce refusée par la modération"
+                else -> "Statut de votre annonce mis à jour"
             }
+            val msg = when (newStatus) {
+                PropertyStatus.PUBLISHED ->
+                    "Votre annonce '${property.title}' a été approuvée par l'administrateur et est maintenant visible sur l'accueil public de MadaImmo."
+                PropertyStatus.REJECTED -> {
+                    val motif = if (!rejectionReason.isNullOrBlank()) "\nMotif : $rejectionReason" else ""
+                    "Votre annonce '${property.title}' a été refusée.$motif\nVous pouvez la modifier et la soumettre à nouveau."
+                }
+                else ->
+                    "Le statut de votre annonce '${property.title}' est désormais : ${newStatus.label}."
+            }
+
+            // Notification pour le propriétaire
             interactionDao.insertNotification(
                 Notification(
                     userId = property.ownerId,
@@ -496,44 +686,111 @@ class RealEstateRepository(context: Context) {
                     relatedEntityId = propertyId
                 )
             )
+
+            // Notification pour l'agent mandataire si distinct
+            if (property.managedByAgentId != null && property.managedByAgentId != property.ownerId) {
+                interactionDao.insertNotification(
+                    Notification(
+                        userId = property.managedByAgentId,
+                        title = title,
+                        message = msg,
+                        type = NotificationType.PROPERTY_STATUS,
+                        relatedEntityId = propertyId
+                    )
+                )
+            }
         }
 
         Result.success(Unit)
     }
 
-    suspend fun finalizeSale(userId: Long, propertyId: Long): Result<Unit> = withContext(Dispatchers.IO) {
-        val user = userDao.getUserByIdSync(userId) ?: return@withContext Result.failure(Exception("Utilisateur non trouvé"))
-        val property = propertyDao.getPropertyByIdSync(propertyId) ?: return@withContext Result.failure(Exception("Bien introuvable"))
-        val canManage = user.role == UserRole.ADMIN || property.ownerId == userId || property.managedByAgentId == userId
-        if (!canManage) {
-            return@withContext Result.failure(Exception("Action non autorisée"))
-        }
-        propertyDao.updatePropertyStatus(propertyId, PropertyStatus.SOLD)
-        Result.success(Unit)
-    }
+    suspend fun markPropertyAsSold(
+        userId: Long,
+        propertyId: Long,
+        finalPrice: Double? = null,
+        transactionDate: Long? = null,
+        reason: String? = null
+    ): Result<Property> = propertyLifecycleRepository.markPropertyAsSold(
+        actorUserId = userId,
+        propertyId = propertyId,
+        finalPrice = finalPrice,
+        transactionDate = transactionDate,
+        reason = reason
+    )
 
-    suspend fun finalizeRental(userId: Long, propertyId: Long): Result<Unit> = withContext(Dispatchers.IO) {
-        val user = userDao.getUserByIdSync(userId) ?: return@withContext Result.failure(Exception("Utilisateur non trouvé"))
-        val property = propertyDao.getPropertyByIdSync(propertyId) ?: return@withContext Result.failure(Exception("Bien introuvable"))
-        val canManage = user.role == UserRole.ADMIN || property.ownerId == userId || property.managedByAgentId == userId
-        if (!canManage) {
-            return@withContext Result.failure(Exception("Action non autorisée"))
-        }
-        propertyDao.updatePropertyStatus(propertyId, PropertyStatus.RENTED)
-        Result.success(Unit)
-    }
+    suspend fun markPropertyAsRented(
+        userId: Long,
+        propertyId: Long,
+        finalPrice: Double? = null,
+        transactionDate: Long? = null,
+        reason: String? = null
+    ): Result<Property> = propertyLifecycleRepository.markPropertyAsRented(
+        actorUserId = userId,
+        propertyId = propertyId,
+        finalPrice = finalPrice,
+        transactionDate = transactionDate,
+        reason = reason
+    )
 
-    suspend fun reopenProperty(userId: Long, propertyId: Long): Result<Unit> = withContext(Dispatchers.IO) {
-        val user = userDao.getUserByIdSync(userId) ?: return@withContext Result.failure(Exception("Utilisateur non trouvé"))
-        val property = propertyDao.getPropertyByIdSync(propertyId) ?: return@withContext Result.failure(Exception("Bien introuvable"))
-        val canManage = user.role == UserRole.ADMIN || property.ownerId == userId || property.managedByAgentId == userId
-        if (!canManage) {
-            return@withContext Result.failure(Exception("Action non autorisée"))
-        }
-        val targetStatus = if (user.role == UserRole.ADMIN || user.isApproved) PropertyStatus.PUBLISHED else PropertyStatus.PENDING
-        propertyDao.updatePropertyStatus(propertyId, targetStatus)
-        Result.success(Unit)
-    }
+    suspend fun archivePropertyManually(
+        userId: Long,
+        propertyId: Long,
+        reason: String? = null
+    ): Result<Property> = propertyLifecycleRepository.archivePropertyManually(
+        actorUserId = userId,
+        propertyId = propertyId,
+        reason = reason
+    )
+
+    suspend fun reactivateProperty(
+        userId: Long,
+        propertyId: Long,
+        confirmEndOfRental: Boolean = false,
+        confirmAvailabilityChecked: Boolean = false,
+        verificationNote: String = ""
+    ): Result<Property> = propertyLifecycleRepository.reactivateProperty(
+        actorUserId = userId,
+        propertyId = propertyId,
+        confirmEndOfRental = confirmEndOfRental,
+        confirmAvailabilityChecked = confirmAvailabilityChecked,
+        verificationNote = verificationNote
+    )
+
+    fun getArchivedPropertiesForActor(actorUser: User?): Flow<List<PropertyWithDetails>> =
+        propertyLifecycleRepository.getArchivedPropertiesForActor(actorUser)
+
+    suspend fun canActorAccessArchive(actorUserId: Long, propertyId: Long): Result<PropertyWithDetails> =
+        propertyLifecycleRepository.canActorAccessArchive(actorUserId, propertyId)
+
+    suspend fun finalizeSale(
+        userId: Long,
+        propertyId: Long,
+        finalPrice: Double? = null,
+        transactionDate: Long? = null,
+        reason: String? = null
+    ): Result<Unit> = markPropertyAsSold(userId, propertyId, finalPrice, transactionDate, reason).map { }
+
+    suspend fun finalizeRental(
+        userId: Long,
+        propertyId: Long,
+        finalPrice: Double? = null,
+        transactionDate: Long? = null,
+        reason: String? = null
+    ): Result<Unit> = markPropertyAsRented(userId, propertyId, finalPrice, transactionDate, reason).map { }
+
+    suspend fun reopenProperty(
+        userId: Long,
+        propertyId: Long,
+        confirmEndOfRental: Boolean = false,
+        confirmAvailabilityChecked: Boolean = false,
+        verificationNote: String = ""
+    ): Result<Unit> = reactivateProperty(
+        userId = userId,
+        propertyId = propertyId,
+        confirmEndOfRental = confirmEndOfRental,
+        confirmAvailabilityChecked = confirmAvailabilityChecked,
+        verificationNote = verificationNote
+    ).map { }
 
 
     suspend fun deleteProperty(userId: Long, propertyId: Long): Result<Unit> = withContext(Dispatchers.IO) {
@@ -599,14 +856,34 @@ class RealEstateRepository(context: Context) {
         message: String
     ): Result<Long> = withContext(Dispatchers.IO) {
         val user = userDao.getUserByIdSync(userId) ?: return@withContext Result.failure(Exception("Utilisateur non trouvé"))
+        if (user.isSuspended) {
+            return@withContext Result.failure(ForbiddenException("Compte suspendu."))
+        }
         val property = propertyDao.getPropertyByIdSync(propertyId) ?: return@withContext Result.failure(Exception("Bien introuvable"))
+        if (property.status != PropertyStatus.PUBLISHED) {
+            return@withContext Result.failure(IllegalStateException("Les visites ne peuvent être demandées que sur une annonce publiée."))
+        }
+        if (property.ownerId == userId || property.managedByAgentId == userId) {
+            return@withContext Result.failure(IllegalArgumentException("Vous ne pouvez pas demander une visite sur votre propre bien."))
+        }
+        val cleanDate = requestedDate.trim()
+        val cleanTime = requestedTime.trim()
+        if (cleanDate.isBlank() || cleanTime.isBlank()) {
+            return@withContext Result.failure(IllegalArgumentException("La date et l'heure de visite sont obligatoires."))
+        }
+        val conflicts = interactionDao.countConflictingVisits(propertyId, cleanDate, cleanTime)
+        if (conflicts > 0) {
+            return@withContext Result.failure(
+                IllegalStateException("Ce créneau ($cleanDate à $cleanTime) est déjà réservé pour ce bien. Choisissez un autre horaire.")
+            )
+        }
 
         val req = VisitRequest(
             userId = userId,
             propertyId = propertyId,
-            requestedDate = requestedDate,
-            requestedTime = requestedTime,
-            message = message,
+            requestedDate = cleanDate,
+            requestedTime = cleanTime,
+            message = message.trim(),
             status = VisitStatus.PENDING
         )
         val id = interactionDao.insertVisitRequest(req)
@@ -617,7 +894,7 @@ class RealEstateRepository(context: Context) {
             Notification(
                 userId = targetNotifyId,
                 title = "Nouvelle demande de visite",
-                message = "${user.fullName} souhaite visiter ${property.title} le $requestedDate à $requestedTime.",
+                message = "${user.fullName} souhaite visiter ${property.title} le $cleanDate à $cleanTime.",
                 type = NotificationType.VISIT_REQUEST,
                 relatedEntityId = id
             )
@@ -629,24 +906,48 @@ class RealEstateRepository(context: Context) {
     suspend fun updateVisitStatus(
         userId: Long,
         requestId: Long,
-        status: VisitStatus
+        status: VisitStatus,
+        reasonOrNotes: String = ""
     ): Result<Unit> = withContext(Dispatchers.IO) {
         val user = userDao.getUserByIdSync(userId) ?: return@withContext Result.failure(Exception("Utilisateur non trouvé"))
-        val allVisits = interactionDao.getAllVisits().firstOrNull() ?: emptyList()
-        val visit = allVisits.firstOrNull { it.id == requestId } ?: return@withContext Result.failure(Exception("Demande introuvable"))
+        val visit = interactionDao.getVisitById(requestId)
+            ?: return@withContext Result.failure(Exception("Demande introuvable"))
         val property = propertyDao.getPropertyByIdSync(visit.propertyId) ?: return@withContext Result.failure(Exception("Bien introuvable"))
 
-        // Can update: Owner/Agent of the property, or Admin, or the Requester themselves (can only CANCEL)
         val isManager = property.ownerId == userId || property.managedByAgentId == userId || user.role == UserRole.ADMIN
         val isRequester = visit.userId == userId
 
         if (!isManager && !(isRequester && status == VisitStatus.CANCELLED)) {
-            return@withContext Result.failure(Exception("Action non autorisée"))
+            securityDao.insertLog(
+                SecurityAuditLog(
+                    userId = user.id,
+                    userEmail = user.email,
+                    userRole = user.role.name,
+                    action = "UNAUTHORIZED_VISIT_STATUS_UPDATE",
+                    resource = "/api/visits/$requestId",
+                    statusCode = 403,
+                    details = "Tentative non autorisée de modification de visite ID=$requestId.",
+                    isThreat = true
+                )
+            )
+            return@withContext Result.failure(ForbiddenException("Action non autorisée sur cette visite."))
         }
 
-        interactionDao.updateVisitStatus(requestId, status)
+        if (status == VisitStatus.COMPLETED && visit.status != VisitStatus.ACCEPTED) {
+            return@withContext Result.failure(IllegalStateException("Seule une visite confirmée peut être marquée comme effectuée."))
+        }
 
-        // Notify seeker
+        val now = System.currentTimeMillis()
+        val cleanText = reasonOrNotes.trim()
+        interactionDao.updateVisitDetails(
+            requestId = requestId,
+            status = status,
+            cancellationReason = if (status == VisitStatus.REJECTED || status == VisitStatus.CANCELLED) cleanText else visit.cancellationReason,
+            completedNotes = if (status == VisitStatus.COMPLETED) cleanText else visit.completedNotes,
+            completedAt = if (status == VisitStatus.COMPLETED) now else visit.completedAt,
+            updatedAt = now
+        )
+
         if (isManager) {
             val statusLabel = when (status) {
                 VisitStatus.ACCEPTED -> "acceptée !"
@@ -655,17 +956,67 @@ class RealEstateRepository(context: Context) {
                 VisitStatus.CANCELLED -> "annulée"
                 else -> "mise à jour"
             }
+            val extra = if (cleanText.isNotBlank()) " ($cleanText)" else ""
             interactionDao.insertNotification(
                 Notification(
                     userId = visit.userId,
                     title = "Visite $statusLabel",
-                    message = "Votre demande de visite pour '${property.title}' a été $statusLabel.",
+                    message = "Votre demande de visite pour '${property.title}' a été $statusLabel$extra.",
+                    type = NotificationType.VISIT_REQUEST,
+                    relatedEntityId = requestId
+                )
+            )
+        } else {
+            val targetNotifyId = property.managedByAgentId ?: property.ownerId
+            interactionDao.insertNotification(
+                Notification(
+                    userId = targetNotifyId,
+                    title = "Visite annulée par le demandeur",
+                    message = "${user.fullName} a annulé la visite du ${visit.requestedDate} à ${visit.requestedTime}${if (cleanText.isNotBlank()) " : $cleanText" else ""}.",
                     type = NotificationType.VISIT_REQUEST,
                     relatedEntityId = requestId
                 )
             )
         }
 
+        Result.success(Unit)
+    }
+
+    suspend fun rescheduleVisit(
+        userId: Long,
+        requestId: Long,
+        newDate: String,
+        newTime: String
+    ): Result<Unit> = withContext(Dispatchers.IO) {
+        val user = userDao.getUserByIdSync(userId) ?: return@withContext Result.failure(Exception("Utilisateur non trouvé"))
+        val visit = interactionDao.getVisitById(requestId)
+            ?: return@withContext Result.failure(Exception("Demande de visite introuvable."))
+        val property = propertyDao.getPropertyByIdSync(visit.propertyId)
+            ?: return@withContext Result.failure(Exception("Bien introuvable."))
+
+        val isAllowed = visit.userId == userId || property.ownerId == userId || property.managedByAgentId == userId || user.role == UserRole.ADMIN
+        if (!isAllowed) {
+            return@withContext Result.failure(ForbiddenException("Action non autorisée."))
+        }
+        val cleanDate = newDate.trim()
+        val cleanTime = newTime.trim()
+        if (cleanDate.isBlank() || cleanTime.isBlank()) {
+            return@withContext Result.failure(IllegalArgumentException("Veuillez indiquer la nouvelle date et heure."))
+        }
+        if (interactionDao.countConflictingVisits(visit.propertyId, cleanDate, cleanTime, excludeVisitId = visit.id) > 0) {
+            return@withContext Result.failure(IllegalStateException("Ce nouveau créneau ($cleanDate à $cleanTime) est déjà occupé."))
+        }
+        interactionDao.rescheduleVisitSlot(requestId, cleanDate, cleanTime)
+        val recipientId = if (visit.userId == userId) (property.managedByAgentId ?: property.ownerId) else visit.userId
+        interactionDao.insertNotification(
+            Notification(
+                userId = recipientId,
+                title = "Report de visite proposé",
+                message = "Nouveau créneau proposé pour '${property.title}' : $cleanDate à $cleanTime.",
+                type = NotificationType.VISIT_REQUEST,
+                relatedEntityId = requestId
+            )
+        )
         Result.success(Unit)
     }
 
@@ -807,14 +1158,23 @@ class RealEstateRepository(context: Context) {
 
         interactionDao.updateInquiryStatus(inquiryId, status, userId, reason)
 
-        // Automatic transition: When a sale or rental is accepted, transition property to SOLD or RENTED
+        // Automatic transition: When a sale or rental is accepted, archive property atomically with transaction details
         if (status == InquiryStatus.ACCEPTED) {
-            val targetStatus = if (inquiry.inquiryType == InquiryType.RENTAL) {
-                PropertyStatus.RENTED
+            if (inquiry.inquiryType == InquiryType.RENTAL) {
+                propertyLifecycleRepository.markPropertyAsRented(
+                    actorUserId = userId,
+                    propertyId = property.id,
+                    finalPrice = inquiry.proposedPrice ?: property.price,
+                    reason = "Candidature de location acceptée (${inquiry.applicantName})"
+                )
             } else {
-                PropertyStatus.SOLD
+                propertyLifecycleRepository.markPropertyAsSold(
+                    actorUserId = userId,
+                    propertyId = property.id,
+                    finalPrice = inquiry.proposedPrice ?: property.price,
+                    reason = "Offre d'achat acceptée (${inquiry.applicantName})"
+                )
             }
-            propertyDao.updatePropertyStatus(property.id, targetStatus)
         }
 
         val statusLabel = when (status) {
@@ -851,10 +1211,25 @@ class RealEstateRepository(context: Context) {
 
     // Messaging
     suspend fun getOrCreateConversation(currentUserId: Long, propertyId: Long, recipientId: Long): Long = withContext(Dispatchers.IO) {
+        val sender = userDao.getUserByIdSync(currentUserId)
+            ?: throw ForbiddenException("Session utilisateur invalide.")
+        if (sender.isSuspended) {
+            throw ForbiddenException("Compte suspendu.")
+        }
+        if (currentUserId == recipientId) {
+            throw IllegalArgumentException("Impossible de démarrer une conversation avec vous-même.")
+        }
+        val property = propertyDao.getPropertyByIdSync(propertyId)
+            ?: throw IllegalArgumentException("Bien immobilier introuvable.")
         val existing = interactionDao.getConversationBetweenUsersForProperty(propertyId, currentUserId, recipientId)
             ?: interactionDao.getConversationBetweenUsersForProperty(propertyId, recipientId, currentUserId)
         if (existing != null) {
             return@withContext existing.id
+        }
+        if (property.status != PropertyStatus.PUBLISHED && sender.role != UserRole.ADMIN &&
+            property.ownerId != currentUserId && property.managedByAgentId != currentUserId
+        ) {
+            throw IllegalStateException("Cette annonce n'est plus ouverte aux nouvelles discussions.")
         }
 
         val convId = interactionDao.insertConversation(Conversation(propertyId = propertyId))
@@ -864,24 +1239,41 @@ class RealEstateRepository(context: Context) {
     }
 
     suspend fun sendMessage(conversationId: Long, senderId: Long, content: String): Long = withContext(Dispatchers.IO) {
+        val trimmed = content.trim()
+        require(trimmed.isNotBlank()) { "Le message ne peut pas être vide." }
+        val participants = interactionDao.getParticipants(conversationId)
+        if (participants.none { it.userId == senderId }) {
+            securityDao.insertLog(
+                SecurityAuditLog(
+                    userId = senderId,
+                    userEmail = null,
+                    userRole = "USER",
+                    action = "UNAUTHORIZED_MESSAGE_SEND",
+                    resource = "/api/conversations/$conversationId/messages",
+                    statusCode = 403,
+                    details = "Tentative d'envoi de message hors participation sur la conversation ID=$conversationId.",
+                    isThreat = true
+                )
+            )
+            throw ForbiddenException("Vous ne participez pas à cette conversation.")
+        }
+
         val msgId = interactionDao.insertMessage(
             Message(
                 conversationId = conversationId,
                 senderId = senderId,
-                content = content
+                content = trimmed
             )
         )
         interactionDao.updateConversationTimestamp(conversationId)
 
-        // Notify participants
-        val participants = interactionDao.getParticipants(conversationId)
         val sender = userDao.getUserByIdSync(senderId)
         participants.filter { it.userId != senderId }.forEach { p ->
             interactionDao.insertNotification(
                 Notification(
                     userId = p.userId,
                     title = "Nouveau message de ${sender?.fullName ?: "Utilisateur"}",
-                    message = content.take(60),
+                    message = trimmed.take(60),
                     type = NotificationType.MESSAGE,
                     relatedEntityId = conversationId
                 )
@@ -969,8 +1361,17 @@ class RealEstateRepository(context: Context) {
         interactionDao.markMessagesAsRead(conversationId, currentUserId)
     }
 
-    suspend fun deleteConversation(conversationId: Long) = withContext(Dispatchers.IO) {
+    suspend fun deleteConversation(conversationId: Long, actorUserId: Long? = null): Result<Unit> = withContext(Dispatchers.IO) {
+        if (actorUserId != null) {
+            val actor = userDao.getUserByIdSync(actorUserId)
+            val participants = interactionDao.getParticipants(conversationId)
+            val allowed = actor?.role == UserRole.ADMIN || participants.any { it.userId == actorUserId }
+            if (!allowed) {
+                return@withContext Result.failure(ForbiddenException("Vous ne pouvez pas supprimer cette conversation."))
+            }
+        }
         interactionDao.deleteConversation(conversationId)
+        Result.success(Unit)
     }
 
     // Reports
@@ -1233,28 +1634,12 @@ class RealEstateRepository(context: Context) {
         Result.success(Unit)
     }
 
-    suspend fun archiveProperty(userId: Long, propertyId: Long): Result<Unit> = withContext(Dispatchers.IO) {
-        val user = userDao.getUserByIdSync(userId) ?: return@withContext Result.failure(IllegalArgumentException("Utilisateur non trouvé"))
-        val property = propertyDao.getPropertyByIdSync(propertyId) ?: return@withContext Result.failure(IllegalArgumentException("Bien introuvable"))
-
-        val isManager = property.ownerId == userId || property.managedByAgentId == userId || user.role == UserRole.ADMIN
-        if (!isManager) {
-            securityManager.recordSecurityLog(
-                userId = userId,
-                userEmail = user.email,
-                userRole = user.role.name,
-                action = "UNAUTHORIZED_ARCHIVE_PROPERTY",
-                resource = "/api/properties/$propertyId/archive",
-                statusCode = 403,
-                details = "Tentative non autorisée d'archivage du bien $propertyId par l'utilisateur $userId (${user.role.name}).",
-                isThreat = true
-            )
-            return@withContext Result.failure(ForbiddenException("Action non autorisée : vous n'avez pas les droits pour archiver ce bien.", 403, user.role))
-        }
-
-        propertyDao.updatePropertyStatus(propertyId, PropertyStatus.ARCHIVED)
-        Result.success(Unit)
-    }
+    suspend fun archiveProperty(userId: Long, propertyId: Long, reason: String? = null): Result<Unit> =
+        propertyLifecycleRepository.archivePropertyManually(
+            actorUserId = userId,
+            propertyId = propertyId,
+            reason = reason
+        ).map { }
 
     suspend fun adminCreateUser(
         adminId: Long,
@@ -1350,6 +1735,461 @@ class RealEstateRepository(context: Context) {
             return flowOf(emptyList())
         }
         return getAllReportsWithDetails()
+    }
+
+    // ==========================================
+    // Alertes personnalisées (Espace Utilisateur)
+    // ==========================================
+    fun getAlertsForUser(userId: Long): Flow<List<PropertyAlert>> {
+        return interactionDao.getAlertsForUser(userId).flowOn(Dispatchers.IO)
+    }
+
+    suspend fun createAlert(alert: PropertyAlert): Long = withContext(Dispatchers.IO) {
+        interactionDao.insertAlert(alert)
+    }
+
+    suspend fun deleteAlert(alertId: Long) = withContext(Dispatchers.IO) {
+        interactionDao.deleteAlert(alertId)
+    }
+
+    suspend fun toggleAlertActive(alertId: Long, isActive: Boolean) = withContext(Dispatchers.IO) {
+        interactionDao.updateAlertActiveState(alertId, isActive)
+    }
+
+    // ==========================================
+    // Contrats et transactions (Espace Propriétaire / Agent)
+    // ==========================================
+    fun getContractsForOwner(ownerId: Long): Flow<List<PropertyContract>> {
+        return interactionDao.getContractsForOwner(ownerId).flowOn(Dispatchers.IO)
+    }
+
+    fun getContractsForAgent(agentId: Long): Flow<List<PropertyContract>> {
+        return interactionDao.getContractsForAgent(agentId).flowOn(Dispatchers.IO)
+    }
+
+    fun getAllContracts(): Flow<List<PropertyContract>> {
+        return interactionDao.getAllContracts().flowOn(Dispatchers.IO)
+    }
+
+    suspend fun createContract(contract: PropertyContract): Long = withContext(Dispatchers.IO) {
+        interactionDao.insertContract(contract)
+    }
+
+    suspend fun updateContractStatus(contractId: Long, status: ContractStatus) = withContext(Dispatchers.IO) {
+        interactionDao.updateContractStatus(contractId, status)
+    }
+
+    // ==========================================
+    // Historique des modifications (Espace Propriétaire / Agent / Admin)
+    // ==========================================
+    fun getChangeLogsForProperty(propertyId: Long): Flow<List<PropertyChangeLog>> {
+        return interactionDao.getChangeLogsForProperty(propertyId).flowOn(Dispatchers.IO)
+    }
+
+    fun getRecentChangeLogs(limit: Int = 100): Flow<List<PropertyChangeLog>> {
+        return interactionDao.getRecentChangeLogs(limit).flowOn(Dispatchers.IO)
+    }
+
+    suspend fun logPropertyChange(
+        propertyId: Long,
+        propertyTitle: String,
+        user: User?,
+        actionType: String,
+        description: String,
+        oldValue: String = "",
+        newValue: String = ""
+    ) = withContext(Dispatchers.IO) {
+        val log = PropertyChangeLog(
+            propertyId = propertyId,
+            propertyTitle = propertyTitle,
+            authorName = user?.fullName ?: "Système",
+            authorRole = user?.role?.name ?: "SYSTEM",
+            actionType = actionType,
+            description = description,
+            oldValue = oldValue,
+            newValue = newValue,
+            timestamp = System.currentTimeMillis()
+        )
+        interactionDao.insertChangeLog(log)
+    }
+
+    // ==========================================
+    // Localisations Madagascar & Référentiel Territorial Complet (Espace Administrateur)
+    // ==========================================
+    fun getAllLocations(): Flow<List<MadagascarLocation>> {
+        return interactionDao.getAllLocations().flowOn(Dispatchers.IO)
+    }
+
+    suspend fun createLocation(location: MadagascarLocation): Long = withContext(Dispatchers.IO) {
+        val existing = interactionDao.findLocationByCityAndRegion(location.city, location.region)
+        if (existing != null) existing.id else interactionDao.insertLocation(location)
+    }
+
+    suspend fun updateLocation(location: MadagascarLocation) = withContext(Dispatchers.IO) {
+        interactionDao.updateLocation(location)
+    }
+
+    suspend fun toggleLocationStatus(locationId: Long, isEnabled: Boolean) = withContext(Dispatchers.IO) {
+        interactionDao.updateLocationStatus(locationId, isEnabled)
+    }
+
+    suspend fun deleteLocation(locationId: Long) = withContext(Dispatchers.IO) {
+        interactionDao.deleteLocation(locationId)
+    }
+
+    fun getAllGeoRegions(): Flow<List<GeoRegion>> = geoDao.getAllRegions().flowOn(Dispatchers.IO)
+    fun getAllGeoDistricts(): Flow<List<GeoDistrict>> = geoDao.getAllDistricts().flowOn(Dispatchers.IO)
+    fun getAllGeoCommunes(): Flow<List<GeoCommune>> = geoDao.getAllCommunes().flowOn(Dispatchers.IO)
+    fun getAllGeoFokontany(): Flow<List<GeoFokontany>> = geoDao.getAllFokontany().flowOn(Dispatchers.IO)
+    fun getAllGeoQuartiers(): Flow<List<GeoQuartier>> = geoDao.getAllQuartiers().flowOn(Dispatchers.IO)
+    fun getGeoSyncMetadata(): Flow<GeoSyncMetadata?> = geoDao.getSyncMetadata().flowOn(Dispatchers.IO)
+
+    suspend fun getGeoCoverageStats(): GeoCoverageStats = withContext(Dispatchers.IO) {
+        MadagascarLocalizationImporter.computeCoverageStats(geoDao)
+    }
+
+    suspend fun syncMadagascarGeographyFromApi(): GeoApiSyncResult = withContext(Dispatchers.IO) {
+        LocalizationApiService().syncWithRoom(geoDao)
+    }
+
+    suspend fun reimportBundledGeography(): GeoImportSummary = withContext(Dispatchers.IO) {
+        MadagascarLocalizationImporter.importBundledAssetIfNeeded(appContext, database, forceRefresh = true)
+    }
+
+    private suspend fun refreshGeoMetadataCounts(source: String = "ADMIN") {
+        val prev = geoDao.getSyncMetadataSync()
+        val r = geoDao.countRegionsSync()
+        val d = geoDao.countDistrictsSync()
+        val c = geoDao.countCommunesSync()
+        val f = geoDao.countFokontanySync()
+        val q = geoDao.countQuartiersSync()
+        geoDao.upsertSyncMetadata(
+            GeoSyncMetadata(
+                id = 1,
+                lastSyncAt = System.currentTimeMillis(),
+                source = prev?.source ?: source,
+                apiBaseUrl = prev?.apiBaseUrl ?: LocalizationApiService.DEFAULT_BASE_URL,
+                statusMessage = "Catalogue actif : $r régions, $d districts, $c communes, $f fokontany, $q quartiers.",
+                regionsCount = r,
+                districtsCount = d,
+                communesCount = c,
+                fokontanyCount = f,
+                quartiersCount = q
+            )
+        )
+    }
+
+    suspend fun saveGeoRegion(
+        editingId: Long? = null,
+        name: String,
+        province: String,
+        code: String = "",
+        chefLieu: String = "",
+        latitude: Double = -18.8792,
+        longitude: Double = 47.5079
+    ): Result<Long> = withContext(Dispatchers.IO) {
+        val cleanName = name.trim()
+        if (cleanName.isBlank()) return@withContext Result.failure(IllegalArgumentException("Le nom de la région est requis."))
+        val duplicate = geoDao.findRegionByName(cleanName)
+        val now = System.currentTimeMillis()
+        if (editingId != null && editingId > 0L) {
+            if (duplicate != null && duplicate.id != editingId) {
+                return@withContext Result.failure(IllegalArgumentException("Une région portant ce nom existe déjà."))
+            }
+            val current = geoDao.getRegionById(editingId)
+                ?: return@withContext Result.failure(IllegalArgumentException("Région introuvable."))
+            geoDao.updateRegion(
+                current.copy(
+                    name = cleanName,
+                    province = province.trim().ifBlank { current.province },
+                    code = code.trim(),
+                    chefLieu = chefLieu.trim(),
+                    latitude = latitude,
+                    longitude = longitude,
+                    source = "ADMIN",
+                    updatedAt = now
+                )
+            )
+            refreshGeoMetadataCounts()
+            return@withContext Result.success(editingId)
+        }
+        if (duplicate != null) {
+            return@withContext Result.failure(IllegalArgumentException("La région « $cleanName » existe déjà."))
+        }
+        val newId = geoDao.insertRegionIgnore(
+            GeoRegion(
+                code = code.trim(),
+                name = cleanName,
+                province = province.trim().ifBlank { "Madagascar" },
+                chefLieu = chefLieu.trim(),
+                latitude = latitude,
+                longitude = longitude,
+                source = "ADMIN",
+                updatedAt = now
+            )
+        )
+        refreshGeoMetadataCounts()
+        Result.success(newId)
+    }
+
+    suspend fun saveGeoDistrict(
+        editingId: Long? = null,
+        regionId: Long,
+        name: String,
+        code: String = "",
+        chefLieu: String = ""
+    ): Result<Long> = withContext(Dispatchers.IO) {
+        val cleanName = name.trim()
+        if (cleanName.isBlank()) return@withContext Result.failure(IllegalArgumentException("Le nom du district est requis."))
+        val region = geoDao.getRegionById(regionId)
+            ?: return@withContext Result.failure(IllegalArgumentException("Région parente introuvable."))
+        val duplicate = geoDao.findDistrictByRegionAndName(regionId, cleanName)
+        val now = System.currentTimeMillis()
+        if (editingId != null && editingId > 0L) {
+            if (duplicate != null && duplicate.id != editingId) {
+                return@withContext Result.failure(IllegalArgumentException("Ce district existe déjà dans ${region.name}."))
+            }
+            val current = geoDao.getAllDistrictsSync().firstOrNull { it.id == editingId }
+                ?: return@withContext Result.failure(IllegalArgumentException("District introuvable."))
+            geoDao.updateDistrict(
+                current.copy(
+                    regionId = regionId,
+                    name = cleanName,
+                    code = code.trim(),
+                    chefLieu = chefLieu.trim(),
+                    source = "ADMIN",
+                    updatedAt = now
+                )
+            )
+            refreshGeoMetadataCounts()
+            return@withContext Result.success(editingId)
+        }
+        if (duplicate != null) {
+            return@withContext Result.failure(IllegalArgumentException("Le district « $cleanName » existe déjà dans ${region.name}."))
+        }
+        val newId = geoDao.insertDistrictIgnore(
+            GeoDistrict(
+                regionId = regionId,
+                code = code.trim(),
+                name = cleanName,
+                chefLieu = chefLieu.trim().ifBlank { cleanName },
+                latitude = region.latitude,
+                longitude = region.longitude,
+                source = "ADMIN",
+                updatedAt = now
+            )
+        )
+        refreshGeoMetadataCounts()
+        Result.success(newId)
+    }
+
+    suspend fun saveGeoCommune(
+        editingId: Long? = null,
+        districtId: Long,
+        name: String,
+        communeType: String = "Rurale",
+        code: String = ""
+    ): Result<Long> = withContext(Dispatchers.IO) {
+        val cleanName = name.trim()
+        if (cleanName.isBlank()) return@withContext Result.failure(IllegalArgumentException("Le nom de la commune est requis."))
+        val district = geoDao.getAllDistrictsSync().firstOrNull { it.id == districtId }
+            ?: return@withContext Result.failure(IllegalArgumentException("District parent introuvable."))
+        val duplicate = geoDao.findCommuneByDistrictAndName(districtId, cleanName)
+        val now = System.currentTimeMillis()
+        if (editingId != null && editingId > 0L) {
+            if (duplicate != null && duplicate.id != editingId) {
+                return@withContext Result.failure(IllegalArgumentException("Cette commune existe déjà dans ${district.name}."))
+            }
+            val current = geoDao.getAllCommunesSync().firstOrNull { it.id == editingId }
+                ?: return@withContext Result.failure(IllegalArgumentException("Commune introuvable."))
+            geoDao.updateCommune(
+                current.copy(
+                    districtId = districtId,
+                    name = cleanName,
+                    communeType = communeType.trim().ifBlank { "Rurale" },
+                    code = code.trim(),
+                    source = "ADMIN",
+                    updatedAt = now
+                )
+            )
+            refreshGeoMetadataCounts()
+            return@withContext Result.success(editingId)
+        }
+        if (duplicate != null) {
+            return@withContext Result.failure(IllegalArgumentException("La commune « $cleanName » existe déjà dans ${district.name}."))
+        }
+        val newId = geoDao.insertCommuneIgnore(
+            GeoCommune(
+                districtId = districtId,
+                code = code.trim(),
+                name = cleanName,
+                communeType = communeType.trim().ifBlank { "Rurale" },
+                latitude = district.latitude,
+                longitude = district.longitude,
+                source = "ADMIN",
+                updatedAt = now
+            )
+        )
+        refreshGeoMetadataCounts()
+        Result.success(newId)
+    }
+
+    suspend fun saveGeoFokontany(
+        editingId: Long? = null,
+        communeId: Long,
+        name: String,
+        code: String = ""
+    ): Result<Long> = withContext(Dispatchers.IO) {
+        val cleanName = name.trim()
+        if (cleanName.isBlank()) return@withContext Result.failure(IllegalArgumentException("Le nom du fokontany est requis."))
+        val commune = geoDao.getAllCommunesSync().firstOrNull { it.id == communeId }
+            ?: return@withContext Result.failure(IllegalArgumentException("Commune parente introuvable."))
+        val duplicate = geoDao.findFokontanyByCommuneAndName(communeId, cleanName)
+        val now = System.currentTimeMillis()
+        if (editingId != null && editingId > 0L) {
+            if (duplicate != null && duplicate.id != editingId) {
+                return@withContext Result.failure(IllegalArgumentException("Ce fokontany existe déjà dans ${commune.name}."))
+            }
+            val current = geoDao.getFokontanyByCommuneSync(communeId).firstOrNull { it.id == editingId }
+                ?: return@withContext Result.failure(IllegalArgumentException("Fokontany introuvable."))
+            geoDao.updateFokontany(
+                current.copy(
+                    communeId = communeId,
+                    name = cleanName,
+                    code = code.trim(),
+                    source = "ADMIN",
+                    updatedAt = now
+                )
+            )
+            refreshGeoMetadataCounts()
+            return@withContext Result.success(editingId)
+        }
+        if (duplicate != null) {
+            return@withContext Result.failure(IllegalArgumentException("Le fokontany « $cleanName » existe déjà dans ${commune.name}."))
+        }
+        val newId = geoDao.insertFokontanyIgnore(
+            GeoFokontany(
+                communeId = communeId,
+                code = code.trim(),
+                name = cleanName,
+                source = "ADMIN",
+                updatedAt = now
+            )
+        )
+        refreshGeoMetadataCounts()
+        Result.success(newId)
+    }
+
+    suspend fun saveGeoQuartier(
+        editingId: Long? = null,
+        communeId: Long,
+        fokontanyId: Long?,
+        fokontanyName: String,
+        name: String
+    ): Result<Long> = withContext(Dispatchers.IO) {
+        val cleanName = name.trim()
+        val cleanFkt = fokontanyName.trim()
+        if (cleanName.isBlank() || cleanFkt.isBlank()) {
+            return@withContext Result.failure(IllegalArgumentException("Le fokontany et le nom du quartier sont requis."))
+        }
+        val duplicate = geoDao.findQuartierByKeys(communeId, cleanFkt, cleanName)
+        val now = System.currentTimeMillis()
+        if (editingId != null && editingId > 0L) {
+            if (duplicate != null && duplicate.id != editingId) {
+                return@withContext Result.failure(IllegalArgumentException("Ce quartier existe déjà dans $cleanFkt."))
+            }
+            geoDao.updateQuartier(
+                GeoQuartier(
+                    id = editingId,
+                    communeId = communeId,
+                    fokontanyId = fokontanyId,
+                    fokontanyName = cleanFkt,
+                    name = cleanName,
+                    source = "ADMIN",
+                    updatedAt = now
+                )
+            )
+            refreshGeoMetadataCounts()
+            return@withContext Result.success(editingId)
+        }
+        if (duplicate != null) {
+            return@withContext Result.failure(IllegalArgumentException("Le quartier « $cleanName » existe déjà dans $cleanFkt."))
+        }
+        val newId = geoDao.insertQuartierIgnore(
+            GeoQuartier(
+                communeId = communeId,
+                fokontanyId = fokontanyId,
+                fokontanyName = cleanFkt,
+                name = cleanName,
+                source = "ADMIN",
+                updatedAt = now
+            )
+        )
+        refreshGeoMetadataCounts()
+        Result.success(newId)
+    }
+
+    // ==========================================
+    // Vérification des pièces justificatives Pro
+    // ==========================================
+    suspend fun submitVerificationDocuments(
+        userId: Long,
+        idCardNumber: String,
+        professionalLicense: String,
+        documentUrl: String
+    ) = withContext(Dispatchers.IO) {
+        userDao.submitVerificationDocuments(
+            userId = userId,
+            idCard = idCardNumber,
+            license = professionalLicense,
+            docUrl = documentUrl,
+            status = "EN_ATTENTE"
+        )
+    }
+
+    suspend fun reviewUserVerification(
+        adminUser: User?,
+        targetUserId: Long,
+        approve: Boolean,
+        verificationNotes: String = ""
+    ) = withContext(Dispatchers.IO) {
+        if (adminUser?.role != UserRole.ADMIN) {
+            securityDao.insertLog(
+                SecurityAuditLog(
+                    userId = adminUser?.id,
+                    userEmail = adminUser?.email,
+                    userRole = adminUser?.role?.name ?: "ANONYMOUS",
+                    action = "UNAUTHORIZED_VERIFICATION_REVIEW",
+                    resource = "/api/admin/users/$targetUserId/verify",
+                    statusCode = 403,
+                    details = "Tentative de validation de documents non autorisée",
+                    isThreat = true
+                )
+            )
+            throw ForbiddenException("Seul un administrateur peut valider les dossiers professionnels.")
+        }
+
+        val accountStatus = if (approve) AccountStatus.ACTIVE else AccountStatus.REJECTED
+        val verifStatus = if (approve) "VERIFIE" else "REJETE"
+        userDao.reviewUserVerification(
+            userId = targetUserId,
+            status = accountStatus,
+            verifStatus = verifStatus,
+            notes = verificationNotes
+        )
+
+        securityDao.insertLog(
+            SecurityAuditLog(
+                userId = adminUser.id,
+                userEmail = adminUser.email,
+                userRole = adminUser.role.name,
+                action = if (approve) "PRO_DOCUMENTS_APPROVED" else "PRO_DOCUMENTS_REJECTED",
+                resource = "/api/admin/users/$targetUserId/verify",
+                statusCode = 200,
+                details = "Vérification des documents de l'utilisateur $targetUserId: $verifStatus. Notes: $verificationNotes",
+                isThreat = false
+            )
+        )
     }
 }
 

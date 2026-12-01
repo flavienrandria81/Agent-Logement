@@ -63,9 +63,13 @@ import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.data.model.UserRole
+import com.example.ui.components.madaOutlinedTextFieldColors
+import com.example.ui.theme.BorderWidth
+import com.example.ui.theme.ButtonHeight
 import com.example.ui.theme.CornerRadius
 import com.example.ui.theme.DesignColors
 import com.example.ui.theme.Elevation
+import com.example.ui.theme.IconSize
 import com.example.ui.theme.Spacing
 
 @Composable
@@ -84,9 +88,9 @@ fun RegisterScreen(
     var password by remember { mutableStateOf("") }
     var confirmPassword by remember { mutableStateOf("") }
     var selectedRole by remember { mutableStateOf(UserRole.USER) }
-    var ownerManagementType by remember { mutableStateOf("Particulier bailleur") }
+    var ownerManagementType by remember { mutableStateOf("") }
     var ownerCity by remember { mutableStateOf("") }
-    var agencyName by remember { mutableStateOf("Horizon Immobilier Prestige") }
+    var agencyName by remember { mutableStateOf("") }
     var licenseNumber by remember { mutableStateOf("") }
     var passwordVisible by remember { mutableStateOf(false) }
     var localError by remember { mutableStateOf<String?>(null) }
@@ -129,7 +133,7 @@ fun RegisterScreen(
             shape = RoundedCornerShape(CornerRadius.xl),
             colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
             elevation = CardDefaults.cardElevation(defaultElevation = Elevation.low),
-            border = androidx.compose.foundation.BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.15f)),
+            border = androidx.compose.foundation.BorderStroke(BorderWidth.hairline, MaterialTheme.colorScheme.outline.copy(alpha = 0.15f)),
             modifier = Modifier.fillMaxWidth()
         ) {
             Column(modifier = Modifier.padding(Spacing.xl)) {
@@ -207,7 +211,7 @@ fun RegisterScreen(
                             shape = RoundedCornerShape(CornerRadius.md),
                             color = if (isSelected) activeColor.copy(alpha = 0.15f) else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.35f),
                             border = androidx.compose.foundation.BorderStroke(
-                                if (isSelected) 1.5.dp else 1.dp,
+                                if (isSelected) BorderWidth.emphasis else BorderWidth.hairline,
                                 if (isSelected) activeColor else MaterialTheme.colorScheme.outline.copy(alpha = 0.2f)
                             ),
                             modifier = Modifier
@@ -288,6 +292,7 @@ fun RegisterScreen(
                             placeholder = { Text("Jean", fontSize = 13.sp) },
                             singleLine = true,
                             shape = RoundedCornerShape(CornerRadius.md),
+                            colors = madaOutlinedTextFieldColors(),
                             modifier = Modifier.fillMaxWidth().testTag("register_firstname_input")
                         )
                     }
@@ -301,6 +306,7 @@ fun RegisterScreen(
                             placeholder = { Text("Dupont", fontSize = 13.sp) },
                             singleLine = true,
                             shape = RoundedCornerShape(CornerRadius.md),
+                            colors = madaOutlinedTextFieldColors(),
                             modifier = Modifier.fillMaxWidth().testTag("register_lastname_input")
                         )
                     }
@@ -315,10 +321,11 @@ fun RegisterScreen(
                     value = email,
                     onValueChange = { email = it; localError = null },
                     placeholder = { Text("jean.dupont@email.fr", fontSize = 13.sp) },
-                    leadingIcon = { Icon(Icons.Default.Email, contentDescription = null, modifier = Modifier.size(18.dp)) },
+                    leadingIcon = { Icon(Icons.Default.Email, contentDescription = null, modifier = Modifier.size(IconSize.md)) },
                     singleLine = true,
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Email),
                     shape = RoundedCornerShape(CornerRadius.md),
+                    colors = madaOutlinedTextFieldColors(),
                     modifier = Modifier.fillMaxWidth().testTag("register_email_input")
                 )
 
@@ -331,10 +338,11 @@ fun RegisterScreen(
                     value = phone,
                     onValueChange = { phone = it },
                     placeholder = { Text("06 12 34 56 78", fontSize = 13.sp) },
-                    leadingIcon = { Icon(Icons.Default.Phone, contentDescription = null, modifier = Modifier.size(18.dp)) },
+                    leadingIcon = { Icon(Icons.Default.Phone, contentDescription = null, modifier = Modifier.size(IconSize.md)) },
                     singleLine = true,
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Phone),
                     shape = RoundedCornerShape(CornerRadius.md),
+                    colors = madaOutlinedTextFieldColors(),
                     modifier = Modifier.fillMaxWidth().testTag("register_phone_input")
                 )
 
@@ -349,6 +357,7 @@ fun RegisterScreen(
                         placeholder = { Text("Particulier bailleur, SCI familiale...", fontSize = 13.sp) },
                         singleLine = true,
                         shape = RoundedCornerShape(CornerRadius.md),
+                        colors = madaOutlinedTextFieldColors(),
                         modifier = Modifier.fillMaxWidth().testTag("register_owner_type_input")
                     )
 
@@ -358,9 +367,10 @@ fun RegisterScreen(
                     OutlinedTextField(
                         value = ownerCity,
                         onValueChange = { ownerCity = it },
-                        placeholder = { Text("Ex: Paris, Bordeaux, Lyon...", fontSize = 13.sp) },
+                        placeholder = { Text("Ex: Antananarivo, Tamatave, Majunga...", fontSize = 13.sp) },
                         singleLine = true,
                         shape = RoundedCornerShape(CornerRadius.md),
+                        colors = madaOutlinedTextFieldColors(),
                         modifier = Modifier.fillMaxWidth().testTag("register_owner_city_input")
                     )
                 }
@@ -376,6 +386,7 @@ fun RegisterScreen(
                         placeholder = { Text("Ex: Horizon Immobilier Prestige", fontSize = 13.sp) },
                         singleLine = true,
                         shape = RoundedCornerShape(CornerRadius.md),
+                        colors = madaOutlinedTextFieldColors(),
                         modifier = Modifier.fillMaxWidth().testTag("register_agent_agency_input")
                     )
 
@@ -388,6 +399,7 @@ fun RegisterScreen(
                         placeholder = { Text("Ex: CPI 7501 2024 000 012 345", fontSize = 13.sp) },
                         singleLine = true,
                         shape = RoundedCornerShape(CornerRadius.md),
+                        colors = madaOutlinedTextFieldColors(),
                         modifier = Modifier.fillMaxWidth().testTag("register_agent_license_input")
                     )
                 }
@@ -401,13 +413,13 @@ fun RegisterScreen(
                     value = password,
                     onValueChange = { password = it; localError = null },
                     placeholder = { Text("Au moins 6 caractères", fontSize = 13.sp) },
-                    leadingIcon = { Icon(Icons.Default.Lock, contentDescription = null, modifier = Modifier.size(18.dp)) },
+                    leadingIcon = { Icon(Icons.Default.Lock, contentDescription = null, modifier = Modifier.size(IconSize.md)) },
                     trailingIcon = {
                         IconButton(onClick = { passwordVisible = !passwordVisible }) {
                             Icon(
                                 if (passwordVisible) Icons.Default.VisibilityOff else Icons.Default.Visibility,
                                 contentDescription = if (passwordVisible) "Masquer" else "Afficher",
-                                modifier = Modifier.size(18.dp)
+                                modifier = Modifier.size(IconSize.md)
                             )
                         }
                     },
@@ -415,6 +427,7 @@ fun RegisterScreen(
                     singleLine = true,
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
                     shape = RoundedCornerShape(CornerRadius.md),
+                    colors = madaOutlinedTextFieldColors(),
                     modifier = Modifier.fillMaxWidth().testTag("register_password_input")
                 )
 
@@ -427,11 +440,12 @@ fun RegisterScreen(
                     value = confirmPassword,
                     onValueChange = { confirmPassword = it; localError = null },
                     placeholder = { Text("Retapez votre mot de passe", fontSize = 13.sp) },
-                    leadingIcon = { Icon(Icons.Default.Lock, contentDescription = null, modifier = Modifier.size(18.dp)) },
+                    leadingIcon = { Icon(Icons.Default.Lock, contentDescription = null, modifier = Modifier.size(IconSize.md)) },
                     visualTransformation = if (passwordVisible) VisualTransformation.None else PasswordVisualTransformation(),
                     singleLine = true,
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
                     shape = RoundedCornerShape(CornerRadius.md),
+                    colors = madaOutlinedTextFieldColors(),
                     modifier = Modifier.fillMaxWidth().testTag("register_confirm_password_input")
                 )
 
@@ -476,7 +490,7 @@ fun RegisterScreen(
                     enabled = !isLoading,
                     shape = RoundedCornerShape(CornerRadius.md),
                     colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.primary),
-                    modifier = Modifier.fillMaxWidth().height(48.dp).testTag("register_submit_button")
+                    modifier = Modifier.fillMaxWidth().height(ButtonHeight.standard).testTag("register_submit_button")
                 ) {
                     if (isLoading) {
                         CircularProgressIndicator(color = Color.White, modifier = Modifier.size(20.dp), strokeWidth = 2.dp)

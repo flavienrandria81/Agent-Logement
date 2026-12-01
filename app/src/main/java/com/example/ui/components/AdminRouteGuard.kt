@@ -7,6 +7,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
@@ -31,6 +32,7 @@ import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.data.model.User
 import com.example.data.model.UserRole
+import com.example.ui.theme.ButtonHeight
 import com.example.ui.theme.CornerRadius
 import com.example.ui.theme.DesignColors
 import com.example.ui.theme.Spacing
@@ -140,7 +142,9 @@ fun AdminRouteGuard(
                 OutlinedButton(
                     onClick = onNavigateBack,
                     shape = RoundedCornerShape(CornerRadius.md),
-                    modifier = Modifier.testTag("admin_guard_back_button")
+                    modifier = Modifier
+                        .heightIn(min = ButtonHeight.standard)
+                        .testTag("admin_guard_back_button")
                 ) {
                     Text("Retour à l'espace public", fontWeight = FontWeight.SemiBold)
                 }

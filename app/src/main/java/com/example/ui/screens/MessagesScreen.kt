@@ -42,6 +42,7 @@ import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.AssistChip
 import androidx.compose.material3.AssistChipDefaults
 import androidx.compose.material3.Button
+import androidx.compose.material.icons.filled.CalendarMonth
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
@@ -87,9 +88,15 @@ import com.example.data.model.TransactionType
 import com.example.data.model.UserRole
 import com.example.ui.components.AvatarWithBadge
 import com.example.ui.components.EmptyStateView
+import com.example.ui.components.VisitRequestDialog
+import com.example.ui.components.madaChipBorder
+import com.example.ui.components.madaOutlinedTextFieldColors
+import com.example.ui.theme.BorderWidth
+import com.example.ui.theme.ButtonHeight
 import com.example.ui.theme.CornerRadius
 import com.example.ui.theme.DesignColors
 import com.example.ui.theme.Elevation
+import com.example.ui.theme.IconSize
 import com.example.ui.theme.Spacing
 import com.example.ui.viewmodel.AppTab
 import com.example.ui.viewmodel.MainViewModel
@@ -117,6 +124,7 @@ fun MessagesScreen(
     var conversationToDeleteId by remember { mutableStateOf<Long?>(null) }
     var messageToEdit by remember { mutableStateOf<Message?>(null) }
     var messageToDelete by remember { mutableStateOf<Message?>(null) }
+    var showVisitRequestFromChat by remember { mutableStateOf(false) }
 
     val activeConv = conversations.firstOrNull { it.conversation.id == activeConversationId }
     val listState = rememberLazyListState()
@@ -145,7 +153,7 @@ fun MessagesScreen(
             Surface(
                 color = MaterialTheme.colorScheme.surface,
                 shadowElevation = Elevation.low,
-                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.12f))
+                border = BorderStroke(BorderWidth.hairline, MaterialTheme.colorScheme.outline.copy(alpha = 0.12f))
             ) {
                 TopAppBar(
                     title = {
@@ -183,8 +191,8 @@ fun MessagesScreen(
                                                 UserRole.ADMIN -> "Administrateur"
                                                 else -> "Client"
                                             },
-                                            fontSize = 9.sp,
-                                            fontWeight = FontWeight.Bold,
+                                            fontSize = 10.sp,
+                                            fontWeight = FontWeight.SemiBold,
                                             color = when (activeConv.otherUser.role) {
                                                 UserRole.OWNER -> MaterialTheme.colorScheme.primary
                                                 UserRole.AGENT -> DesignColors.Secondary
@@ -228,7 +236,7 @@ fun MessagesScreen(
                 )
             }
 
-            // Bandeau contextuel du bien immobilier concerné
+            // Bandeau contextuel du bien immobilier concerné + actions rapides
             Surface(
                 color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f),
                 border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.08f)),
@@ -237,87 +245,138 @@ fun MessagesScreen(
                     .clickable { viewModel.openPropertyDetail(activeConv.property.id) }
                     .testTag("chat_property_banner")
             ) {
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = Spacing.md, vertical = Spacing.xs),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    val propertyPhoto = activeConv.propertyImageUrl
-                    val imageRequest = remember(propertyPhoto) {
-                        ImageRequest.Builder(context)
-                            .data(propertyPhoto)
-                            .crossfade(true)
-                            .error(R.drawable.hero_real_estate)
-                            .build()
-                    }
-                    AsyncImage(
-                        model = imageRequest,
-                        contentDescription = activeConv.property.title,
-                        contentScale = ContentScale.Crop,
+                Column(modifier = Modifier.fillMaxWidth()) {
+                    Row(
                         modifier = Modifier
-                            .size(46.dp)
-                            .clip(RoundedCornerShape(CornerRadius.sm))
-                    )
+                            .fillMaxWidth()
+                            .padding(horizontal = Spacing.md, vertical = Spacing.xs),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        val propertyPhoto = activeConv.propertyImageUrl
+                        val imageRequest = remember(propertyPhoto) {
+                            ImageRequest.Builder(context)
+                                .data(propertyPhoto)
+                                .crossfade(true)
+                                .error(R.drawable.hero_real_estate)
+                                .build()
+                        }
+                        AsyncImage(
+                            model = imageRequest,
+                            contentDescription = activeConv.property.title,
+                            contentScale = ContentScale.Crop,
+                            modifier = Modifier
+                                .size(46.dp)
+                                .clip(RoundedCornerShape(CornerRadius.sm))
+                        )
 
-                    Spacer(modifier = Modifier.width(Spacing.sm))
+                        Spacer(modifier = Modifier.width(Spacing.sm))
 
-                    Column(modifier = Modifier.weight(1f)) {
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            Surface(
-                                color = if (activeConv.property.transactionType == TransactionType.RENT) DesignColors.PrimaryLight else DesignColors.Secondary,
-                                shape = RoundedCornerShape(CornerRadius.xs)
-                            ) {
+                        Column(modifier = Modifier.weight(1f)) {
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                Surface(
+                                    color = if (activeConv.property.transactionType == TransactionType.RENT) DesignColors.PrimaryLight else DesignColors.Secondary,
+                                    shape = RoundedCornerShape(CornerRadius.xs)
+                                ) {
+                                    Text(
+                                        text = activeConv.property.transactionType.label.uppercase(),
+                                        color = Color.White,
+                                        fontSize = 10.sp,
+                                        fontWeight = FontWeight.Bold,
+                                        modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
+                                    )
+                                }
+                                Spacer(modifier = Modifier.width(Spacing.xs))
                                 Text(
-                                    text = activeConv.property.transactionType.label.uppercase(),
-                                    color = Color.White,
-                                    fontSize = 9.sp,
+                                    text = activeConv.property.formattedPrice,
                                     fontWeight = FontWeight.Bold,
-                                    modifier = Modifier.padding(horizontal = 4.dp, vertical = 1.dp)
+                                    fontSize = 13.sp,
+                                    color = MaterialTheme.colorScheme.primary
                                 )
                             }
-                            Spacer(modifier = Modifier.width(Spacing.xs))
                             Text(
-                                text = activeConv.property.formattedPrice,
-                                fontWeight = FontWeight.ExtraBold,
-                                fontSize = 12.sp,
-                                color = MaterialTheme.colorScheme.primary
-                            )
-                        }
-                        Text(
-                            text = activeConv.property.title,
-                            style = MaterialTheme.typography.bodyMedium,
-                            fontWeight = FontWeight.SemiBold,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
-                        )
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            Icon(
-                                Icons.Default.LocationOn,
-                                contentDescription = null,
-                                modifier = Modifier.size(11.dp),
-                                tint = MaterialTheme.colorScheme.onSurfaceVariant
-                            )
-                            Spacer(modifier = Modifier.width(2.dp))
-                            Text(
-                                text = "${activeConv.property.district}, ${activeConv.property.city}",
-                                fontSize = 10.sp,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                text = activeConv.property.title,
+                                style = MaterialTheme.typography.bodyMedium,
+                                fontWeight = FontWeight.SemiBold,
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis
                             )
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                Icon(
+                                    Icons.Default.LocationOn,
+                                    contentDescription = null,
+                                    modifier = Modifier.size(11.dp),
+                                    tint = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                                Spacer(modifier = Modifier.width(2.dp))
+                                Text(
+                                    text = "${activeConv.property.district}, ${activeConv.property.city}",
+                                    fontSize = 10.sp,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            }
                         }
+
+                        Spacer(modifier = Modifier.width(Spacing.xs))
+
+                        Icon(
+                            Icons.Default.OpenInNew,
+                            contentDescription = "Voir le logement",
+                            tint = MaterialTheme.colorScheme.primary,
+                            modifier = Modifier.size(18.dp)
+                        )
                     }
 
-                    Spacer(modifier = Modifier.width(Spacing.xs))
-
-                    Icon(
-                        Icons.Default.OpenInNew,
-                        contentDescription = "Voir le logement",
-                        tint = MaterialTheme.colorScheme.primary,
-                        modifier = Modifier.size(18.dp)
-                    )
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(start = Spacing.md, end = Spacing.md, bottom = Spacing.xs),
+                        horizontalArrangement = Arrangement.spacedBy(Spacing.xs)
+                    ) {
+                        val isManagerOfProp = activeConv.property.ownerId == currentUserId ||
+                            activeConv.property.managedByAgentId == currentUserId
+                        if (!isManagerOfProp) {
+                            AssistChip(
+                                onClick = { showVisitRequestFromChat = true },
+                                shape = RoundedCornerShape(CornerRadius.pill),
+                                leadingIcon = {
+                                    Icon(
+                                        Icons.Default.CalendarMonth,
+                                        contentDescription = null,
+                                        modifier = Modifier.size(IconSize.sm)
+                                    )
+                                },
+                                label = { Text("Demander une visite", fontSize = 11.sp) },
+                                modifier = Modifier.testTag("chat_request_visit_chip")
+                            )
+                        }
+                        AssistChip(
+                            onClick = { viewModel.openPropertyDetail(activeConv.property.id) },
+                            shape = RoundedCornerShape(CornerRadius.pill),
+                            leadingIcon = {
+                                Icon(
+                                    Icons.Default.OpenInNew,
+                                    contentDescription = null,
+                                    modifier = Modifier.size(IconSize.sm)
+                                )
+                            },
+                            label = { Text("Voir fiche bien", fontSize = 11.sp) },
+                            modifier = Modifier.testTag("chat_open_property_chip")
+                        )
+                    }
                 }
+            }
+
+            if (showVisitRequestFromChat) {
+                VisitRequestDialog(
+                    propertyTitle = activeConv.property.title,
+                    onConfirm = { date, time, msg ->
+                        viewModel.requestVisit(activeConv.property.id, date, time, msg)
+                        showVisitRequestFromChat = false
+                    },
+                    onDismiss = { showVisitRequestFromChat = false }
+                )
             }
 
             // Historique des bulles de messages
@@ -383,12 +442,13 @@ fun MessagesScreen(
                         onClick = {
                             viewModel.sendMessage(text)
                         },
+                        shape = RoundedCornerShape(CornerRadius.pill),
                         label = { Text(text, fontSize = 11.sp) },
                         colors = AssistChipDefaults.assistChipColors(
                             containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f),
                             labelColor = MaterialTheme.colorScheme.onSurface
                         ),
-                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.15f))
+                        border = BorderStroke(BorderWidth.hairline, MaterialTheme.colorScheme.outline.copy(alpha = 0.16f))
                     )
                 }
             }
@@ -397,7 +457,7 @@ fun MessagesScreen(
             Surface(
                 color = MaterialTheme.colorScheme.surface,
                 shadowElevation = Elevation.medium,
-                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.15f))
+                border = BorderStroke(BorderWidth.hairline, MaterialTheme.colorScheme.outline.copy(alpha = 0.14f))
             ) {
                 Row(
                     modifier = Modifier
@@ -412,7 +472,9 @@ fun MessagesScreen(
                         shape = RoundedCornerShape(CornerRadius.pill),
                         colors = OutlinedTextFieldDefaults.colors(
                             focusedContainerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f),
-                            unfocusedContainerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f)
+                            unfocusedContainerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f),
+                            focusedBorderColor = MaterialTheme.colorScheme.primary,
+                            unfocusedBorderColor = MaterialTheme.colorScheme.outline.copy(alpha = 0.22f)
                         ),
                         maxLines = 4,
                         modifier = Modifier
@@ -425,7 +487,7 @@ fun MessagesScreen(
                     Surface(
                         shape = CircleShape,
                         color = if (messageInput.isNotBlank()) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surfaceVariant,
-                        modifier = Modifier.size(44.dp)
+                        modifier = Modifier.size(ButtonHeight.standard)
                     ) {
                         IconButton(
                             onClick = {
@@ -441,7 +503,7 @@ fun MessagesScreen(
                                 Icons.AutoMirrored.Filled.Send,
                                 contentDescription = "Envoyer",
                                 tint = if (messageInput.isNotBlank()) Color.White else MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.4f),
-                                modifier = Modifier.size(18.dp)
+                                modifier = Modifier.size(IconSize.md)
                             )
                         }
                     }
@@ -487,21 +549,18 @@ fun MessagesScreen(
                     onValueChange = { searchQuery = it },
                     placeholder = { Text("Rechercher par contact, titre ou ville...", fontSize = 13.sp) },
                     leadingIcon = {
-                        Icon(Icons.Default.Search, contentDescription = null, modifier = Modifier.size(18.dp))
+                        Icon(Icons.Default.Search, contentDescription = null, modifier = Modifier.size(IconSize.md))
                     },
                     trailingIcon = {
                         if (searchQuery.isNotEmpty()) {
                             IconButton(onClick = { searchQuery = "" }) {
-                                Icon(Icons.Default.Clear, contentDescription = "Effacer", modifier = Modifier.size(16.dp))
+                                Icon(Icons.Default.Clear, contentDescription = "Effacer", modifier = Modifier.size(IconSize.sm))
                             }
                         }
                     },
                     singleLine = true,
-                    shape = RoundedCornerShape(CornerRadius.md),
-                    colors = OutlinedTextFieldDefaults.colors(
-                        focusedContainerColor = MaterialTheme.colorScheme.surface,
-                        unfocusedContainerColor = MaterialTheme.colorScheme.surface
-                    ),
+                    shape = RoundedCornerShape(CornerRadius.lg),
+                    colors = madaOutlinedTextFieldColors(),
                     modifier = Modifier
                         .fillMaxWidth()
                         .testTag("search_conversations_input")
@@ -517,6 +576,8 @@ fun MessagesScreen(
                     FilterChip(
                         selected = !filterOnlyUnread,
                         onClick = { filterOnlyUnread = false },
+                        shape = RoundedCornerShape(CornerRadius.pill),
+                        border = madaChipBorder(!filterOnlyUnread),
                         label = { Text("Toutes (${conversations.size})", fontSize = 12.sp) },
                         colors = FilterChipDefaults.filterChipColors(
                             selectedContainerColor = MaterialTheme.colorScheme.primaryContainer,
@@ -528,6 +589,8 @@ fun MessagesScreen(
                     FilterChip(
                         selected = filterOnlyUnread,
                         onClick = { filterOnlyUnread = true },
+                        shape = RoundedCornerShape(CornerRadius.pill),
+                        border = madaChipBorder(filterOnlyUnread),
                         label = { Text("Non lues ($unreadTotal)", fontSize = 12.sp) },
                         colors = FilterChipDefaults.filterChipColors(
                             selectedContainerColor = MaterialTheme.colorScheme.primaryContainer,
@@ -605,15 +668,15 @@ fun MessagesScreen(
                 ) {
                     items(filteredConversations, key = { it.conversation.id }) { item ->
                         Card(
-                            shape = RoundedCornerShape(CornerRadius.md),
+                            shape = RoundedCornerShape(CornerRadius.lg),
                             colors = CardDefaults.cardColors(
                                 containerColor = if (item.unreadCount > 0) MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.15f) else MaterialTheme.colorScheme.surface
                             ),
                             border = BorderStroke(
-                                1.dp,
-                                if (item.unreadCount > 0) MaterialTheme.colorScheme.primary.copy(alpha = 0.4f) else MaterialTheme.colorScheme.outline.copy(alpha = 0.15f)
+                                BorderWidth.hairline,
+                                if (item.unreadCount > 0) MaterialTheme.colorScheme.primary.copy(alpha = 0.4f) else MaterialTheme.colorScheme.outline.copy(alpha = 0.14f)
                             ),
-                            elevation = CardDefaults.cardElevation(defaultElevation = Elevation.low),
+                            elevation = CardDefaults.cardElevation(defaultElevation = Elevation.none),
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .clickable { viewModel.openConversation(item.conversation.id) }
@@ -666,15 +729,15 @@ fun MessagesScreen(
                                                         UserRole.ADMIN -> "Admin"
                                                         else -> "Client"
                                                     },
-                                                    fontSize = 9.sp,
-                                                    fontWeight = FontWeight.Bold,
+                                                    fontSize = 10.sp,
+                                                    fontWeight = FontWeight.SemiBold,
                                                     color = when (item.otherUser.role) {
                                                         UserRole.OWNER -> MaterialTheme.colorScheme.primary
                                                         UserRole.AGENT -> DesignColors.Secondary
                                                         UserRole.ADMIN -> MaterialTheme.colorScheme.error
                                                         else -> MaterialTheme.colorScheme.onSurfaceVariant
                                                     },
-                                                    modifier = Modifier.padding(horizontal = 4.dp, vertical = 1.dp)
+                                                    modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
                                                 )
                                             }
                                         }
@@ -762,7 +825,8 @@ fun MessagesScreen(
     if (conversationToDeleteId != null) {
         AlertDialog(
             onDismissRequest = { conversationToDeleteId = null },
-            title = { Text("Supprimer la conversation ?") },
+            shape = RoundedCornerShape(CornerRadius.xl),
+            title = { Text("Supprimer la conversation ?", fontWeight = FontWeight.Bold) },
             text = { Text("Tous les messages échangés avec ce contact seront définitivement supprimés.") },
             confirmButton = {
                 TextButton(
@@ -789,6 +853,7 @@ fun MessagesScreen(
     messageToDelete?.let { msg ->
         AlertDialog(
             onDismissRequest = { messageToDelete = null },
+            shape = RoundedCornerShape(CornerRadius.xl),
             icon = {
                 Icon(
                     imageVector = Icons.Default.Delete,
@@ -817,6 +882,7 @@ fun MessagesScreen(
                         messageToDelete = null
                         viewModel.deleteMessage(id)
                     },
+                    shape = RoundedCornerShape(CornerRadius.md),
                     colors = ButtonDefaults.buttonColors(
                         containerColor = MaterialTheme.colorScheme.error,
                         contentColor = MaterialTheme.colorScheme.onError
@@ -843,6 +909,7 @@ fun MessagesScreen(
 
         AlertDialog(
             onDismissRequest = { messageToEdit = null },
+            shape = RoundedCornerShape(CornerRadius.xl),
             icon = {
                 Icon(
                     imageVector = Icons.Default.Edit,
@@ -874,7 +941,8 @@ fun MessagesScreen(
                             .testTag("edit_message_input_field"),
                         minLines = 2,
                         maxLines = 5,
-                        shape = RoundedCornerShape(CornerRadius.sm),
+                        shape = RoundedCornerShape(CornerRadius.md),
+                        colors = madaOutlinedTextFieldColors(),
                         placeholder = { Text("Votre message...") }
                     )
                 }
@@ -888,6 +956,7 @@ fun MessagesScreen(
                         viewModel.editMessage(id, newText)
                     },
                     enabled = editedContent.isNotBlank() && editedContent.trim() != msg.content,
+                    shape = RoundedCornerShape(CornerRadius.md),
                     colors = ButtonDefaults.buttonColors(
                         containerColor = MaterialTheme.colorScheme.primary,
                         contentColor = Color.White
@@ -1028,7 +1097,7 @@ private fun InstantMessageBubble(
                     if (message.isEdited) {
                         Text(
                             text = "(modifié)",
-                            fontSize = 9.sp,
+                            fontSize = 10.sp,
                             fontStyle = androidx.compose.ui.text.font.FontStyle.Italic,
                             color = if (isMe) Color.White.copy(alpha = 0.7f) else MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.6f)
                         )

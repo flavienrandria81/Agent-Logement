@@ -66,9 +66,11 @@ import com.example.data.model.PropertyStatus
 import com.example.data.model.PropertyType
 import com.example.data.model.PropertyWithDetails
 import com.example.data.model.TransactionType
+import com.example.ui.theme.BorderWidth
 import com.example.ui.theme.CornerRadius
 import com.example.ui.theme.DesignColors
 import com.example.ui.theme.Elevation
+import com.example.ui.theme.IconSize
 import com.example.ui.theme.Spacing
 
 /**
@@ -77,14 +79,19 @@ import com.example.ui.theme.Spacing
  * - Badges clairs pour le mode (Vente/Location), type de bien et statut (Disponible, Vendu, Loué).
  * - Prix proéminent en Ariary (Ar) sans tronquage ni chevauchement.
  * - Caractéristiques (m², chambres, sdb, parking) présentées de manière élégante et responsive.
- * - Interaction fluide avec retour haptique/ripple et animation au toucher.
  */
+import androidx.compose.material.icons.filled.CompareArrows
+import androidx.compose.material.icons.filled.Share
+
 @Composable
 fun PropertyCard(
     propertyDetails: PropertyWithDetails,
     onClick: () -> Unit,
     onToggleFavorite: () -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    isCompared: Boolean = false,
+    onToggleCompare: (() -> Unit)? = null,
+    onShare: (() -> Unit)? = null
 ) {
     val prop = propertyDetails.property
     val interactionSource = remember { MutableInteractionSource() }
@@ -108,7 +115,7 @@ fun PropertyCard(
     Card(
         shape = RoundedCornerShape(CornerRadius.lg),
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.14f)),
+        border = BorderStroke(BorderWidth.hairline, MaterialTheme.colorScheme.outline.copy(alpha = 0.14f)),
         elevation = CardDefaults.cardElevation(defaultElevation = animatedElevation),
         modifier = modifier
             .fillMaxWidth()
@@ -128,7 +135,7 @@ fun PropertyCard(
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .height(200.dp)
+                    .height(204.dp)
                     .clip(RoundedCornerShape(topStart = CornerRadius.lg, topEnd = CornerRadius.lg))
             ) {
                 val context = LocalContext.current
@@ -202,20 +209,49 @@ fun PropertyCard(
                         }
                     }
 
-                    // Bouton Favori circulaire tactile accessible (48x48dp)
-                    IconButton(
-                        onClick = onToggleFavorite,
-                        modifier = Modifier
-                            .background(Color.Black.copy(alpha = 0.45f), CircleShape)
-                            .size(48.dp)
-                            .testTag("favorite_btn_${prop.id}")
-                    ) {
-                        Icon(
-                            imageVector = if (propertyDetails.isFavorite) Icons.Default.Favorite else Icons.Default.FavoriteBorder,
-                            contentDescription = "Favori",
-                            tint = if (propertyDetails.isFavorite) Color(0xFFEF4444) else Color.White,
-                            modifier = Modifier.size(22.dp)
-                        )
+                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
+                        if (onToggleCompare != null) {
+                            Surface(
+                                shape = CircleShape,
+                                color = if (isCompared) MaterialTheme.colorScheme.primary else Color.Black.copy(alpha = 0.45f),
+                                border = BorderStroke(0.5.dp, Color.White.copy(alpha = 0.25f))
+                            ) {
+                                IconButton(
+                                    onClick = onToggleCompare,
+                                    modifier = Modifier
+                                        .size(40.dp)
+                                        .testTag("compare_btn_${prop.id}")
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Default.CompareArrows,
+                                        contentDescription = "Comparer",
+                                        tint = Color.White,
+                                        modifier = Modifier.size(IconSize.md)
+                                    )
+                                }
+                            }
+                        }
+
+                        // Bouton Favori circulaire tactile accessible
+                        Surface(
+                            shape = CircleShape,
+                            color = Color.Black.copy(alpha = 0.45f),
+                            border = BorderStroke(0.5.dp, Color.White.copy(alpha = 0.25f))
+                        ) {
+                            IconButton(
+                                onClick = onToggleFavorite,
+                                modifier = Modifier
+                                    .size(40.dp)
+                                    .testTag("favorite_btn_${prop.id}")
+                            ) {
+                                Icon(
+                                    imageVector = if (propertyDetails.isFavorite) Icons.Default.Favorite else Icons.Default.FavoriteBorder,
+                                    contentDescription = "Favori",
+                                    tint = if (propertyDetails.isFavorite) Color(0xFFEF4444) else Color.White,
+                                    modifier = Modifier.size(IconSize.lg)
+                                )
+                            }
+                        }
                     }
                 }
 
@@ -224,7 +260,7 @@ fun PropertyCard(
                     modifier = Modifier
                         .fillMaxWidth()
                         .align(Alignment.BottomStart)
-                        .padding(horizontal = Spacing.md, vertical = Spacing.xs),
+                        .padding(horizontal = Spacing.md, vertical = Spacing.sm),
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically
                 ) {
@@ -239,14 +275,14 @@ fun PropertyCard(
                         color = Color.Black.copy(alpha = 0.6f)
                     ) {
                         Row(
-                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp),
+                            modifier = Modifier.padding(horizontal = 9.dp, vertical = 3.5.dp),
                             verticalAlignment = Alignment.CenterVertically
                         ) {
                             Icon(
                                 Icons.Default.Visibility,
                                 contentDescription = null,
                                 tint = Color.White,
-                                modifier = Modifier.size(12.dp)
+                                modifier = Modifier.size(IconSize.xs)
                             )
                             Spacer(modifier = Modifier.width(4.dp))
                             Text(
@@ -267,38 +303,10 @@ fun PropertyCard(
                     .padding(horizontal = Spacing.lg, vertical = Spacing.md)
             ) {
                 // Prix proéminent avec unité
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    MadaPriceTag(
-                        formattedPrice = prop.formattedPrice,
-                        transactionType = prop.transactionType
-                    )
-
-                    // Ville et quartier
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        modifier = Modifier.padding(start = Spacing.xs)
-                    ) {
-                        Icon(
-                            imageVector = Icons.Default.LocationOn,
-                            contentDescription = null,
-                            tint = MaterialTheme.colorScheme.primary,
-                            modifier = Modifier.size(14.dp)
-                        )
-                        Spacer(modifier = Modifier.width(2.dp))
-                        Text(
-                            text = "${prop.city}${if (prop.district.isNotBlank()) " • ${prop.district}" else ""}",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            fontWeight = FontWeight.Medium,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
-                        )
-                    }
-                }
+                MadaPriceTag(
+                    formattedPrice = prop.formattedPrice,
+                    transactionType = prop.transactionType
+                )
 
                 Spacer(modifier = Modifier.height(Spacing.xs))
 
@@ -311,6 +319,40 @@ fun PropertyCard(
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
                 )
+
+                Spacer(modifier = Modifier.height(4.dp))
+
+                // Localisation 3 niveaux : Quartier › Fokontany › Commune
+                val locationLabel = listOf(
+                    prop.effectiveQuartier,
+                    prop.effectiveFokontany,
+                    prop.effectiveCommune
+                )
+                    .filter { it.isNotBlank() }
+                    .distinctBy { it.lowercase() }
+                    .joinToString(" • ")
+                    .ifBlank { prop.city }
+
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Icon(
+                        imageVector = Icons.Default.LocationOn,
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.primary,
+                        modifier = Modifier.size(14.dp)
+                    )
+                    Spacer(modifier = Modifier.width(4.dp))
+                    Text(
+                        text = locationLabel,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        fontWeight = FontWeight.Medium,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
 
                 Spacer(modifier = Modifier.height(Spacing.sm))
 
@@ -329,7 +371,7 @@ fun PropertyCard(
                     modifier = Modifier
                         .fillMaxWidth()
                         .horizontalScroll(rememberScrollState()),
-                    horizontalArrangement = Arrangement.spacedBy(Spacing.md),
+                    horizontalArrangement = Arrangement.spacedBy(Spacing.sm),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     SpecChip(icon = Icons.Default.SquareFoot, text = "${prop.area.toInt()} m²")
@@ -359,11 +401,12 @@ private fun SpecChip(
     text: String
 ) {
     Surface(
-        shape = RoundedCornerShape(CornerRadius.xs),
-        color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f)
+        shape = RoundedCornerShape(CornerRadius.sm),
+        color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f),
+        border = BorderStroke(BorderWidth.hairline, MaterialTheme.colorScheme.outline.copy(alpha = 0.1f))
     ) {
         Row(
-            modifier = Modifier.padding(horizontal = 6.dp, vertical = 3.dp),
+            modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(4.dp)
         ) {
@@ -371,7 +414,7 @@ private fun SpecChip(
                 imageVector = icon,
                 contentDescription = null,
                 tint = MaterialTheme.colorScheme.primary,
-                modifier = Modifier.size(13.dp)
+                modifier = Modifier.size(IconSize.xs)
             )
             Text(
                 text = text,

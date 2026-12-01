@@ -70,6 +70,11 @@ import java.text.NumberFormat
 import java.util.Locale
 
 enum class ChartTimeFilter(val label: String, val days: Int) {
+    SEVEN_DAYS("7 derniers jours", 7),
+    THIRTY_DAYS("30 derniers jours", 30),
+    THREE_MONTHS("3 derniers mois", 90),
+    SIX_MONTHS("6 derniers mois", 180),
+    ONE_YEAR("1 dernière année", 365),
     DAY("Jour", 1),
     WEEK("Semaine", 7),
     MONTH("Mois", 30),
@@ -174,12 +179,14 @@ fun ChartContainer(
                         FilterChip(
                             selected = isSelected,
                             onClick = { onPeriodSelected(period) },
-                            label = { Text(period.label, fontSize = 11.sp, fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Normal) },
+                            label = { Text(period.label, fontSize = 11.sp, fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Medium) },
                             colors = FilterChipDefaults.filterChipColors(
                                 selectedContainerColor = MaterialTheme.colorScheme.primary,
                                 selectedLabelColor = MaterialTheme.colorScheme.onPrimary
                             ),
-                            modifier = Modifier.height(28.dp)
+                            border = madaChipBorder(isSelected),
+                            shape = RoundedCornerShape(CornerRadius.pill),
+                            modifier = Modifier.height(32.dp)
                         )
                     }
                 }
@@ -448,7 +455,7 @@ fun InteractiveDonutChart(
                 Text(
                     text = if (selectedIndex in slices.indices) slices[selectedIndex].label else centerLabel,
                     style = MaterialTheme.typography.bodySmall,
-                    fontSize = 9.sp,
+                    fontSize = 10.sp,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
@@ -468,7 +475,7 @@ fun InteractiveDonutChart(
                 val isSelected = index == selectedIndex
 
                 Surface(
-                    shape = RoundedCornerShape(CornerRadius.xs),
+                    shape = RoundedCornerShape(CornerRadius.sm),
                     color = if (isSelected) slice.color.copy(alpha = 0.15f) else Color.Transparent,
                     modifier = Modifier
                         .fillMaxWidth()
@@ -567,7 +574,7 @@ fun InteractiveBarChart(
                                 Brush.verticalGradient(
                                     colors = listOf(bar.color, bar.color.copy(alpha = 0.75f))
                                 ),
-                                RoundedCornerShape(topStart = CornerRadius.xs, topEnd = CornerRadius.xs)
+                                RoundedCornerShape(topStart = CornerRadius.sm, topEnd = CornerRadius.sm)
                             )
                     )
                 }
@@ -634,13 +641,13 @@ fun PriceDistributionChart(
                     modifier = Modifier
                         .weight(1f)
                         .height(18.dp)
-                        .background(MaterialTheme.colorScheme.surfaceVariant, RoundedCornerShape(CornerRadius.xs))
+                        .background(MaterialTheme.colorScheme.surfaceVariant, RoundedCornerShape(CornerRadius.sm))
                 ) {
                     Box(
                         modifier = Modifier
                             .fillMaxHeight()
                             .fillMaxWidth(ratio.coerceIn(0f, 1f))
-                            .background(color, RoundedCornerShape(CornerRadius.xs))
+                            .background(color, RoundedCornerShape(CornerRadius.sm))
                     )
                 }
 
@@ -720,13 +727,13 @@ fun GeoDistributionList(
                     modifier = Modifier
                         .weight(1f)
                         .height(14.dp)
-                        .background(MaterialTheme.colorScheme.surfaceVariant, RoundedCornerShape(CornerRadius.xs))
+                        .background(MaterialTheme.colorScheme.surfaceVariant, RoundedCornerShape(CornerRadius.sm))
                 ) {
                     Box(
                         modifier = Modifier
                             .fillMaxHeight()
                             .fillMaxWidth(ratio)
-                            .background(DesignColors.Primary.copy(alpha = 0.85f), RoundedCornerShape(CornerRadius.xs))
+                            .background(DesignColors.Primary.copy(alpha = 0.85f), RoundedCornerShape(CornerRadius.sm))
                     )
                 }
 
@@ -817,9 +824,9 @@ fun PerformanceLeaderboard(
                         }
                     }
 
-                    Row(horizontalArrangement = Arrangement.spacedBy(Spacing.sm)) {
+                    Row(horizontalArrangement = Arrangement.spacedBy(Spacing.xs)) {
                         Surface(
-                            shape = RoundedCornerShape(CornerRadius.xs),
+                            shape = RoundedCornerShape(CornerRadius.pill),
                             color = MaterialTheme.colorScheme.surface,
                             modifier = Modifier.padding(2.dp)
                         ) {
@@ -828,12 +835,12 @@ fun PerformanceLeaderboard(
                                 fontSize = 11.sp,
                                 fontWeight = FontWeight.SemiBold,
                                 color = MaterialTheme.colorScheme.primary,
-                                modifier = Modifier.padding(horizontal = Spacing.xs, vertical = 2.dp)
+                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
                             )
                         }
 
                         Surface(
-                            shape = RoundedCornerShape(CornerRadius.xs),
+                            shape = RoundedCornerShape(CornerRadius.pill),
                             color = DesignColors.SuccessContainer,
                             modifier = Modifier.padding(2.dp)
                         ) {
@@ -842,7 +849,7 @@ fun PerformanceLeaderboard(
                                 fontSize = 11.sp,
                                 fontWeight = FontWeight.SemiBold,
                                 color = DesignColors.Success,
-                                modifier = Modifier.padding(horizontal = Spacing.xs, vertical = 2.dp)
+                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
                             )
                         }
                     }

@@ -118,9 +118,12 @@ import com.example.ui.screens.PublishScreen
 import com.example.ui.screens.RegisterScreen
 import com.example.ui.screens.SearchScreen
 import com.example.ui.screens.VisitsScreen
+import com.example.ui.theme.BorderWidth
+import com.example.ui.theme.ButtonHeight
 import com.example.ui.theme.CornerRadius
 import com.example.ui.theme.DesignColors
 import com.example.ui.theme.Elevation
+import com.example.ui.theme.IconSize
 import com.example.ui.theme.MyApplicationTheme
 import com.example.ui.theme.Spacing
 import com.example.ui.viewmodel.AppTab
@@ -226,24 +229,11 @@ fun LogementApp(viewModel: MainViewModel = viewModel()) {
             contentAlignment = Alignment.Center
         ) {
             Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                Surface(
-                    shape = RoundedCornerShape(CornerRadius.lg),
-                    color = MaterialTheme.colorScheme.surface,
-                    shadowElevation = Elevation.low,
-                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.15f)),
-                    modifier = Modifier.size(72.dp)
-                ) {
-                    Box(contentAlignment = Alignment.Center, modifier = Modifier.padding(Spacing.xs)) {
-                        Image(
-                            painter = painterResource(id = R.drawable.apex_realty_logo),
-                            contentDescription = "Logo",
-                            modifier = Modifier
-                                .fillMaxSize()
-                                .clip(RoundedCornerShape(CornerRadius.md)),
-                            contentScale = ContentScale.Fit
-                        )
-                    }
-                }
+                com.example.ui.components.MadaImmoLogo(
+                    size = 72.dp,
+                    showContainer = true,
+                    testTag = "splash_logo"
+                )
                 Spacer(modifier = Modifier.height(Spacing.md))
                 Text(
                     text = "MadaImmo",
@@ -392,7 +382,7 @@ fun LogementApp(viewModel: MainViewModel = viewModel()) {
                 Surface(
                     color = MaterialTheme.colorScheme.surface,
                     shadowElevation = Elevation.low,
-                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.12f))
+                    border = BorderStroke(BorderWidth.hairline, MaterialTheme.colorScheme.outline.copy(alpha = 0.12f))
                 ) {
                     NavigationRail(
                         header = {
@@ -400,23 +390,16 @@ fun LogementApp(viewModel: MainViewModel = viewModel()) {
                                 horizontalAlignment = Alignment.CenterHorizontally,
                                 modifier = Modifier.padding(top = Spacing.md, bottom = Spacing.sm)
                             ) {
-                                Surface(
-                                    shape = RoundedCornerShape(CornerRadius.xs),
-                                    color = MaterialTheme.colorScheme.surface,
-                                    modifier = Modifier.size(36.dp)
-                                ) {
-                                    Image(
-                                        painter = painterResource(id = R.drawable.apex_realty_logo),
-                                        contentDescription = "Logo",
-                                        modifier = Modifier.fillMaxSize().clip(RoundedCornerShape(CornerRadius.xs)),
-                                        contentScale = ContentScale.Fit
-                                    )
-                                }
+                                com.example.ui.components.MadaImmoLogo(
+                                    size = 40.dp,
+                                    showContainer = true,
+                                    testTag = "nav_rail_logo"
+                                )
                                 Spacer(modifier = Modifier.height(Spacing.xs))
                                 Text(
                                     text = "MadaImmo",
                                     fontSize = 11.sp,
-                                    fontWeight = FontWeight.ExtraBold,
+                                    fontWeight = FontWeight.Bold,
                                     color = MaterialTheme.colorScheme.primary
                                 )
                             }
@@ -455,7 +438,7 @@ fun LogementApp(viewModel: MainViewModel = viewModel()) {
                                                     badge = {
                                                         if (totalUnreadMessages > 0) {
                                                             Badge(containerColor = MaterialTheme.colorScheme.primary) {
-                                                                Text("$totalUnreadMessages", fontSize = 9.sp)
+                                                                Text("$totalUnreadMessages", fontSize = 10.sp)
                                                             }
                                                         }
                                                     }
@@ -468,7 +451,7 @@ fun LogementApp(viewModel: MainViewModel = viewModel()) {
                                                     badge = {
                                                         if (unreadNotifs > 0) {
                                                             Badge(containerColor = MaterialTheme.colorScheme.primary) {
-                                                                Text("$unreadNotifs", fontSize = 9.sp)
+                                                                Text("$unreadNotifs", fontSize = 10.sp)
                                                             }
                                                         }
                                                     }
@@ -522,7 +505,7 @@ fun LogementApp(viewModel: MainViewModel = viewModel()) {
                 Surface(
                     color = MaterialTheme.colorScheme.surface,
                     shadowElevation = Elevation.low,
-                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.12f))
+                    border = BorderStroke(BorderWidth.hairline, MaterialTheme.colorScheme.outline.copy(alpha = 0.12f))
                 ) {
                     TopAppBar(
                         title = {
@@ -540,18 +523,11 @@ fun LogementApp(viewModel: MainViewModel = viewModel()) {
                                     }
                                     Spacer(modifier = Modifier.width(Spacing.xs))
                                 } else {
-                                    Surface(
-                                        shape = RoundedCornerShape(CornerRadius.xs),
-                                        color = MaterialTheme.colorScheme.surface,
-                                        modifier = Modifier.size(30.dp)
-                                    ) {
-                                        Image(
-                                            painter = painterResource(id = R.drawable.apex_realty_logo),
-                                            contentDescription = "Logo",
-                                            modifier = Modifier.fillMaxSize().clip(RoundedCornerShape(CornerRadius.xs)),
-                                            contentScale = ContentScale.Fit
-                                        )
-                                    }
+                                    com.example.ui.components.MadaImmoLogo(
+                                        size = 32.dp,
+                                        showContainer = true,
+                                        testTag = "top_bar_logo"
+                                    )
                                     Spacer(modifier = Modifier.width(Spacing.sm))
                                 }
 
@@ -568,7 +544,7 @@ fun LogementApp(viewModel: MainViewModel = viewModel()) {
                                             AppTab.PROFILE -> "Profil"
                                             else -> ""
                                         },
-                                        fontWeight = FontWeight.ExtraBold,
+                                        fontWeight = FontWeight.Bold,
                                         fontSize = if (isCompactPhone) 16.sp else 19.sp,
                                         color = MaterialTheme.colorScheme.primary,
                                         letterSpacing = (-0.3).sp,
@@ -578,7 +554,7 @@ fun LogementApp(viewModel: MainViewModel = viewModel()) {
                                 } else {
                                     Text(
                                         text = "MadaImmo",
-                                        fontWeight = FontWeight.ExtraBold,
+                                        fontWeight = FontWeight.Bold,
                                         fontSize = if (isCompactPhone) 17.sp else 19.sp,
                                         color = MaterialTheme.colorScheme.primary,
                                         letterSpacing = (-0.3).sp,
@@ -600,7 +576,7 @@ fun LogementApp(viewModel: MainViewModel = viewModel()) {
                                                 containerColor = DesignColors.Warning,
                                                 modifier = Modifier.size(16.dp)
                                             ) {
-                                                Text("$pendingVisitsCount", fontSize = 9.sp)
+                                                Text("$pendingVisitsCount", fontSize = 10.sp)
                                             }
                                         }
                                     }
@@ -609,33 +585,7 @@ fun LogementApp(viewModel: MainViewModel = viewModel()) {
                                         Icons.Default.CalendarMonth,
                                         contentDescription = "Visites",
                                         tint = if (currentTab == AppTab.VISITS) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
-                                        modifier = Modifier.size(if (isCompactPhone) 18.dp else 20.dp)
-                                    )
-                                }
-                            }
-
-                            // Quick Messages Action
-                            IconButton(
-                                onClick = { viewModel.navigateToTab(AppTab.MESSAGES) },
-                                modifier = Modifier.size(if (isCompactPhone) 34.dp else 40.dp).testTag("top_messages_shortcut")
-                            ) {
-                                BadgedBox(
-                                    badge = {
-                                        if (totalUnreadMessages > 0) {
-                                            Badge(
-                                                containerColor = MaterialTheme.colorScheme.primary,
-                                                modifier = Modifier.size(16.dp)
-                                            ) {
-                                                Text("$totalUnreadMessages", fontSize = 9.sp)
-                                            }
-                                        }
-                                    }
-                                ) {
-                                    Icon(
-                                        Icons.AutoMirrored.Filled.Chat,
-                                        contentDescription = "Messages",
-                                        tint = if (currentTab == AppTab.MESSAGES) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
-                                        modifier = Modifier.size(if (isCompactPhone) 18.dp else 20.dp)
+                                        modifier = Modifier.size(if (isCompactPhone) IconSize.md else IconSize.lg)
                                     )
                                 }
                             }
@@ -653,7 +603,7 @@ fun LogementApp(viewModel: MainViewModel = viewModel()) {
                                                     containerColor = DesignColors.Warning,
                                                     modifier = Modifier.size(16.dp)
                                                 ) {
-                                                    Text("${adminStats.pendingCount}", fontSize = 9.sp)
+                                                    Text("${adminStats.pendingCount}", fontSize = 10.sp)
                                                 }
                                             }
                                         }
@@ -662,7 +612,7 @@ fun LogementApp(viewModel: MainViewModel = viewModel()) {
                                             Icons.Default.Security,
                                             contentDescription = "Admin",
                                             tint = if (currentTab == AppTab.ADMIN) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
-                                            modifier = Modifier.size(20.dp)
+                                            modifier = Modifier.size(IconSize.lg)
                                         )
                                     }
                                 }
@@ -672,7 +622,7 @@ fun LogementApp(viewModel: MainViewModel = viewModel()) {
                             Surface(
                                 shape = RoundedCornerShape(CornerRadius.pill),
                                 color = MaterialTheme.colorScheme.primaryContainer,
-                                border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.35f)),
+                                border = BorderStroke(BorderWidth.hairline, MaterialTheme.colorScheme.primary.copy(alpha = 0.35f)),
                                 modifier = Modifier
                                     .clickable { showRoleSwitcherDialog = true }
                                     .testTag("top_bar_role_switcher_pill")
@@ -693,7 +643,7 @@ fun LogementApp(viewModel: MainViewModel = viewModel()) {
                                             else -> if (isCompactPhone) "👤 Profil" else "👤 Chercheur ▾"
                                         },
                                         fontSize = if (isCompactPhone) 10.sp else 11.sp,
-                                        fontWeight = FontWeight.ExtraBold,
+                                        fontWeight = FontWeight.Bold,
                                         color = MaterialTheme.colorScheme.primary
                                     )
                                 }
@@ -854,7 +804,7 @@ fun LogementApp(viewModel: MainViewModel = viewModel()) {
                                                         badge = {
                                                             if (totalUnreadMessages > 0) {
                                                                 Badge(containerColor = MaterialTheme.colorScheme.primary) {
-                                                                    Text("$totalUnreadMessages", fontSize = 9.sp)
+                                                                    Text("$totalUnreadMessages", fontSize = 10.sp)
                                                                 }
                                                             }
                                                         }
@@ -867,7 +817,7 @@ fun LogementApp(viewModel: MainViewModel = viewModel()) {
                                                         badge = {
                                                             if (unreadNotifs > 0) {
                                                                 Badge(containerColor = MaterialTheme.colorScheme.primary) {
-                                                                    Text("$unreadNotifs", fontSize = 9.sp)
+                                                                    Text("$unreadNotifs", fontSize = 10.sp)
                                                                 }
                                                             }
                                                         }
@@ -909,6 +859,7 @@ fun LogementApp(viewModel: MainViewModel = viewModel()) {
         pendingRegistrationNotice?.let { notice ->
             AlertDialog(
                 onDismissRequest = { viewModel.dismissRegistrationNotice() },
+                shape = RoundedCornerShape(CornerRadius.xl),
                 icon = {
                     Surface(
                         shape = CircleShape,
@@ -944,7 +895,8 @@ fun LogementApp(viewModel: MainViewModel = viewModel()) {
                 confirmButton = {
                     androidx.compose.material3.Button(
                         onClick = { viewModel.dismissRegistrationNotice() },
-                        shape = RoundedCornerShape(CornerRadius.md)
+                        shape = RoundedCornerShape(CornerRadius.md),
+                        modifier = Modifier.height(ButtonHeight.standard)
                     ) {
                         Text("J'ai compris", fontWeight = FontWeight.Bold)
                     }
@@ -955,6 +907,7 @@ fun LogementApp(viewModel: MainViewModel = viewModel()) {
         if (showPublishAuthPrompt) {
             AlertDialog(
                 onDismissRequest = { viewModel.dismissPublishAuthPrompt() },
+                shape = RoundedCornerShape(CornerRadius.xl),
                 icon = {
                     Surface(
                         shape = CircleShape,
@@ -1009,9 +962,9 @@ fun LogementApp(viewModel: MainViewModel = viewModel()) {
                                 viewModel.requestAuth("LOGIN")
                             },
                             shape = RoundedCornerShape(CornerRadius.md),
-                            modifier = Modifier.fillMaxWidth().testTag("publish_prompt_login_btn")
+                            modifier = Modifier.fillMaxWidth().height(ButtonHeight.standard).testTag("publish_prompt_login_btn")
                         ) {
-                            Icon(Icons.AutoMirrored.Filled.Login, contentDescription = null, modifier = Modifier.size(16.dp))
+                            Icon(Icons.AutoMirrored.Filled.Login, contentDescription = null, modifier = Modifier.size(IconSize.sm))
                             Spacer(modifier = Modifier.width(Spacing.xs))
                             Text("Se connecter", fontWeight = FontWeight.Bold)
                         }
@@ -1023,7 +976,7 @@ fun LogementApp(viewModel: MainViewModel = viewModel()) {
                                 viewModel.requestAuth("REGISTER")
                             },
                             shape = RoundedCornerShape(CornerRadius.md),
-                            modifier = Modifier.fillMaxWidth().testTag("publish_prompt_register_btn")
+                            modifier = Modifier.fillMaxWidth().height(ButtonHeight.standard).testTag("publish_prompt_register_btn")
                         ) {
                             Text("Créer un compte Propriétaire / Agent", fontWeight = FontWeight.SemiBold)
                         }
@@ -1205,7 +1158,8 @@ fun AdminAccessDeniedView(
         Row(horizontalArrangement = Arrangement.spacedBy(Spacing.md)) {
             OutlinedButton(
                 onClick = onHomeClick,
-                shape = RoundedCornerShape(CornerRadius.md)
+                shape = RoundedCornerShape(CornerRadius.md),
+                modifier = Modifier.height(ButtonHeight.standard)
             ) {
                 Text("Retour à l'espace autorisé", fontWeight = FontWeight.SemiBold)
             }
@@ -1213,7 +1167,8 @@ fun AdminAccessDeniedView(
                 Button(
                     onClick = onLoginClick,
                     shape = RoundedCornerShape(CornerRadius.md),
-                    colors = ButtonDefaults.buttonColors(containerColor = DesignColors.Error)
+                    colors = ButtonDefaults.buttonColors(containerColor = DesignColors.Error),
+                    modifier = Modifier.height(ButtonHeight.standard)
                 ) {
                     Text("Connexion Admin", fontWeight = FontWeight.Bold, color = Color.White)
                 }

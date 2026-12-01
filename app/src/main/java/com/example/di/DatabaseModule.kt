@@ -34,7 +34,7 @@ object DatabaseModule {
             AppDatabase::class.java,
             AppDatabase.DATABASE_NAME
         )
-            .fallbackToDestructiveMigration(true)
+            .addMigrations(com.example.data.local.DatabaseMigrations.MIGRATION_13_14)
             .build()
     }
 
@@ -77,6 +77,33 @@ object DatabaseModule {
      * Fournit le DAO de sécurité [SecurityDao] à partir du contexte.
      */
     fun provideSecurityDao(context: Context): com.example.data.local.SecurityDao = provideDatabase(context).securityDao()
+
+    /**
+     * Fournit le DAO géographique [GeoDao] à partir de la base.
+     */
+    fun provideGeoDao(database: AppDatabase): com.example.data.local.GeoDao = database.geoDao()
+
+    /**
+     * Fournit le DAO géographique [GeoDao] à partir du contexte.
+     */
+    fun provideGeoDao(context: Context): com.example.data.local.GeoDao = provideDatabase(context).geoDao()
+
+    /**
+     * Fournit le DAO des dossiers juridiques [LegalDocumentDao] à partir de la base.
+     */
+    fun provideLegalDocumentDao(database: AppDatabase): com.example.data.local.LegalDocumentDao = database.legalDocumentDao()
+
+    /**
+     * Fournit le DAO des dossiers juridiques [LegalDocumentDao] à partir du contexte.
+     */
+    fun provideLegalDocumentDao(context: Context): com.example.data.local.LegalDocumentDao = provideDatabase(context).legalDocumentDao()
+
+    /**
+     * Fournit le DAO des modules d'extension métier [ExtensionDao].
+     */
+    fun provideExtensionDao(database: AppDatabase): com.example.data.local.ExtensionDao = database.extensionDao()
+
+    fun provideExtensionDao(context: Context): com.example.data.local.ExtensionDao = provideDatabase(context).extensionDao()
 
     /**
      * Fournit une instance de [PropertyRepository] configurée avec les DAOs Room.

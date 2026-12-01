@@ -13,6 +13,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -93,9 +94,11 @@ import com.example.data.model.PropertyInquiryWithDetails
 import com.example.data.model.PropertyWithDetails
 import com.example.data.model.User
 import com.example.data.model.UserRole
+import com.example.ui.theme.BorderWidth
 import com.example.ui.theme.CornerRadius
 import com.example.ui.theme.DesignColors
 import com.example.ui.theme.Elevation
+import com.example.ui.theme.IconSize
 import com.example.ui.theme.Spacing
 import com.example.ui.viewmodel.MainViewModel
 
@@ -129,8 +132,10 @@ fun AdminOwnersTab(
             OutlinedTextField(
                 value = searchQuery,
                 onValueChange = { searchQuery = it },
-                placeholder = { Text("Rechercher un propriétaire par nom, email...", fontSize = 12.sp) },
-                leadingIcon = { Icon(Icons.Default.Search, contentDescription = null, modifier = Modifier.size(16.dp)) },
+                placeholder = { Text("Rechercher un propriétaire par nom, email...", fontSize = 13.sp) },
+                leadingIcon = { Icon(Icons.Default.Search, contentDescription = null, modifier = Modifier.size(IconSize.md)) },
+                singleLine = true,
+                colors = madaOutlinedTextFieldColors(),
                 modifier = Modifier.fillMaxWidth(),
                 shape = RoundedCornerShape(CornerRadius.md)
             )
@@ -149,12 +154,12 @@ fun AdminOwnersTab(
             items(filtered, key = { it.id }) { owner ->
                 val ownerProps = allProperties.filter { it.property.ownerId == owner.id }
                 Card(
-                    shape = RoundedCornerShape(CornerRadius.md),
+                    shape = RoundedCornerShape(CornerRadius.lg),
                     colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.15f)),
+                    border = BorderStroke(BorderWidth.hairline, MaterialTheme.colorScheme.outline.copy(alpha = 0.15f)),
                     modifier = Modifier.fillMaxWidth()
                 ) {
-                    Column(modifier = Modifier.padding(Spacing.sm)) {
+                    Column(modifier = Modifier.padding(Spacing.md)) {
                         Row(
                             modifier = Modifier.fillMaxWidth(),
                             verticalAlignment = Alignment.CenterVertically
@@ -177,7 +182,7 @@ fun AdminOwnersTab(
                             )
                         }
 
-                        Spacer(modifier = Modifier.height(Spacing.xs))
+                        Spacer(modifier = Modifier.height(Spacing.sm))
 
                         Row(
                             modifier = Modifier.fillMaxWidth(),
@@ -188,35 +193,35 @@ fun AdminOwnersTab(
                                 Button(
                                     onClick = { onApprove(owner.id) },
                                     colors = ButtonDefaults.buttonColors(containerColor = DesignColors.Success),
-                                    shape = RoundedCornerShape(CornerRadius.xs),
-                                    modifier = Modifier.height(30.dp),
-                                    contentPadding = PaddingValues(horizontal = Spacing.sm, vertical = 0.dp)
+                                    shape = RoundedCornerShape(CornerRadius.sm),
+                                    modifier = Modifier.heightIn(min = 36.dp),
+                                    contentPadding = PaddingValues(horizontal = Spacing.md, vertical = 0.dp)
                                 ) {
-                                    Text("Approuver", fontSize = 10.sp, fontWeight = FontWeight.Bold)
+                                    Text("Approuver", fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
                                 }
                                 Spacer(modifier = Modifier.width(Spacing.xs))
                                 OutlinedButton(
                                     onClick = { onReject(owner.id) },
-                                    shape = RoundedCornerShape(CornerRadius.xs),
-                                    modifier = Modifier.height(30.dp),
-                                    contentPadding = PaddingValues(horizontal = Spacing.sm, vertical = 0.dp)
+                                    shape = RoundedCornerShape(CornerRadius.sm),
+                                    modifier = Modifier.heightIn(min = 36.dp),
+                                    contentPadding = PaddingValues(horizontal = Spacing.md, vertical = 0.dp)
                                 ) {
-                                    Text("Refuser", fontSize = 10.sp)
+                                    Text("Refuser", fontSize = 11.sp, fontWeight = FontWeight.Medium)
                                 }
                                 Spacer(modifier = Modifier.width(Spacing.xs))
                             }
 
                             OutlinedButton(
                                 onClick = { onToggleSuspension(owner.id) },
-                                shape = RoundedCornerShape(CornerRadius.xs),
-                                modifier = Modifier.height(30.dp),
-                                contentPadding = PaddingValues(horizontal = Spacing.sm, vertical = 0.dp)
+                                shape = RoundedCornerShape(CornerRadius.sm),
+                                modifier = Modifier.heightIn(min = 36.dp),
+                                contentPadding = PaddingValues(horizontal = Spacing.md, vertical = 0.dp)
                             ) {
-                                Text(if (owner.isSuspended) "Rétablir" else "Suspendre", fontSize = 10.sp)
+                                Text(if (owner.isSuspended) "Rétablir" else "Suspendre", fontSize = 11.sp, fontWeight = FontWeight.Medium)
                             }
                             Spacer(modifier = Modifier.width(Spacing.xs))
-                            IconButton(onClick = { onDelete(owner.id) }, modifier = Modifier.size(30.dp)) {
-                                Icon(Icons.Default.Delete, contentDescription = "Supprimer", tint = DesignColors.Error, modifier = Modifier.size(16.dp))
+                            IconButton(onClick = { onDelete(owner.id) }, modifier = Modifier.size(36.dp)) {
+                                Icon(Icons.Default.Delete, contentDescription = "Supprimer", tint = DesignColors.Error, modifier = Modifier.size(IconSize.md))
                             }
                         }
                     }
@@ -255,8 +260,10 @@ fun AdminAgentsTab(
             OutlinedTextField(
                 value = searchQuery,
                 onValueChange = { searchQuery = it },
-                placeholder = { Text("Rechercher un agent immobilier...", fontSize = 12.sp) },
-                leadingIcon = { Icon(Icons.Default.Search, contentDescription = null, modifier = Modifier.size(16.dp)) },
+                placeholder = { Text("Rechercher un agent immobilier...", fontSize = 13.sp) },
+                leadingIcon = { Icon(Icons.Default.Search, contentDescription = null, modifier = Modifier.size(IconSize.md)) },
+                singleLine = true,
+                colors = madaOutlinedTextFieldColors(),
                 modifier = Modifier.fillMaxWidth(),
                 shape = RoundedCornerShape(CornerRadius.md)
             )
@@ -275,12 +282,12 @@ fun AdminAgentsTab(
             items(filtered, key = { it.id }) { agent ->
                 val managedProps = allProperties.filter { it.property.managedByAgentId == agent.id }
                 Card(
-                    shape = RoundedCornerShape(CornerRadius.md),
+                    shape = RoundedCornerShape(CornerRadius.lg),
                     colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.15f)),
+                    border = BorderStroke(BorderWidth.hairline, MaterialTheme.colorScheme.outline.copy(alpha = 0.15f)),
                     modifier = Modifier.fillMaxWidth()
                 ) {
-                    Column(modifier = Modifier.padding(Spacing.sm)) {
+                    Column(modifier = Modifier.padding(Spacing.md)) {
                         Row(
                             modifier = Modifier.fillMaxWidth(),
                             verticalAlignment = Alignment.CenterVertically
@@ -303,7 +310,7 @@ fun AdminAgentsTab(
                             )
                         }
 
-                        Spacer(modifier = Modifier.height(Spacing.xs))
+                        Spacer(modifier = Modifier.height(Spacing.sm))
 
                         Row(
                             modifier = Modifier.fillMaxWidth(),
@@ -314,35 +321,35 @@ fun AdminAgentsTab(
                                 Button(
                                     onClick = { onApprove(agent.id) },
                                     colors = ButtonDefaults.buttonColors(containerColor = DesignColors.Success),
-                                    shape = RoundedCornerShape(CornerRadius.xs),
-                                    modifier = Modifier.height(30.dp),
-                                    contentPadding = PaddingValues(horizontal = Spacing.sm, vertical = 0.dp)
+                                    shape = RoundedCornerShape(CornerRadius.sm),
+                                    modifier = Modifier.heightIn(min = 36.dp),
+                                    contentPadding = PaddingValues(horizontal = Spacing.md, vertical = 0.dp)
                                 ) {
-                                    Text("Approuver", fontSize = 10.sp, fontWeight = FontWeight.Bold)
+                                    Text("Approuver", fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
                                 }
                                 Spacer(modifier = Modifier.width(Spacing.xs))
                                 OutlinedButton(
                                     onClick = { onReject(agent.id) },
-                                    shape = RoundedCornerShape(CornerRadius.xs),
-                                    modifier = Modifier.height(30.dp),
-                                    contentPadding = PaddingValues(horizontal = Spacing.sm, vertical = 0.dp)
+                                    shape = RoundedCornerShape(CornerRadius.sm),
+                                    modifier = Modifier.heightIn(min = 36.dp),
+                                    contentPadding = PaddingValues(horizontal = Spacing.md, vertical = 0.dp)
                                 ) {
-                                    Text("Refuser", fontSize = 10.sp)
+                                    Text("Refuser", fontSize = 11.sp, fontWeight = FontWeight.Medium)
                                 }
                                 Spacer(modifier = Modifier.width(Spacing.xs))
                             }
 
                             OutlinedButton(
                                 onClick = { onToggleSuspension(agent.id) },
-                                shape = RoundedCornerShape(CornerRadius.xs),
-                                modifier = Modifier.height(30.dp),
-                                contentPadding = PaddingValues(horizontal = Spacing.sm, vertical = 0.dp)
+                                shape = RoundedCornerShape(CornerRadius.sm),
+                                modifier = Modifier.heightIn(min = 36.dp),
+                                contentPadding = PaddingValues(horizontal = Spacing.md, vertical = 0.dp)
                             ) {
-                                Text(if (agent.isSuspended) "Rétablir" else "Suspendre", fontSize = 10.sp)
+                                Text(if (agent.isSuspended) "Rétablir" else "Suspendre", fontSize = 11.sp, fontWeight = FontWeight.Medium)
                             }
                             Spacer(modifier = Modifier.width(Spacing.xs))
-                            IconButton(onClick = { onDelete(agent.id) }, modifier = Modifier.size(30.dp)) {
-                                Icon(Icons.Default.Delete, contentDescription = "Supprimer", tint = DesignColors.Error, modifier = Modifier.size(16.dp))
+                            IconButton(onClick = { onDelete(agent.id) }, modifier = Modifier.size(36.dp)) {
+                                Icon(Icons.Default.Delete, contentDescription = "Supprimer", tint = DesignColors.Error, modifier = Modifier.size(IconSize.md))
                             }
                         }
                     }
@@ -386,22 +393,30 @@ fun AdminInquiriesTab(
                 FilterChip(
                     selected = filterType == null && filterStatus == null,
                     onClick = { filterType = null; filterStatus = null },
-                    label = { Text("Toutes (${inquiries.size})", fontSize = 11.sp) }
+                    shape = RoundedCornerShape(CornerRadius.pill),
+                    border = madaChipBorder(filterType == null && filterStatus == null),
+                    label = { Text("Toutes (${inquiries.size})", fontSize = 11.sp, fontWeight = FontWeight.Medium) }
                 )
                 FilterChip(
                     selected = filterType == InquiryType.RENTAL,
                     onClick = { filterType = if (filterType == InquiryType.RENTAL) null else InquiryType.RENTAL },
-                    label = { Text("Locations (${inquiries.count { it.inquiry.inquiryType == InquiryType.RENTAL }})", fontSize = 11.sp) }
+                    shape = RoundedCornerShape(CornerRadius.pill),
+                    border = madaChipBorder(filterType == InquiryType.RENTAL),
+                    label = { Text("Locations (${inquiries.count { it.inquiry.inquiryType == InquiryType.RENTAL }})", fontSize = 11.sp, fontWeight = FontWeight.Medium) }
                 )
                 FilterChip(
                     selected = filterType == InquiryType.PURCHASE,
                     onClick = { filterType = if (filterType == InquiryType.PURCHASE) null else InquiryType.PURCHASE },
-                    label = { Text("Achats (${inquiries.count { it.inquiry.inquiryType == InquiryType.PURCHASE }})", fontSize = 11.sp) }
+                    shape = RoundedCornerShape(CornerRadius.pill),
+                    border = madaChipBorder(filterType == InquiryType.PURCHASE),
+                    label = { Text("Achats (${inquiries.count { it.inquiry.inquiryType == InquiryType.PURCHASE }})", fontSize = 11.sp, fontWeight = FontWeight.Medium) }
                 )
                 FilterChip(
                     selected = filterStatus == InquiryStatus.PENDING,
                     onClick = { filterStatus = if (filterStatus == InquiryStatus.PENDING) null else InquiryStatus.PENDING },
-                    label = { Text("En attente (${inquiries.count { it.inquiry.status == InquiryStatus.PENDING }})", fontSize = 11.sp) }
+                    shape = RoundedCornerShape(CornerRadius.pill),
+                    border = madaChipBorder(filterStatus == InquiryStatus.PENDING),
+                    label = { Text("En attente (${inquiries.count { it.inquiry.status == InquiryStatus.PENDING }})", fontSize = 11.sp, fontWeight = FontWeight.Medium) }
                 )
             }
         }
@@ -420,12 +435,12 @@ fun AdminInquiriesTab(
                 val inq = item.inquiry
                 val prop = item.property
                 Card(
-                    shape = RoundedCornerShape(CornerRadius.md),
+                    shape = RoundedCornerShape(CornerRadius.lg),
                     colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.15f)),
+                    border = BorderStroke(BorderWidth.hairline, MaterialTheme.colorScheme.outline.copy(alpha = 0.15f)),
                     modifier = Modifier.fillMaxWidth()
                 ) {
-                    Column(modifier = Modifier.padding(Spacing.sm)) {
+                    Column(modifier = Modifier.padding(Spacing.md)) {
                         Row(
                             modifier = Modifier.fillMaxWidth(),
                             horizontalArrangement = Arrangement.SpaceBetween,
@@ -462,11 +477,11 @@ fun AdminInquiriesTab(
                         Spacer(modifier = Modifier.height(Spacing.xs))
 
                         Surface(
-                            shape = RoundedCornerShape(CornerRadius.xs),
+                            shape = RoundedCornerShape(CornerRadius.sm),
                             color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.4f),
                             modifier = Modifier.fillMaxWidth()
                         ) {
-                            Column(modifier = Modifier.padding(Spacing.xs)) {
+                            Column(modifier = Modifier.padding(Spacing.sm)) {
                                 Row(horizontalArrangement = Arrangement.spacedBy(Spacing.md)) {
                                     if (inq.monthlyIncome != null) {
                                         Text("Revenus : ${inq.formattedMonthlyIncome}", fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
@@ -479,12 +494,12 @@ fun AdminInquiriesTab(
                                     }
                                 }
                                 if (inq.message.isNotBlank()) {
-                                    Text("« ${inq.message} »", fontSize = 10.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                    Text("« ${inq.message} »", fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
                                 }
                             }
                         }
 
-                        Spacer(modifier = Modifier.height(Spacing.xs))
+                        Spacer(modifier = Modifier.height(Spacing.sm))
 
                         Row(
                             modifier = Modifier.fillMaxWidth(),
@@ -495,11 +510,11 @@ fun AdminInquiriesTab(
                                 Button(
                                     onClick = { onUpdateStatus(inq.id, InquiryStatus.ACCEPTED, null) },
                                     colors = ButtonDefaults.buttonColors(containerColor = DesignColors.Success),
-                                    shape = RoundedCornerShape(CornerRadius.xs),
-                                    modifier = Modifier.height(30.dp),
-                                    contentPadding = PaddingValues(horizontal = Spacing.sm, vertical = 0.dp)
+                                    shape = RoundedCornerShape(CornerRadius.sm),
+                                    modifier = Modifier.heightIn(min = 36.dp),
+                                    contentPadding = PaddingValues(horizontal = Spacing.md, vertical = 0.dp)
                                 ) {
-                                    Text("Accepter", fontSize = 10.sp, fontWeight = FontWeight.Bold)
+                                    Text("Accepter", fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
                                 }
                                 Spacer(modifier = Modifier.width(Spacing.xs))
                                 OutlinedButton(
@@ -507,17 +522,17 @@ fun AdminInquiriesTab(
                                         inquiryToRefuse = item
                                         refuseReasonText = ""
                                     },
-                                    shape = RoundedCornerShape(CornerRadius.xs),
+                                    shape = RoundedCornerShape(CornerRadius.sm),
                                     colors = ButtonDefaults.outlinedButtonColors(contentColor = DesignColors.Error),
-                                    modifier = Modifier.height(30.dp),
-                                    contentPadding = PaddingValues(horizontal = Spacing.sm, vertical = 0.dp)
+                                    modifier = Modifier.heightIn(min = 36.dp),
+                                    contentPadding = PaddingValues(horizontal = Spacing.md, vertical = 0.dp)
                                 ) {
-                                    Text("Refuser", fontSize = 10.sp)
+                                    Text("Refuser", fontSize = 11.sp, fontWeight = FontWeight.Medium)
                                 }
                                 Spacer(modifier = Modifier.width(Spacing.xs))
                             }
-                            IconButton(onClick = { onDeleteInquiry(inq.id) }, modifier = Modifier.size(30.dp)) {
-                                Icon(Icons.Default.Delete, contentDescription = "Supprimer", tint = DesignColors.Error, modifier = Modifier.size(16.dp))
+                            IconButton(onClick = { onDeleteInquiry(inq.id) }, modifier = Modifier.size(36.dp)) {
+                                Icon(Icons.Default.Delete, contentDescription = "Supprimer", tint = DesignColors.Error, modifier = Modifier.size(IconSize.md))
                             }
                         }
                     }
@@ -529,7 +544,8 @@ fun AdminInquiriesTab(
     if (inquiryToRefuse != null) {
         AlertDialog(
             onDismissRequest = { inquiryToRefuse = null },
-            title = { Text("Refuser la demande administrativement") },
+            shape = RoundedCornerShape(CornerRadius.xl),
+            title = { Text("Refuser la demande administrativement", fontWeight = FontWeight.Bold) },
             text = {
                 Column {
                     Text("Indiquer le motif pour ${inquiryToRefuse?.inquiry?.applicantName} :", fontSize = 12.sp)
@@ -538,6 +554,8 @@ fun AdminInquiriesTab(
                         value = refuseReasonText,
                         onValueChange = { refuseReasonText = it },
                         label = { Text("Motif de refus") },
+                        shape = RoundedCornerShape(CornerRadius.md),
+                        colors = madaOutlinedTextFieldColors(),
                         modifier = Modifier.fillMaxWidth()
                     )
                 }
@@ -548,9 +566,10 @@ fun AdminInquiriesTab(
                         inquiryToRefuse?.let { onUpdateStatus(it.inquiry.id, InquiryStatus.REJECTED, refuseReasonText) }
                         inquiryToRefuse = null
                     },
+                    shape = RoundedCornerShape(CornerRadius.md),
                     colors = ButtonDefaults.buttonColors(containerColor = DesignColors.Error)
                 ) {
-                    Text("Confirmer le refus")
+                    Text("Confirmer le refus", fontWeight = FontWeight.SemiBold)
                 }
             },
             dismissButton = {
@@ -577,13 +596,13 @@ fun AdminProAuthorizationsTab(
     ) {
         item {
             Card(
-                shape = RoundedCornerShape(CornerRadius.md),
+                shape = RoundedCornerShape(CornerRadius.lg),
                 colors = CardDefaults.cardColors(containerColor = DesignColors.Warning.copy(alpha = 0.12f)),
-                border = BorderStroke(1.dp, DesignColors.Warning.copy(alpha = 0.35f)),
+                border = BorderStroke(BorderWidth.hairline, DesignColors.Warning.copy(alpha = 0.35f)),
                 modifier = Modifier.fillMaxWidth()
             ) {
-                Row(modifier = Modifier.padding(Spacing.sm), verticalAlignment = Alignment.CenterVertically) {
-                    Icon(Icons.Default.HourglassTop, contentDescription = null, tint = DesignColors.Warning, modifier = Modifier.size(24.dp))
+                Row(modifier = Modifier.padding(Spacing.md), verticalAlignment = Alignment.CenterVertically) {
+                    Icon(Icons.Default.HourglassTop, contentDescription = null, tint = DesignColors.Warning, modifier = Modifier.size(IconSize.xl))
                     Spacer(modifier = Modifier.width(Spacing.sm))
                     Column {
                         Text("Vérification des Comptes Professionnels", fontWeight = FontWeight.Bold, fontSize = 13.sp)
@@ -605,12 +624,12 @@ fun AdminProAuthorizationsTab(
         } else {
             items(pendingUsers, key = { it.id }) { user ->
                 Card(
-                    shape = RoundedCornerShape(CornerRadius.md),
+                    shape = RoundedCornerShape(CornerRadius.lg),
                     colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.15f)),
+                    border = BorderStroke(BorderWidth.hairline, MaterialTheme.colorScheme.outline.copy(alpha = 0.15f)),
                     modifier = Modifier.fillMaxWidth()
                 ) {
-                    Column(modifier = Modifier.padding(Spacing.sm)) {
+                    Column(modifier = Modifier.padding(Spacing.md)) {
                         Row(
                             modifier = Modifier.fillMaxWidth(),
                             verticalAlignment = Alignment.CenterVertically
@@ -624,7 +643,7 @@ fun AdminProAuthorizationsTab(
                             }
                         }
 
-                        Spacer(modifier = Modifier.height(Spacing.xs))
+                        Spacer(modifier = Modifier.height(Spacing.sm))
 
                         Row(
                             modifier = Modifier.fillMaxWidth(),
@@ -633,22 +652,22 @@ fun AdminProAuthorizationsTab(
                             Button(
                                 onClick = { onApprove(user.id) },
                                 colors = ButtonDefaults.buttonColors(containerColor = DesignColors.Success),
-                                shape = RoundedCornerShape(CornerRadius.xs),
-                                modifier = Modifier.height(32.dp),
+                                shape = RoundedCornerShape(CornerRadius.sm),
+                                modifier = Modifier.heightIn(min = 36.dp),
                                 contentPadding = PaddingValues(horizontal = Spacing.md, vertical = 0.dp)
                             ) {
-                                Icon(Icons.Default.Check, contentDescription = null, modifier = Modifier.size(14.dp))
-                                Spacer(modifier = Modifier.width(Spacing.xxs))
-                                Text("Autoriser le compte", fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                                Icon(Icons.Default.Check, contentDescription = null, modifier = Modifier.size(IconSize.xs))
+                                Spacer(modifier = Modifier.width(Spacing.xs))
+                                Text("Autoriser le compte", fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
                             }
 
                             Spacer(modifier = Modifier.width(Spacing.xs))
 
                             OutlinedButton(
                                 onClick = { onReject(user.id) },
-                                shape = RoundedCornerShape(CornerRadius.xs),
+                                shape = RoundedCornerShape(CornerRadius.sm),
                                 colors = ButtonDefaults.outlinedButtonColors(contentColor = DesignColors.Error),
-                                modifier = Modifier.height(32.dp),
+                                modifier = Modifier.heightIn(min = 36.dp),
                                 contentPadding = PaddingValues(horizontal = Spacing.md, vertical = 0.dp)
                             ) {
                                 Text("Refuser", fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
@@ -681,9 +700,9 @@ fun AdminSettingsTab(
     ) {
         item {
             Card(
-                shape = RoundedCornerShape(CornerRadius.md),
+                shape = RoundedCornerShape(CornerRadius.lg),
                 colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.15f)),
+                border = BorderStroke(BorderWidth.hairline, MaterialTheme.colorScheme.outline.copy(alpha = 0.15f)),
                 modifier = Modifier.fillMaxWidth()
             ) {
                 Column(modifier = Modifier.padding(Spacing.md)) {
@@ -704,9 +723,9 @@ fun AdminSettingsTab(
 
         item {
             Card(
-                shape = RoundedCornerShape(CornerRadius.md),
+                shape = RoundedCornerShape(CornerRadius.lg),
                 colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.15f)),
+                border = BorderStroke(BorderWidth.hairline, MaterialTheme.colorScheme.outline.copy(alpha = 0.15f)),
                 modifier = Modifier.fillMaxWidth()
             ) {
                 Column(modifier = Modifier.padding(Spacing.md)) {
@@ -764,6 +783,7 @@ fun CreateUserDialog(
 
     AlertDialog(
         onDismissRequest = onDismiss,
+        shape = RoundedCornerShape(CornerRadius.xl),
         title = { Text("Ajouter un utilisateur", fontWeight = FontWeight.Bold) },
         text = {
             Column(modifier = Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(Spacing.xs)) {
@@ -772,6 +792,8 @@ fun CreateUserDialog(
                     onValueChange = { firstName = it },
                     label = { Text("Prénom") },
                     singleLine = true,
+                    shape = RoundedCornerShape(CornerRadius.md),
+                    colors = madaOutlinedTextFieldColors(),
                     modifier = Modifier.fillMaxWidth()
                 )
                 OutlinedTextField(
@@ -779,6 +801,8 @@ fun CreateUserDialog(
                     onValueChange = { lastName = it },
                     label = { Text("Nom") },
                     singleLine = true,
+                    shape = RoundedCornerShape(CornerRadius.md),
+                    colors = madaOutlinedTextFieldColors(),
                     modifier = Modifier.fillMaxWidth()
                 )
                 OutlinedTextField(
@@ -786,6 +810,8 @@ fun CreateUserDialog(
                     onValueChange = { email = it },
                     label = { Text("Email professionnel") },
                     singleLine = true,
+                    shape = RoundedCornerShape(CornerRadius.md),
+                    colors = madaOutlinedTextFieldColors(),
                     modifier = Modifier.fillMaxWidth()
                 )
                 OutlinedTextField(
@@ -793,6 +819,8 @@ fun CreateUserDialog(
                     onValueChange = { phone = it },
                     label = { Text("Téléphone") },
                     singleLine = true,
+                    shape = RoundedCornerShape(CornerRadius.md),
+                    colors = madaOutlinedTextFieldColors(),
                     modifier = Modifier.fillMaxWidth()
                 )
 
@@ -806,7 +834,9 @@ fun CreateUserDialog(
                         FilterChip(
                             selected = selectedRole == role,
                             onClick = { selectedRole = role },
-                            label = { Text(role.name, fontSize = 11.sp) }
+                            shape = RoundedCornerShape(CornerRadius.pill),
+                            border = madaChipBorder(selectedRole == role),
+                            label = { Text(role.name, fontSize = 11.sp, fontWeight = FontWeight.Medium) }
                         )
                     }
                 }
@@ -819,9 +849,10 @@ fun CreateUserDialog(
                         onConfirm(firstName, lastName, email, phone, selectedRole)
                     }
                 },
+                shape = RoundedCornerShape(CornerRadius.md),
                 enabled = firstName.isNotBlank() && lastName.isNotBlank() && email.isNotBlank()
             ) {
-                Text("Créer l'utilisateur", fontWeight = FontWeight.Bold)
+                Text("Créer l'utilisateur", fontWeight = FontWeight.SemiBold)
             }
         },
         dismissButton = {

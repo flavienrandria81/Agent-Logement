@@ -1,7 +1,10 @@
 package com.example
 
 import com.example.data.local.AppDatabase
+import com.example.data.local.ExtensionDao
+import com.example.data.local.GeoDao
 import com.example.data.local.InteractionDao
+import com.example.data.local.LegalDocumentDao
 import com.example.data.local.PropertyDao
 import com.example.data.local.SecurityDao
 import com.example.data.local.UserDao
@@ -86,11 +89,29 @@ class DatabaseModuleTest {
             arrayOf(SecurityDao::class.java)
         ) { _, _, _ -> null } as SecurityDao
 
+        val mockGeoDao = Proxy.newProxyInstance(
+            GeoDao::class.java.classLoader,
+            arrayOf(GeoDao::class.java)
+        ) { _, _, _ -> null } as GeoDao
+
+        val mockLegalDao = Proxy.newProxyInstance(
+            LegalDocumentDao::class.java.classLoader,
+            arrayOf(LegalDocumentDao::class.java)
+        ) { _, _, _ -> null } as LegalDocumentDao
+
+        val mockExtensionDao = Proxy.newProxyInstance(
+            ExtensionDao::class.java.classLoader,
+            arrayOf(ExtensionDao::class.java)
+        ) { _, _, _ -> null } as ExtensionDao
+
         val fakeDb = object : AppDatabase() {
             override fun propertyDao(): PropertyDao = mockPropertyDao
             override fun userDao(): UserDao = mockUserDao
             override fun interactionDao(): InteractionDao = mockInteractionDao
             override fun securityDao(): SecurityDao = mockSecurityDao
+            override fun geoDao(): GeoDao = mockGeoDao
+            override fun legalDocumentDao(): LegalDocumentDao = mockLegalDao
+            override fun extensionDao(): ExtensionDao = mockExtensionDao
             override fun clearAllTables() {}
             override fun createInvalidationTracker(): androidx.room.InvalidationTracker {
                 throw UnsupportedOperationException()
@@ -134,6 +155,9 @@ class DatabaseModuleTest {
             override fun userDao(): UserDao = throw UnsupportedOperationException()
             override fun interactionDao(): InteractionDao = throw UnsupportedOperationException()
             override fun securityDao(): SecurityDao = throw UnsupportedOperationException()
+            override fun geoDao(): GeoDao = throw UnsupportedOperationException()
+            override fun legalDocumentDao(): LegalDocumentDao = throw UnsupportedOperationException()
+            override fun extensionDao(): ExtensionDao = throw UnsupportedOperationException()
             override fun clearAllTables() {}
             override fun createInvalidationTracker(): androidx.room.InvalidationTracker {
                 throw UnsupportedOperationException()

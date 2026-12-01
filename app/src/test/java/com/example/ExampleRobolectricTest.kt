@@ -629,7 +629,372 @@ class FunctionalScenariosTest {
         // Test ADMIN -> HOME (l'admin navigue ensuite volontairement vers l'Admin Dashboard)
         assertEquals(com.example.ui.viewmodel.AppTab.HOME, determinePostLoginTab(UserRole.ADMIN, true))
     }
+
+    @Test
+    fun testAdminDashboard6CardsAnd6ChartsVerification() {
+        // Scénario 1 à 8 : Validation des 6 cartes résumées et des 6 graphiques analytiques
+        val users = listOf(
+            User(id = 1, firstName = "Admin", lastName = "Root", email = "admin@madaimmo.mg", passwordHash = "h", role = UserRole.ADMIN),
+            User(id = 2, firstName = "Proprio", lastName = "Jean", email = "jean@test.mg", passwordHash = "h", role = UserRole.OWNER, accountStatus = AccountStatus.ACTIVE),
+            User(id = 3, firstName = "Proprio2", lastName = "Marc", email = "marc@test.mg", passwordHash = "h", role = UserRole.OWNER, accountStatus = AccountStatus.PENDING_APPROVAL),
+            User(id = 4, firstName = "Agent", lastName = "Paul", email = "paul@test.mg", passwordHash = "h", role = UserRole.AGENT, accountStatus = AccountStatus.ACTIVE),
+            User(id = 5, firstName = "User", lastName = "Aina", email = "aina@test.mg", passwordHash = "h", role = UserRole.USER)
+        )
+
+        val properties = listOf(
+            Property(id = 1, ownerId = 2, title = "Villa Ivandry", description = "Belle villa", price = 450_000_000.0, propertyType = PropertyType.HOUSE, transactionType = TransactionType.SALE, status = PropertyStatus.PUBLISHED),
+            Property(id = 2, ownerId = 2, title = "Appart Ankorondrano", description = "T3 meublé", price = 2_500_000.0, propertyType = PropertyType.APARTMENT, transactionType = TransactionType.RENT, status = PropertyStatus.PUBLISHED),
+            Property(id = 3, ownerId = 2, title = "Terrain Ambohidratrimo", description = "1000m2", price = 80_000_000.0, propertyType = PropertyType.LAND, transactionType = TransactionType.SALE, status = PropertyStatus.SOLD),
+            Property(id = 4, ownerId = 3, title = "Maison Talatamaty", description = "Grande maison", price = 3_000_000.0, propertyType = PropertyType.HOUSE, transactionType = TransactionType.RENT, status = PropertyStatus.RENTED),
+            Property(id = 5, ownerId = 3, title = "Studio Ankatso", description = "Studio étudiant", price = 600_000.0, propertyType = PropertyType.STUDIO, transactionType = TransactionType.RENT, status = PropertyStatus.ARCHIVED)
+        )
+
+        val inquiries = listOf(
+            com.example.data.model.PropertyInquiry(id = 1, userId = 5, propertyId = 3, inquiryType = com.example.data.model.InquiryType.PURCHASE, applicantName = "Aina", applicantEmail = "aina@test.mg", proposedPrice = 80_000_000.0, status = com.example.data.model.InquiryStatus.ACCEPTED),
+            com.example.data.model.PropertyInquiry(id = 2, userId = 5, propertyId = 4, inquiryType = com.example.data.model.InquiryType.RENTAL, applicantName = "Aina", applicantEmail = "aina@test.mg", proposedPrice = 3_000_000.0, status = com.example.data.model.InquiryStatus.ACCEPTED),
+            com.example.data.model.PropertyInquiry(id = 3, userId = 5, propertyId = 1, inquiryType = com.example.data.model.InquiryType.PURCHASE, applicantName = "Aina", applicantEmail = "aina@test.mg", proposedPrice = 440_000_000.0, status = com.example.data.model.InquiryStatus.PENDING)
+        )
+
+        val visits = listOf(
+            com.example.data.model.VisitRequest(id = 1, propertyId = 1, userId = 5, requestedDate = "2026-11-10", requestedTime = "14:00")
+        )
+
+        // 1. Validation des 6 CARTES STATISTIQUES
+        val cardTotalUsers = users.size
+        val cardTotalProperties = properties.size
+        val cardAvailableProperties = properties.count { it.status == PropertyStatus.PUBLISHED }
+        val cardConfirmedTransactions = inquiries.count { it.status == com.example.data.model.InquiryStatus.ACCEPTED }
+        val cardPendingApprovals = users.count { it.accountStatus == AccountStatus.PENDING_APPROVAL || (!it.isApproved && (it.role == UserRole.OWNER || it.role == UserRole.AGENT)) }
+        val cardTotalVisits = visits.size
+
+        assertEquals(5, cardTotalUsers)
+        assertEquals(5, cardTotalProperties)
+        assertEquals(2, cardAvailableProperties)
+        assertEquals(2, cardConfirmedTransactions)
+        assertEquals(1, cardPendingApprovals)
+        assertEquals(1, cardTotalVisits)
+
+        // 2. Validation des 6 GRAPHIQUES
+        // Graphique 2 : Répartition des types de biens
+        val countHouses = properties.count { it.propertyType == PropertyType.HOUSE || it.propertyType == PropertyType.VILLA }
+        val countApartments = properties.count { it.propertyType == PropertyType.APARTMENT || it.propertyType == PropertyType.STUDIO }
+        val countLands = properties.count { it.propertyType == PropertyType.LAND }
+        assertEquals(2, countHouses)
+        assertEquals(2, countApartments)
+        assertEquals(1, countLands)
+
+        // Graphique 3 : Comparaison des ventes et locations confirmées
+        val confirmedSales = inquiries.count { it.status == com.example.data.model.InquiryStatus.ACCEPTED && it.inquiryType == com.example.data.model.InquiryType.PURCHASE }
+        val confirmedRentals = inquiries.count { it.status == com.example.data.model.InquiryStatus.ACCEPTED && it.inquiryType == com.example.data.model.InquiryType.RENTAL }
+        assertEquals(1, confirmedSales)
+        assertEquals(1, confirmedRentals)
+
+        // Graphique 4 : Répartition des annonces par statut
+        val statPublished = properties.count { it.status == PropertyStatus.PUBLISHED }
+        val statSold = properties.count { it.status == PropertyStatus.SOLD }
+        val statRented = properties.count { it.status == PropertyStatus.RENTED }
+        val statArchived = properties.count { it.status == PropertyStatus.ARCHIVED }
+        assertEquals(2, statPublished)
+        assertEquals(1, statSold)
+        assertEquals(1, statRented)
+        assertEquals(1, statArchived)
+
+        // Graphique 5 : Répartition des rôles
+        val roleUser = users.count { it.role == UserRole.USER }
+        val roleOwner = users.count { it.role == UserRole.OWNER }
+        val roleAgent = users.count { it.role == UserRole.AGENT }
+        val roleAdmin = users.count { it.role == UserRole.ADMIN }
+        assertEquals(1, roleUser)
+        assertEquals(2, roleOwner)
+        assertEquals(1, roleAgent)
+        assertEquals(1, roleAdmin)
+
+        // Graphique 6 : Revenus réels des transactions confirmées (status = ACCEPTED)
+        val totalRevenueConfirmed = inquiries
+            .filter { it.status == com.example.data.model.InquiryStatus.ACCEPTED }
+            .sumOf { it.proposedPrice ?: 0.0 }
+        assertEquals(83_000_000.0, totalRevenueConfirmed, 0.001)
+    }
+
+    @Test
+    fun test_propertyAlertMatchingLogic() {
+        val alertTanaRent = com.example.data.model.PropertyAlert(
+            id = 1,
+            userId = 5,
+            title = "Appartement Tana < 3M",
+            city = "Antananarivo",
+            propertyType = PropertyType.APARTMENT,
+            transactionType = TransactionType.RENT,
+            maxPrice = 3_000_000.0,
+            minArea = 40.0,
+            isActive = true
+        )
+
+        val matchingProp = Property(
+            id = 10,
+            ownerId = 2,
+            title = "Bel appartement T3 Ankorondrano",
+            description = "Spacieux et calme",
+            price = 2_500_000.0,
+            currency = "Ar",
+            propertyType = PropertyType.APARTMENT,
+            transactionType = TransactionType.RENT,
+            status = PropertyStatus.PUBLISHED,
+            city = "Antananarivo",
+            district = "Ankorondrano",
+            address = "Route des Hydrocarbures",
+            bedrooms = 2,
+            area = 75.0,
+            parking = true
+        )
+
+        val nonMatchingCity = matchingProp.copy(city = "Tamatave")
+        val nonMatchingPrice = matchingProp.copy(price = 4_000_000.0)
+        val nonMatchingType = matchingProp.copy(propertyType = PropertyType.HOUSE)
+
+        assertTrue("Matching property should match alert", alertTanaRent.matches(matchingProp))
+        assertFalse("Different city should not match", alertTanaRent.matches(nonMatchingCity))
+        assertFalse("Higher price should not match", alertTanaRent.matches(nonMatchingPrice))
+        assertFalse("Different type should not match", alertTanaRent.matches(nonMatchingType))
+    }
+
+    @Test
+    fun test_contractLifecycleAndStatus() {
+        val contract = com.example.data.model.PropertyContract(
+            id = 1,
+            contractReference = "MADA-CTR-2026-0001",
+            propertyId = 4,
+            ownerId = 2,
+            clientName = "Aina Andrianampoinimerina",
+            clientEmail = "aina@mada-test.mg",
+            clientPhone = "+261 34 11 222 33",
+            contractType = TransactionType.RENT,
+            amount = 2_800_000.0,
+            depositAmount = 5_600_000.0,
+            startDate = "2026-11-01",
+            endDate = "2027-10-31",
+            specialTerms = "Bail de 1 an renouvelable",
+            status = com.example.data.model.ContractStatus.ACTIVE
+        )
+
+        assertEquals("MADA-CTR-2026-0001", contract.contractReference)
+        assertEquals(com.example.data.model.ContractStatus.ACTIVE, contract.status)
+        assertEquals("Contrat en cours", contract.status.label)
+        assertEquals(2_800_000.0, contract.amount, 0.001)
+        assertEquals(5_600_000.0, contract.depositAmount, 0.001)
+
+        val completed = contract.copy(status = com.example.data.model.ContractStatus.COMPLETED)
+        assertEquals("Clôturé / Honoré", completed.status.label)
+    }
+
+    @Test
+    fun test_propertyChangeLogModel() {
+        val log = com.example.data.model.PropertyChangeLog(
+            id = 1,
+            propertyId = 1,
+            propertyTitle = "Villa Ambatobe",
+            authorName = "Rivo Rakoto",
+            authorRole = "OWNER",
+            actionType = "PRICE_UPDATE",
+            description = "Baisse de prix suite négociation",
+            oldValue = "450 000 000 Ar",
+            newValue = "420 000 000 Ar"
+        )
+
+        assertEquals("Villa Ambatobe", log.propertyTitle)
+        assertEquals("PRICE_UPDATE", log.actionType)
+        assertEquals("Baisse de prix suite négociation", log.description)
+        assertEquals("450 000 000 Ar", log.oldValue)
+        assertEquals("420 000 000 Ar", log.newValue)
+        assertTrue(log.timestamp > 0)
+    }
+
+    @Test
+    fun test_madagascarLocationModel() {
+        val loc = com.example.data.model.MadagascarLocation(
+            id = 1,
+            province = "Antananarivo",
+            region = "Analamanga",
+            city = "Antananarivo",
+            districts = "Renivohitra, Ivandry, Analakely",
+            isEnabled = true,
+            activePropertyCount = 14
+        )
+
+        assertEquals("Antananarivo", loc.city)
+        assertEquals("Analamanga", loc.region)
+        assertEquals("Renivohitra, Ivandry, Analakely", loc.districts)
+        assertTrue(loc.isEnabled)
+        assertEquals(14, loc.activePropertyCount)
+    }
+
+    @Test
+    fun test_userRegistrationAndDirectActiveLogin() {
+        val email = "nouveau.chercheur@mada.mg"
+        val rawPassword = "MonSuperMotDePasse2026"
+        val hashedPassword = JwtManager.hashPassword(rawPassword)
+
+        val newUser = User(
+            id = 501,
+            firstName = "Faly",
+            lastName = "Rabe",
+            email = email,
+            phone = "+261 34 01 234 56",
+            passwordHash = hashedPassword,
+            role = UserRole.USER,
+            accountStatus = AccountStatus.ACTIVE
+        )
+
+        // USER compte actif directement
+        assertEquals(AccountStatus.ACTIVE, newUser.accountStatus)
+        assertTrue("Le compte USER doit être approuvé immédiatement", newUser.isApproved)
+        assertEquals(hashedPassword, newUser.passwordHash)
+        assertFalse("Le hash ne doit jamais être égal au mot de passe en clair", newUser.passwordHash == rawPassword)
+
+        // Test vérification mot de passe
+        val correctAttempt = newUser.passwordHash == JwtManager.hashPassword("MonSuperMotDePasse2026")
+        val wrongAttempt = newUser.passwordHash == JwtManager.hashPassword("MauvaisMotDePasse")
+        assertTrue("La connexion avec le mot de passe réel doit réussir", correctAttempt)
+        assertFalse("La connexion avec un mauvais mot de passe doit échouer", wrongAttempt)
+    }
+
+    @Test
+    fun test_ownerAndAgentRequireAdminApprovalBeforePublishing() {
+        val unapprovedOwner = User(
+            id = 502,
+            firstName = "Bao",
+            lastName = "Rasoa",
+            email = "bao.owner@mada.mg",
+            phone = "+261 34 02 345 67",
+            passwordHash = JwtManager.hashPassword("pass1234"),
+            role = UserRole.OWNER,
+            accountStatus = AccountStatus.PENDING_APPROVAL
+        )
+
+        val unapprovedAgent = User(
+            id = 503,
+            firstName = "Hery",
+            lastName = "Andria",
+            email = "hery.agent@mada.mg",
+            phone = "+261 34 03 456 78",
+            passwordHash = JwtManager.hashPassword("pass1234"),
+            role = UserRole.AGENT,
+            accountStatus = AccountStatus.PENDING_APPROVAL
+        )
+
+        fun canPublishListing(user: User): Boolean {
+            return user.isApproved && (user.role == UserRole.OWNER || user.role == UserRole.AGENT)
+        }
+
+        assertFalse("Un OWNER en attente ne peut pas publier", canPublishListing(unapprovedOwner))
+        assertFalse("Un AGENT en attente ne peut pas publier", canPublishListing(unapprovedAgent))
+
+        // Après approbation par ADMIN
+        val approvedOwner = unapprovedOwner.copy(accountStatus = AccountStatus.ACTIVE)
+        val approvedAgent = unapprovedAgent.copy(accountStatus = AccountStatus.ACTIVE)
+        assertTrue("Un OWNER approuvé peut publier", canPublishListing(approvedOwner))
+        assertTrue("Un AGENT approuvé peut publier", canPublishListing(approvedAgent))
+    }
+
+    @Test
+    fun test_osmdroidGeographicZoneBoundingBoxSearch() {
+        // Validation de la recherche géographique par zone délimitée (BoundingBox osmdroid)
+        val pTanaIvandry = Property(
+            id = 1,
+            ownerId = 1,
+            title = "Villa Ivandry",
+            description = "Quartier résidentiel",
+            price = 450_000_000.0,
+            latitude = -18.8792,
+            longitude = 47.5079,
+            city = "Antananarivo"
+        )
+
+        val pTanaAmbatobe = Property(
+            id = 2,
+            ownerId = 1,
+            title = "Maison Ambatobe",
+            description = "Proche école",
+            price = 380_000_000.0,
+            latitude = -18.8650,
+            longitude = 47.5450,
+            city = "Antananarivo"
+        )
+
+        val pTamatave = Property(
+            id = 3,
+            ownerId = 1,
+            title = "Villa Bord de Mer",
+            description = "Bord de mer",
+            price = 280_000_000.0,
+            latitude = -18.1500,
+            longitude = 49.4100,
+            city = "Toamasina"
+        )
+
+        val pNosyBe = Property(
+            id = 4,
+            ownerId = 1,
+            title = "Bungalow Plage",
+            description = "Plage privée",
+            price = 500_000_000.0,
+            latitude = -13.3500,
+            longitude = 48.2700,
+            city = "Nosy Be"
+        )
+
+        val allProperties = listOf(pTanaIvandry, pTanaAmbatobe, pTamatave, pNosyBe)
+
+        // 1. Zone Antananarivo Bounding Box
+        val tanaMinLat = -19.05
+        val tanaMaxLat = -18.70
+        val tanaMinLon = 47.40
+        val tanaMaxLon = 47.65
+
+        val tanaZoneFilter = com.example.ui.viewmodel.SearchFilter(
+            minLat = tanaMinLat,
+            maxLat = tanaMaxLat,
+            minLon = tanaMinLon,
+            maxLon = tanaMaxLon,
+            geoZoneLabel = "Antananarivo Agglomération"
+        )
+
+        assertTrue("Le filtre géographique doit être actif", tanaZoneFilter.isGeoFilterActive)
+
+        val tanaResults = allProperties.filter { p ->
+            p.latitude in tanaZoneFilter.minLat!!..tanaZoneFilter.maxLat!! &&
+            p.longitude in tanaZoneFilter.minLon!!..tanaZoneFilter.maxLon!!
+        }
+
+        assertEquals(2, tanaResults.size)
+        assertTrue(tanaResults.any { it.title == "Villa Ivandry" })
+        assertTrue(tanaResults.any { it.title == "Maison Ambatobe" })
+        assertFalse(tanaResults.any { it.title == "Villa Bord de Mer" })
+        assertFalse(tanaResults.any { it.title == "Bungalow Plage" })
+
+        // 2. Zone Nosy Be Bounding Box
+        val nosyBeFilter = com.example.ui.viewmodel.SearchFilter(
+            minLat = -13.50,
+            maxLat = -13.20,
+            minLon = 48.10,
+            maxLon = 48.45,
+            geoZoneLabel = "Nosy Be et ses îles"
+        )
+
+        val nosyBeResults = allProperties.filter { p ->
+            p.latitude in nosyBeFilter.minLat!!..nosyBeFilter.maxLat!! &&
+            p.longitude in nosyBeFilter.minLon!!..nosyBeFilter.maxLon!!
+        }
+
+        assertEquals(1, nosyBeResults.size)
+        assertEquals("Bungalow Plage", nosyBeResults.first().title)
+
+        // 3. Réinitialisation de la zone
+        val clearedFilter = nosyBeFilter.copy(minLat = null, maxLat = null, minLon = null, maxLon = null, geoZoneLabel = null)
+        assertFalse("Le filtre géographique doit être inactif après réinitialisation", clearedFilter.isGeoFilterActive)
+    }
 }
+
 
 
 

@@ -42,6 +42,12 @@ interface UserDao {
     @Query("UPDATE users SET accountStatus = :status WHERE id = :userId")
     suspend fun updateUserStatus(userId: Long, status: AccountStatus)
 
+    @Query("UPDATE users SET idCardNumber = :idCard, professionalLicense = :license, verificationDocumentUrl = :docUrl, verificationStatus = :status WHERE id = :userId")
+    suspend fun submitVerificationDocuments(userId: Long, idCard: String, license: String, docUrl: String, status: String)
+
+    @Query("UPDATE users SET accountStatus = :status, verificationStatus = :verifStatus, verificationNotes = :notes WHERE id = :userId")
+    suspend fun reviewUserVerification(userId: Long, status: AccountStatus, verifStatus: String, notes: String)
+
     @Query("UPDATE users SET firstName = :firstName, lastName = :lastName, phone = :phone, bio = :bio WHERE id = :userId")
     suspend fun updateUserProfile(userId: Long, firstName: String, lastName: String, phone: String, bio: String)
 

@@ -62,9 +62,13 @@ import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.R
+import com.example.ui.components.madaOutlinedTextFieldColors
+import com.example.ui.theme.BorderWidth
+import com.example.ui.theme.ButtonHeight
 import com.example.ui.theme.CornerRadius
 import com.example.ui.theme.DesignColors
 import com.example.ui.theme.Elevation
+import com.example.ui.theme.IconSize
 import com.example.ui.theme.Spacing
 
 @Composable
@@ -100,30 +104,18 @@ fun LoginScreen(
             horizontalAlignment = Alignment.CenterHorizontally
         ) {
         // App Branding Header avec logo centré
-        Surface(
-            shape = RoundedCornerShape(CornerRadius.lg),
-            color = MaterialTheme.colorScheme.surface,
-            shadowElevation = Elevation.low,
-            border = androidx.compose.foundation.BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.15f)),
-            modifier = Modifier.size(76.dp)
-        ) {
-            Box(contentAlignment = Alignment.Center, modifier = Modifier.padding(Spacing.xs)) {
-                Image(
-                    painter = painterResource(id = R.drawable.apex_realty_logo),
-                    contentDescription = "Logo",
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .clip(RoundedCornerShape(CornerRadius.md))
-                )
-            }
-        }
+        com.example.ui.components.MadaImmoLogo(
+            size = 80.dp,
+            showContainer = true,
+            testTag = "login_logo"
+        )
 
         Spacer(modifier = Modifier.height(Spacing.md))
 
         Text(
             text = "MadaImmo",
             style = MaterialTheme.typography.headlineMedium,
-            fontWeight = FontWeight.ExtraBold,
+            fontWeight = FontWeight.Bold,
             color = MaterialTheme.colorScheme.onBackground
         )
 
@@ -133,184 +125,6 @@ fun LoginScreen(
             color = MaterialTheme.colorScheme.onSurfaceVariant
         )
 
-        Spacer(modifier = Modifier.height(Spacing.md))
-
-        // Section Comptes Démo en 1 Clic
-        Card(
-            shape = RoundedCornerShape(CornerRadius.lg),
-            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.6f)),
-            border = androidx.compose.foundation.BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.35f)),
-            modifier = Modifier.fillMaxWidth().testTag("demo_accounts_card")
-        ) {
-            Column(modifier = Modifier.padding(Spacing.md)) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Icon(
-                        imageVector = Icons.Default.AdminPanelSettings,
-                        contentDescription = null,
-                        tint = MaterialTheme.colorScheme.primary,
-                        modifier = Modifier.size(20.dp)
-                    )
-                    Spacer(modifier = Modifier.width(Spacing.xs))
-                    Text(
-                        text = "Connexion Rapide Démo (1 Clic)",
-                        style = MaterialTheme.typography.titleSmall,
-                        fontWeight = FontWeight.Bold,
-                        color = MaterialTheme.colorScheme.onPrimaryContainer
-                    )
-                }
-                Spacer(modifier = Modifier.height(2.dp))
-                Text(
-                    text = "Choisissez un profil pour tester immédiatement ses interfaces et opérations CRUD réelles :",
-                    style = MaterialTheme.typography.bodySmall,
-                    fontSize = 11.sp,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
-                Spacer(modifier = Modifier.height(Spacing.sm))
-
-                Column(verticalArrangement = Arrangement.spacedBy(Spacing.xs)) {
-                    // Admin Button
-                    Surface(
-                        shape = RoundedCornerShape(CornerRadius.sm),
-                        color = MaterialTheme.colorScheme.surface,
-                        border = androidx.compose.foundation.BorderStroke(1.dp, DesignColors.Primary.copy(alpha = 0.3f)),
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clickable {
-                                email = "sophie.bernard@logement-admin.fr"
-                                password = "admin123"
-                                onLogin("sophie.bernard@logement-admin.fr", "admin123")
-                            }
-                            .testTag("quick_login_admin_btn")
-                    ) {
-                        Row(
-                            modifier = Modifier.padding(horizontal = Spacing.sm, vertical = 7.dp),
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Surface(
-                                shape = CircleShape,
-                                color = DesignColors.PrimaryContainer,
-                                modifier = Modifier.size(28.dp)
-                            ) {
-                                Box(contentAlignment = Alignment.Center) {
-                                    Text("👑", fontSize = 14.sp)
-                                }
-                            }
-                            Spacer(modifier = Modifier.width(Spacing.sm))
-                            Column(modifier = Modifier.weight(1f)) {
-                                Text("ADMINISTRATEUR (Supervision)", fontWeight = FontWeight.Bold, fontSize = 12.sp, color = DesignColors.Primary)
-                                Text("Tableau de bord, gestion annonces, users, visites, stats", fontSize = 10.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                            }
-                        }
-                    }
-
-                    // Owner Button
-                    Surface(
-                        shape = RoundedCornerShape(CornerRadius.sm),
-                        color = MaterialTheme.colorScheme.surface,
-                        border = androidx.compose.foundation.BorderStroke(1.dp, DesignColors.Accent.copy(alpha = 0.3f)),
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clickable {
-                                email = "claire.martin@proprietaire.fr"
-                                password = "password123"
-                                onLogin("claire.martin@proprietaire.fr", "password123")
-                            }
-                            .testTag("quick_login_owner_btn")
-                    ) {
-                        Row(
-                            modifier = Modifier.padding(horizontal = Spacing.sm, vertical = 7.dp),
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Surface(
-                                shape = CircleShape,
-                                color = DesignColors.Accent.copy(alpha = 0.15f),
-                                modifier = Modifier.size(28.dp)
-                            ) {
-                                Box(contentAlignment = Alignment.Center) {
-                                    Text("🏡", fontSize = 14.sp)
-                                }
-                            }
-                            Spacer(modifier = Modifier.width(Spacing.sm))
-                            Column(modifier = Modifier.weight(1f)) {
-                                Text("PROPRIÉTAIRE (Bailleur)", fontWeight = FontWeight.Bold, fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurface)
-                                Text("Espace 'Mes biens', ajout de bien, modification, suppression", fontSize = 10.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                            }
-                        }
-                    }
-
-                    // Agent Button
-                    Surface(
-                        shape = RoundedCornerShape(CornerRadius.sm),
-                        color = MaterialTheme.colorScheme.surface,
-                        border = androidx.compose.foundation.BorderStroke(1.dp, DesignColors.Secondary.copy(alpha = 0.3f)),
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clickable {
-                                email = "marc.lefebvre@agence-horizon.fr"
-                                password = "password123"
-                                onLogin("marc.lefebvre@agence-horizon.fr", "password123")
-                            }
-                            .testTag("quick_login_agent_btn")
-                    ) {
-                        Row(
-                            modifier = Modifier.padding(horizontal = Spacing.sm, vertical = 7.dp),
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Surface(
-                                shape = CircleShape,
-                                color = DesignColors.SecondaryContainer,
-                                modifier = Modifier.size(28.dp)
-                            ) {
-                                Box(contentAlignment = Alignment.Center) {
-                                    Text("🏢", fontSize = 14.sp)
-                                }
-                            }
-                            Spacer(modifier = Modifier.width(Spacing.sm))
-                            Column(modifier = Modifier.weight(1f)) {
-                                Text("AGENT IMMOBILIER (Mandataire)", fontWeight = FontWeight.Bold, fontSize = 12.sp, color = DesignColors.Secondary)
-                                Text("Espace 'Mes mandats', agence partenaire, gestion et visites", fontSize = 10.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                            }
-                        }
-                    }
-
-                    // User Button
-                    Surface(
-                        shape = RoundedCornerShape(CornerRadius.sm),
-                        color = MaterialTheme.colorScheme.surface,
-                        border = androidx.compose.foundation.BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.2f)),
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clickable {
-                                email = "jean.dupont@email.fr"
-                                password = "password123"
-                                onLogin("jean.dupont@email.fr", "password123")
-                            }
-                            .testTag("quick_login_user_btn")
-                    ) {
-                        Row(
-                            modifier = Modifier.padding(horizontal = Spacing.sm, vertical = 7.dp),
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Surface(
-                                shape = CircleShape,
-                                color = MaterialTheme.colorScheme.surfaceVariant,
-                                modifier = Modifier.size(28.dp)
-                            ) {
-                                Box(contentAlignment = Alignment.Center) {
-                                    Text("👤", fontSize = 14.sp)
-                                }
-                            }
-                            Spacer(modifier = Modifier.width(Spacing.sm))
-                            Column(modifier = Modifier.weight(1f)) {
-                                Text("LOCATAIRE / CHERCHEUR (User)", fontWeight = FontWeight.Bold, fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurface)
-                                Text("Consultation catalogue public, demandes de visite et d'achat", fontSize = 10.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                            }
-                        }
-                    }
-                }
-            }
-        }
-
         Spacer(modifier = Modifier.height(Spacing.sm))
 
         // Bouton Visite libre sans connexion (Accès public direct)
@@ -318,13 +132,13 @@ fun LoginScreen(
             onClick = onContinueAsGuest,
             shape = RoundedCornerShape(CornerRadius.pill),
             colors = ButtonDefaults.outlinedButtonColors(contentColor = MaterialTheme.colorScheme.primary),
-            border = androidx.compose.foundation.BorderStroke(1.5.dp, MaterialTheme.colorScheme.primary),
+            border = androidx.compose.foundation.BorderStroke(BorderWidth.emphasis, MaterialTheme.colorScheme.primary),
             modifier = Modifier
                 .fillMaxWidth()
-                .height(44.dp)
+                .height(ButtonHeight.standard)
                 .testTag("explore_without_login_btn")
         ) {
-            Icon(Icons.Default.Home, contentDescription = null, modifier = Modifier.size(18.dp))
+            Icon(Icons.Default.Home, contentDescription = null, modifier = Modifier.size(IconSize.md))
             Spacer(modifier = Modifier.width(Spacing.xs))
             Text(
                 text = "Consulter librement les biens sans compte",
@@ -340,7 +154,7 @@ fun LoginScreen(
             shape = RoundedCornerShape(CornerRadius.xl),
             colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
             elevation = CardDefaults.cardElevation(defaultElevation = Elevation.low),
-            border = androidx.compose.foundation.BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.15f)),
+            border = androidx.compose.foundation.BorderStroke(BorderWidth.hairline, MaterialTheme.colorScheme.outline.copy(alpha = 0.15f)),
             modifier = Modifier.fillMaxWidth()
         ) {
             Column(modifier = Modifier.padding(Spacing.xl)) {
@@ -394,16 +208,13 @@ fun LoginScreen(
                     onValueChange = { email = it },
                     placeholder = { Text("exemple@email.fr", fontSize = 14.sp) },
                     leadingIcon = {
-                        Icon(Icons.Default.Email, contentDescription = null, modifier = Modifier.size(20.dp))
+                        Icon(Icons.Default.Email, contentDescription = null, modifier = Modifier.size(IconSize.lg))
                     },
                     singleLine = true,
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Email),
                     shape = RoundedCornerShape(CornerRadius.md),
                     modifier = Modifier.fillMaxWidth().testTag("login_email_input"),
-                    colors = OutlinedTextFieldDefaults.colors(
-                        focusedBorderColor = MaterialTheme.colorScheme.primary,
-                        unfocusedBorderColor = MaterialTheme.colorScheme.outline.copy(alpha = 0.3f)
-                    )
+                    colors = madaOutlinedTextFieldColors()
                 )
 
                 Spacer(modifier = Modifier.height(Spacing.md))
@@ -416,14 +227,14 @@ fun LoginScreen(
                     onValueChange = { password = it },
                     placeholder = { Text("••••••••", fontSize = 14.sp) },
                     leadingIcon = {
-                        Icon(Icons.Default.Lock, contentDescription = null, modifier = Modifier.size(20.dp))
+                        Icon(Icons.Default.Lock, contentDescription = null, modifier = Modifier.size(IconSize.lg))
                     },
                     trailingIcon = {
                         IconButton(onClick = { passwordVisible = !passwordVisible }) {
                             Icon(
                                 if (passwordVisible) Icons.Default.VisibilityOff else Icons.Default.Visibility,
                                 contentDescription = if (passwordVisible) "Masquer" else "Afficher",
-                                modifier = Modifier.size(20.dp)
+                                modifier = Modifier.size(IconSize.lg)
                             )
                         }
                     },
@@ -432,10 +243,7 @@ fun LoginScreen(
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
                     shape = RoundedCornerShape(CornerRadius.md),
                     modifier = Modifier.fillMaxWidth().testTag("login_password_input"),
-                    colors = OutlinedTextFieldDefaults.colors(
-                        focusedBorderColor = MaterialTheme.colorScheme.primary,
-                        unfocusedBorderColor = MaterialTheme.colorScheme.outline.copy(alpha = 0.3f)
-                    )
+                    colors = madaOutlinedTextFieldColors()
                 )
 
                 // Mot de passe oublié ?
@@ -466,7 +274,7 @@ fun LoginScreen(
                     colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.primary),
                     modifier = Modifier
                         .fillMaxWidth()
-                        .height(48.dp)
+                        .height(ButtonHeight.standard)
                         .testTag("login_submit_button")
                 ) {
                     if (isLoading) {

@@ -10,6 +10,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -23,9 +24,11 @@ import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.material3.TextFieldColors
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -43,10 +46,34 @@ import androidx.compose.ui.unit.sp
 import coil.compose.AsyncImage
 import com.example.data.model.PropertyStatus
 import com.example.data.model.TransactionType
+import com.example.ui.theme.BorderWidth
+import com.example.ui.theme.ButtonHeight
 import com.example.ui.theme.CornerRadius
 import com.example.ui.theme.DesignColors
 import com.example.ui.theme.Elevation
+import com.example.ui.theme.IconSize
 import com.example.ui.theme.Spacing
+
+@Composable
+fun madaOutlinedTextFieldColors(
+    highlightBorder: Boolean = false
+): TextFieldColors = OutlinedTextFieldDefaults.colors(
+    focusedContainerColor = MaterialTheme.colorScheme.surface,
+    unfocusedContainerColor = MaterialTheme.colorScheme.surface,
+    focusedBorderColor = MaterialTheme.colorScheme.primary,
+    unfocusedBorderColor = if (highlightBorder) {
+        MaterialTheme.colorScheme.primary.copy(alpha = 0.55f)
+    } else {
+        MaterialTheme.colorScheme.outline.copy(alpha = 0.24f)
+    }
+)
+
+@Composable
+fun madaChipBorder(selected: Boolean): BorderStroke? = if (selected) {
+    null
+} else {
+    BorderStroke(BorderWidth.hairline, MaterialTheme.colorScheme.outline.copy(alpha = 0.22f))
+}
 
 /**
  * Pastille de statut générique avec coins arrondis et bordure douce.
@@ -68,8 +95,8 @@ fun StatusPill(
             text = text,
             color = contentColor,
             fontSize = 11.sp,
-            fontWeight = FontWeight.Bold,
-            modifier = Modifier.padding(horizontal = Spacing.sm, vertical = 3.dp)
+            fontWeight = FontWeight.SemiBold,
+            modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
         )
     }
 }
@@ -84,6 +111,7 @@ fun MadaStatusBadge(
 ) {
     val (bgColor, textColor, label) = when (status) {
         PropertyStatus.PUBLISHED -> Triple(DesignColors.Success, Color.White, "DISPONIBLE")
+        PropertyStatus.RESERVED -> Triple(Color(0xFF0284C7), Color.White, "RÉSERVÉ")
         PropertyStatus.SOLD -> Triple(DesignColors.Sold, Color.White, "VENDU")
         PropertyStatus.RENTED -> Triple(DesignColors.Rented, Color.White, "LOUÉ")
         PropertyStatus.PENDING -> Triple(DesignColors.Pending, Color.White, "EN ATTENTE")
@@ -102,9 +130,9 @@ fun MadaStatusBadge(
             text = label,
             color = textColor,
             fontSize = 10.sp,
-            fontWeight = FontWeight.ExtraBold,
+            fontWeight = FontWeight.Bold,
             letterSpacing = 0.5.sp,
-            modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
+            modifier = Modifier.padding(horizontal = 9.dp, vertical = 3.5.dp)
         )
     }
 }
@@ -128,9 +156,9 @@ fun MadaTransactionBadge(
             text = if (isRent) "LOCATION" else "VENTE",
             color = Color.White,
             fontSize = 10.sp,
-            fontWeight = FontWeight.ExtraBold,
+            fontWeight = FontWeight.Bold,
             letterSpacing = 0.6.sp,
-            modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
+            modifier = Modifier.padding(horizontal = 9.dp, vertical = 3.5.dp)
         )
     }
 }
@@ -152,7 +180,7 @@ fun MadaPriceTag(
         Text(
             text = formattedPrice,
             style = if (isLarge) MaterialTheme.typography.headlineSmall else MaterialTheme.typography.titleLarge,
-            fontWeight = FontWeight.ExtraBold,
+            fontWeight = FontWeight.Bold,
             color = MaterialTheme.colorScheme.primary,
             letterSpacing = (-0.3).sp,
             maxLines = 1,
@@ -266,11 +294,15 @@ fun SectionHeader(
         }
 
         if (!actionText.isNullOrBlank() && onActionClick != null) {
-            TextButton(onClick = onActionClick) {
+            TextButton(
+                onClick = onActionClick,
+                shape = RoundedCornerShape(CornerRadius.sm),
+                modifier = Modifier.heightIn(min = 40.dp)
+            ) {
                 Text(
                     text = actionText,
                     color = MaterialTheme.colorScheme.primary,
-                    fontWeight = FontWeight.Bold,
+                    fontWeight = FontWeight.SemiBold,
                     fontSize = 13.sp
                 )
             }
@@ -293,7 +325,7 @@ fun EmptyStateView(
     Card(
         shape = RoundedCornerShape(CornerRadius.xl),
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.12f)),
+        border = BorderStroke(BorderWidth.hairline, MaterialTheme.colorScheme.outline.copy(alpha = 0.14f)),
         elevation = CardDefaults.cardElevation(defaultElevation = Elevation.none),
         modifier = modifier.padding(Spacing.lg)
     ) {
@@ -314,7 +346,7 @@ fun EmptyStateView(
                         imageVector = icon,
                         contentDescription = null,
                         tint = MaterialTheme.colorScheme.primary,
-                        modifier = Modifier.size(36.dp)
+                        modifier = Modifier.size(34.dp)
                     )
                 }
             }
@@ -343,11 +375,12 @@ fun EmptyStateView(
                 Button(
                     onClick = onActionClick,
                     shape = RoundedCornerShape(CornerRadius.md),
-                    colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.primary)
+                    colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.primary),
+                    modifier = Modifier.heightIn(min = ButtonHeight.standard)
                 ) {
                     Text(
                         text = actionText,
-                        fontWeight = FontWeight.Bold,
+                        fontWeight = FontWeight.SemiBold,
                         fontSize = 14.sp
                     )
                 }
@@ -373,7 +406,7 @@ fun MadaMetricCard(
     Card(
         shape = RoundedCornerShape(CornerRadius.lg),
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.12f)),
+        border = BorderStroke(BorderWidth.hairline, MaterialTheme.colorScheme.outline.copy(alpha = 0.14f)),
         elevation = CardDefaults.cardElevation(defaultElevation = Elevation.none),
         modifier = modifier
             .then(if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier)
@@ -387,16 +420,16 @@ fun MadaMetricCard(
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Surface(
-                    shape = RoundedCornerShape(CornerRadius.sm),
+                    shape = RoundedCornerShape(CornerRadius.md),
                     color = iconBgColor,
-                    modifier = Modifier.size(36.dp)
+                    modifier = Modifier.size(38.dp)
                 ) {
                     Box(contentAlignment = Alignment.Center) {
                         Icon(
                             imageVector = icon,
                             contentDescription = null,
                             tint = iconColor,
-                            modifier = Modifier.size(20.dp)
+                            modifier = Modifier.size(IconSize.lg)
                         )
                     }
                 }
@@ -405,7 +438,7 @@ fun MadaMetricCard(
                     Text(
                         text = trendText,
                         fontSize = 11.sp,
-                        fontWeight = FontWeight.Bold,
+                        fontWeight = FontWeight.SemiBold,
                         color = DesignColors.Success
                     )
                 }
@@ -416,13 +449,14 @@ fun MadaMetricCard(
             Text(
                 text = value,
                 style = MaterialTheme.typography.titleLarge,
-                fontWeight = FontWeight.ExtraBold,
+                fontWeight = FontWeight.Bold,
                 color = MaterialTheme.colorScheme.onBackground
             )
 
             Text(
                 text = title,
                 style = MaterialTheme.typography.bodySmall,
+                fontWeight = FontWeight.Medium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis

@@ -88,10 +88,13 @@ class PropertyRepository(
         propertyDao.getImagesForProperty(propertyId).flowOn(ioDispatcher)
 
     /**
-     * Filtre réactivement les annonces selon des critères métier (ville, catégorie, type, transaction, statut, historique, budget max, chambres, parking).
+     * Filtre réactivement les annonces selon des critères métier (ville, commune, fokontany, quartier, catégorie, type, transaction, statut, historique, budget max, chambres, parking).
      */
     fun filterProperties(
         city: String? = null,
+        commune: String? = null,
+        fokontany: String? = null,
+        quartier: String? = null,
         category: String? = null,
         type: PropertyType? = null,
         transaction: TransactionType? = null,
@@ -104,6 +107,9 @@ class PropertyRepository(
     ): Flow<List<Property>> =
         propertyDao.filterProperties(
             city = city,
+            commune = commune,
+            fokontany = fokontany,
+            quartier = quartier,
             category = category,
             type = type,
             transaction = transaction,
@@ -113,6 +119,20 @@ class PropertyRepository(
             maxPrice = maxPrice,
             minBedrooms = minBedrooms,
             hasParking = hasParking
+        ).flowOn(ioDispatcher)
+
+    /**
+     * Récupère la hiérarchie réelle (Commune -> Fokontany -> Quartier) depuis les biens en base de données.
+     */
+    fun getLocationHierarchy(
+        status: PropertyStatus? = PropertyStatus.PUBLISHED,
+        isHistory: Boolean = false,
+        allowAnyStatus: Boolean = false
+    ): Flow<List<com.example.data.model.LocationHierarchyItem>> =
+        propertyDao.getLocationHierarchy(
+            status = status,
+            isHistory = isHistory,
+            allowAnyStatus = allowAnyStatus
         ).flowOn(ioDispatcher)
 
     /**
@@ -254,9 +274,10 @@ class PropertyRepository(
     suspend fun updatePropertyStatus(
         id: Long,
         status: PropertyStatus,
+        rejectionReason: String? = null,
         updatedAt: Long = System.currentTimeMillis()
     ) = withContext(ioDispatcher) {
-        propertyDao.updatePropertyStatus(id, status, updatedAt)
+        propertyDao.updatePropertyStatus(id = id, status = status, rejectionReason = rejectionReason, updatedAt = updatedAt)
     }
 
     /**

@@ -37,6 +37,7 @@ import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.ui.components.EmptyStateView
 import com.example.ui.components.PropertyCard
+import com.example.ui.components.madaOutlinedTextFieldColors
 import com.example.ui.theme.CornerRadius
 import com.example.ui.theme.DesignColors
 import com.example.ui.theme.Spacing
@@ -120,7 +121,8 @@ fun FavoritesScreen(
                             )
                         },
                         singleLine = true,
-                        shape = RoundedCornerShape(CornerRadius.md),
+                        shape = RoundedCornerShape(CornerRadius.lg),
+                        colors = madaOutlinedTextFieldColors(),
                         modifier = Modifier.fillMaxWidth()
                     )
                 }

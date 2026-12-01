@@ -5,20 +5,55 @@ import android.content.Context
 import android.net.Uri
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
+import android.provider.OpenableColumns
 import com.example.data.auth.AuthRepository
+import com.example.data.auth.DataStoreTokenStorage
 import com.example.data.auth.ForbiddenException
 import com.example.data.auth.LoginRequest
 import com.example.data.auth.RegisterRequest
 import com.example.data.auth.UnauthorizedException
+import com.example.data.legal.LegalDocumentSecurityValidator
 import com.example.data.model.AccountStatus
 import com.example.data.model.Agency
+import com.example.data.model.CommissionConfig
+import com.example.data.model.CommissionRecord
+import com.example.data.model.ContractEvent
 import com.example.data.model.ConversationWithDetails
+import com.example.data.model.DocumentVerificationStatus
+import com.example.data.model.FinancialAuditLog
+import com.example.data.model.IdentityDocType
+import com.example.data.model.IdentityDocument
+import com.example.data.model.IdentityReviewLog
+import com.example.data.model.LegalDossierPublicSummary
+import com.example.data.model.LegalDossierSummaryItem
+import com.example.data.model.LegalTenureRegime
 import com.example.data.model.Message
 import com.example.data.model.Notification
+import com.example.data.model.PaymentMethod
+import com.example.data.model.PaymentReceipt
+import com.example.data.model.PaymentTransaction
+import com.example.data.model.PropertyLegalDossierDetail
+import com.example.data.model.RentSchedule
+import com.example.data.model.SecureDocumentContent
 import com.example.data.model.Property
 import com.example.data.model.PropertyImage
 import com.example.data.model.AvailabilityFilter
+import com.example.data.model.ContractStatus
+import com.example.data.model.GeoCommune
+import com.example.data.model.GeoCoverageStats
+import com.example.data.model.GeoDistrict
+import com.example.data.model.GeoFokontany
+import com.example.data.model.GeoQuartier
+import com.example.data.model.GeoRegion
+import com.example.data.model.GeoSyncMetadata
+import com.example.data.model.LocationHierarchyItem
+import com.example.data.model.LocationLevel
+import com.example.data.model.LocationSuggestion
+import com.example.data.model.MadagascarLocation
+import com.example.data.model.PropertyAlert
 import com.example.data.model.PropertyCategory
+import com.example.data.model.PropertyChangeLog
+import com.example.data.model.PropertyContract
 import com.example.data.model.PropertyInquiry
 import com.example.data.model.PropertyInquiryWithDetails
 import com.example.data.model.InquiryStatus
@@ -40,13 +75,18 @@ import com.example.data.model.OwnerStats
 import com.example.data.model.AgentStats
 import com.example.data.repository.PropertyRepository
 import com.example.data.repository.RealEstateRepository
+import com.example.data.repository.SecureIdentityDocumentContent
+import com.example.util.LocationSuggestionEngine
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
@@ -83,6 +123,9 @@ enum class SearchDisplayMode {
 
 data class SearchFilter(
     val query: String = "",
+    val commune: String? = null,
+    val fokontany: String? = null,
+    val quartier: String? = null,
     val category: PropertyCategory = PropertyCategory.ALL,
     val availability: AvailabilityFilter = AvailabilityFilter.AVAILABLE,
     val propertyType: PropertyType? = null,
@@ -90,8 +133,19 @@ data class SearchFilter(
     val status: PropertyStatus? = null,
     val maxPrice: Double? = null,
     val minBedrooms: Int? = null,
-    val hasParking: Boolean? = null
-)
+    val hasParking: Boolean? = null,
+    val minLat: Double? = null,
+    val maxLat: Double? = null,
+    val minLon: Double? = null,
+    val maxLon: Double? = null,
+    val geoZoneLabel: String? = null
+) {
+    val isGeoFilterActive: Boolean
+        get() = minLat != null && maxLat != null && minLon != null && maxLon != null
+
+    val isLocationFilterActive: Boolean
+        get() = !commune.isNullOrBlank() || !fokontany.isNullOrBlank() || !quartier.isNullOrBlank()
+}
 
 
 @OptIn(ExperimentalCoroutinesApi::class)
@@ -99,6 +153,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     private val repository = RealEstateRepository(application)
     private val propertyRepository = repository.propertyRepository
     private val authRepository = AuthRepository(application)
+    private val tokenStorage = DataStoreTokenStorage(application.applicationContext)
 
     // Auth & Session States
     private val _isSessionChecking = MutableStateFlow(true)
@@ -159,6 +214,12 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     init {
         // Automatically check persistent session on startup
         checkExistingSession()
+        viewModelScope.launch(Dispatchers.IO) {
+            val savedIds = tokenStorage.comparedPropertyIdsFlow.first()
+            if (savedIds.isNotEmpty() && _comparedPropertyIds.value.isEmpty()) {
+                _comparedPropertyIds.value = savedIds.toSet()
+            }
+        }
     }
 
     private fun checkExistingSession() {
@@ -239,10 +300,42 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     val publishedProperties: StateFlow<List<PropertyWithDetails>> = repository.getPublishedProperties()
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
 
+    // Hiérarchie dynamique (Commune -> Fokontany -> Quartier) issue directement de la base de données Room
+    val locationHierarchyItems: StateFlow<List<LocationHierarchyItem>> = _searchFilter
+        .map { it.availability to it.status }
+        .distinctUntilChanged()
+        .flatMapLatest { (availability, status) ->
+            repository.getLocationHierarchy(
+                availability = availability,
+                status = status,
+                publicOnly = true
+            )
+        }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+
+    val allLocationHierarchyItems: StateFlow<List<LocationHierarchyItem>> = repository.getAllLocationHierarchy()
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+
+    val locationSuggestions: StateFlow<List<LocationSuggestion>> = combine(
+        locationHierarchyItems,
+        _searchFilter
+    ) { items, filter ->
+        LocationSuggestionEngine.buildSuggestions(
+            hierarchyItems = items,
+            query = filter.query,
+            selectedCommune = filter.commune,
+            selectedFokontany = filter.fokontany,
+            selectedQuartier = filter.quartier
+        )
+    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+
     val filteredProperties: StateFlow<List<PropertyWithDetails>> = _searchFilter
         .flatMapLatest { filter ->
             repository.searchProperties(
                 query = filter.query,
+                commune = filter.commune,
+                fokontany = filter.fokontany,
+                quartier = filter.quartier,
                 category = filter.category,
                 availability = filter.availability,
                 propertyType = filter.propertyType,
@@ -250,8 +343,22 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 status = filter.status,
                 maxPrice = filter.maxPrice,
                 minBedrooms = filter.minBedrooms,
-                hasParking = filter.hasParking
-            )
+                hasParking = filter.hasParking,
+                publicOnly = true
+            ).map { list ->
+                if (filter.isGeoFilterActive) {
+                    val minLat = filter.minLat!!
+                    val maxLat = filter.maxLat!!
+                    val minLon = filter.minLon!!
+                    val maxLon = filter.maxLon!!
+                    list.filter { item ->
+                        val p = item.property
+                        p.latitude in minLat..maxLat && p.longitude in minLon..maxLon
+                    }
+                } else {
+                    list
+                }
+            }
         }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
 
@@ -272,6 +379,13 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 else -> flowOf(emptyList())
             }
         }
+    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+
+    // Archives (Strict Role-Based Access: ADMIN sees all, OWNER sees own, AGENT sees assigned, USER/anonymous empty)
+    val archivedProperties: StateFlow<List<PropertyWithDetails>> = combine(_currentUserId, currentUser) { _, user ->
+        user
+    }.flatMapLatest { user ->
+        repository.getArchivedPropertiesForActor(user)
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
 
     val pendingProperties: StateFlow<List<PropertyWithDetails>> = repository.getPendingProperties()
@@ -760,10 +874,15 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                     role = role
                 )
             )
-            result.onSuccess {
+            result.onSuccess { createdUser ->
                 // Ne pas connecter automatiquement : rediriger vers la page de connexion
                 _registrationSuccess.value = true
-                _uiMessage.value = "Inscription réussie. Veuillez vous connecter."
+                _uiMessage.value = when (createdUser.role) {
+                    UserRole.USER -> "Compte créé avec succès ! Vous pouvez maintenant vous connecter directement avec vos identifiants."
+                    UserRole.OWNER -> "Inscription enregistrée avec succès ! Votre compte propriétaire est créé et sera validé par l'administrateur sous peu."
+                    UserRole.AGENT -> "Inscription enregistrée avec succès ! Votre compte agent immobilier est créé et sera validé par l'administrateur sous peu."
+                    else -> "Compte créé avec succès ! Veuillez vous connecter."
+                }
             }.onFailure { err ->
                 _authError.value = err.message ?: "Échec d'inscription"
             }
@@ -1040,7 +1159,68 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     /**
-     * Recherche et filtre les logements par ville ou par mot-clé (titre, ville, quartier, adresse, description).
+     * Sélectionne une suggestion d'autocomplétion géographique (Commune, Fokontany ou Quartier)
+     * et met à jour le filtre en cascade.
+     */
+    fun selectLocationSuggestion(suggestion: LocationSuggestion) {
+        val current = _searchFilter.value
+        _searchFilter.value = when (suggestion.level) {
+            LocationLevel.COMMUNE -> current.copy(
+                query = "",
+                commune = suggestion.value,
+                fokontany = null,
+                quartier = null
+            )
+            LocationLevel.FOKONTANY -> current.copy(
+                query = "",
+                commune = suggestion.commune.ifBlank { current.commune },
+                fokontany = suggestion.value,
+                quartier = null
+            )
+            LocationLevel.QUARTIER -> current.copy(
+                query = "",
+                commune = suggestion.commune.ifBlank { current.commune },
+                fokontany = suggestion.fokontany.ifBlank { current.fokontany },
+                quartier = suggestion.value
+            )
+        }
+    }
+
+    fun selectCommune(commune: String?) {
+        _searchFilter.value = _searchFilter.value.copy(
+            query = "",
+            commune = commune?.takeIf { it.isNotBlank() },
+            fokontany = null,
+            quartier = null
+        )
+    }
+
+    fun selectFokontany(fokontany: String?) {
+        _searchFilter.value = _searchFilter.value.copy(
+            query = "",
+            fokontany = fokontany?.takeIf { it.isNotBlank() },
+            quartier = null
+        )
+    }
+
+    fun selectQuartier(quartier: String?) {
+        _searchFilter.value = _searchFilter.value.copy(
+            query = "",
+            quartier = quartier?.takeIf { it.isNotBlank() }
+        )
+    }
+
+    fun clearLocationFilters() {
+        _searchFilter.value = _searchFilter.value.copy(
+            query = "",
+            commune = null,
+            fokontany = null,
+            quartier = null
+        )
+    }
+
+    /**
+     * Recherche et filtre les logements par ville ou par mot-clé (titre, ville, commune, fokontany, quartier, adresse, description).
      */
     fun searchByCityOrKeyword(query: String) {
         updateSearchQuery(query)
@@ -1059,7 +1239,12 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun updateAvailability(availability: AvailabilityFilter) {
-        _searchFilter.value = _searchFilter.value.copy(availability = availability)
+        val safeAvailability = if (availability in AvailabilityFilter.publicFilters) {
+            availability
+        } else {
+            AvailabilityFilter.AVAILABLE
+        }
+        _searchFilter.value = _searchFilter.value.copy(availability = safeAvailability)
     }
 
     fun updatePropertyType(type: PropertyType?) {
@@ -1075,7 +1260,41 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun applySearchFilter(filter: SearchFilter) {
-        _searchFilter.value = filter
+        val safeAvailability = if (filter.availability in AvailabilityFilter.publicFilters) {
+            filter.availability
+        } else {
+            AvailabilityFilter.AVAILABLE
+        }
+        _searchFilter.value = filter.copy(availability = safeAvailability, status = null)
+    }
+
+    /**
+     * Recherche par zone géographique délimitée sur la carte (Bounding Box osmdroid)
+     */
+    fun searchByGeoBoundingBox(
+        minLat: Double,
+        maxLat: Double,
+        minLon: Double,
+        maxLon: Double,
+        zoneLabel: String? = "Zone sélectionnée sur la carte"
+    ) {
+        _searchFilter.value = _searchFilter.value.copy(
+            minLat = minLat,
+            maxLat = maxLat,
+            minLon = minLon,
+            maxLon = maxLon,
+            geoZoneLabel = zoneLabel
+        )
+    }
+
+    fun clearGeoFilter() {
+        _searchFilter.value = _searchFilter.value.copy(
+            minLat = null,
+            maxLat = null,
+            minLon = null,
+            maxLon = null,
+            geoZoneLabel = null
+        )
     }
 
     fun clearSearchFilters() {
@@ -1111,9 +1330,9 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
-    fun updateVisitStatus(requestId: Long, status: VisitStatus) {
+    fun updateVisitStatus(requestId: Long, status: VisitStatus, reasonOrNotes: String = "") {
         viewModelScope.launch {
-            val result = repository.updateVisitStatus(_currentUserId.value, requestId, status)
+            val result = repository.updateVisitStatus(_currentUserId.value, requestId, status, reasonOrNotes)
             result.onSuccess {
                 _uiMessage.value = "Statut de la visite mis à jour : ${status.label}"
             }.onFailure {
@@ -1122,13 +1341,28 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
+    fun rescheduleVisit(requestId: Long, newDate: String, newTime: String) {
+        viewModelScope.launch {
+            val result = repository.rescheduleVisit(_currentUserId.value, requestId, newDate, newTime)
+            result.onSuccess {
+                _uiMessage.value = "Visite reportée au $newDate à $newTime."
+            }.onFailure {
+                _uiMessage.value = it.message ?: "Impossible de reporter cette visite"
+            }
+        }
+    }
+
     // Messaging
     fun startConversationWithPropertyOwner(propertyId: Long, recipientUser: User) {
         viewModelScope.launch {
-            val convId = repository.getOrCreateConversation(_currentUserId.value, propertyId, recipientUser.id)
-            _activeConversationId.value = convId
-            _currentTab.value = AppTab.MESSAGES
-            _selectedPropertyId.value = null
+            try {
+                val convId = repository.getOrCreateConversation(_currentUserId.value, propertyId, recipientUser.id)
+                _activeConversationId.value = convId
+                _currentTab.value = AppTab.MESSAGES
+                _selectedPropertyId.value = null
+            } catch (e: Exception) {
+                _uiMessage.value = e.message ?: "Impossible de démarrer la discussion."
+            }
         }
     }
 
@@ -1147,7 +1381,11 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         val convId = _activeConversationId.value ?: return
         if (content.isBlank()) return
         viewModelScope.launch {
-            repository.sendMessage(convId, _currentUserId.value, content.trim())
+            try {
+                repository.sendMessage(convId, _currentUserId.value, content.trim())
+            } catch (e: Exception) {
+                _uiMessage.value = e.message ?: "Impossible d'envoyer le message."
+            }
         }
     }
 
@@ -1180,11 +1418,16 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
     fun deleteConversation(conversationId: Long) {
         viewModelScope.launch {
-            repository.deleteConversation(conversationId)
-            if (_activeConversationId.value == conversationId) {
-                _activeConversationId.value = null
-            }
-            _uiMessage.value = "Discussion supprimée avec succès."
+            repository.deleteConversation(conversationId, _currentUserId.value)
+                .onSuccess {
+                    if (_activeConversationId.value == conversationId) {
+                        _activeConversationId.value = null
+                    }
+                    _uiMessage.value = "Discussion supprimée avec succès."
+                }
+                .onFailure { err ->
+                    _uiMessage.value = err.message ?: "Suppression de la discussion refusée."
+                }
         }
     }
 
@@ -1219,6 +1462,11 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         address: String,
         city: String,
         district: String,
+        commune: String = city,
+        fokontany: String = district,
+        quartier: String = address,
+        region: String = "",
+        adminDistrict: String = "",
         latitude: Double,
         longitude: Double,
         area: Double,
@@ -1242,6 +1490,11 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 address = address,
                 city = city,
                 district = district,
+                commune = commune,
+                fokontany = fokontany,
+                quartier = quartier,
+                region = region,
+                adminDistrict = adminDistrict,
                 latitude = latitude,
                 longitude = longitude,
                 area = area,
@@ -1283,6 +1536,11 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         address: String,
         city: String,
         district: String,
+        commune: String = city,
+        fokontany: String = district,
+        quartier: String = address,
+        region: String = "",
+        adminDistrict: String = "",
         area: Double,
         bedrooms: Int,
         bathrooms: Int,
@@ -1305,6 +1563,11 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 address = address,
                 city = city,
                 district = district,
+                commune = commune,
+                fokontany = fokontany,
+                quartier = quartier,
+                region = region,
+                adminDistrict = adminDistrict,
                 area = area,
                 bedrooms = bedrooms,
                 bathrooms = bathrooms,
@@ -1327,49 +1590,116 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
-    fun updatePropertyStatus(propertyId: Long, newStatus: PropertyStatus) {
+    fun updatePropertyStatus(propertyId: Long, newStatus: PropertyStatus, rejectionReason: String? = null) {
         viewModelScope.launch {
-            val result = repository.updatePropertyStatus(_currentUserId.value, propertyId, newStatus)
+            val result = repository.updatePropertyStatus(_currentUserId.value, propertyId, newStatus, rejectionReason)
             result.onSuccess {
-                _uiMessage.value = "Statut mis à jour : ${newStatus.label}"
+                _uiMessage.value = when (newStatus) {
+                    PropertyStatus.PUBLISHED -> "Annonce approuvée et publiée avec succès !"
+                    PropertyStatus.REJECTED -> "Annonce refusée. Le motif a été transmis au propriétaire."
+                    PropertyStatus.PENDING -> "Annonce soumise pour validation par les administrateurs."
+                    else -> "Statut mis à jour : ${newStatus.label}"
+                }
             }.onFailure {
                 _uiMessage.value = it.message ?: "Erreur de changement de statut"
             }
         }
     }
 
-    fun finalizeSale(propertyId: Long) {
+    fun markPropertyAsSold(
+        propertyId: Long,
+        finalPrice: Double? = null,
+        transactionDate: Long? = null,
+        reason: String? = null
+    ) {
         viewModelScope.launch {
-            val result = repository.finalizeSale(_currentUserId.value, propertyId)
+            val result = repository.markPropertyAsSold(
+                userId = _currentUserId.value,
+                propertyId = propertyId,
+                finalPrice = finalPrice,
+                transactionDate = transactionDate,
+                reason = reason
+            )
             result.onSuccess {
-                _uiMessage.value = "Vente finalisée avec succès ! Le bien est marqué VENDU."
+                _uiMessage.value = "Bien marqué comme vendu, retiré des recherches publiques et déplacé dans les Archives."
             }.onFailure {
                 _uiMessage.value = it.message ?: "Erreur lors de la finalisation de la vente"
             }
         }
     }
 
-    fun finalizeRental(propertyId: Long) {
+    fun markPropertyAsRented(
+        propertyId: Long,
+        finalPrice: Double? = null,
+        transactionDate: Long? = null,
+        reason: String? = null
+    ) {
         viewModelScope.launch {
-            val result = repository.finalizeRental(_currentUserId.value, propertyId)
+            val result = repository.markPropertyAsRented(
+                userId = _currentUserId.value,
+                propertyId = propertyId,
+                finalPrice = finalPrice,
+                transactionDate = transactionDate,
+                reason = reason
+            )
             result.onSuccess {
-                _uiMessage.value = "Location finalisée avec succès ! Le bien est marqué LOUÉ."
+                _uiMessage.value = "Bien marqué comme loué, retiré des recherches publiques et déplacé dans les Archives."
             }.onFailure {
                 _uiMessage.value = it.message ?: "Erreur lors de la finalisation de la location"
             }
         }
     }
 
-    fun reopenProperty(propertyId: Long) {
+    fun archivePropertyManually(propertyId: Long, reason: String? = null) {
         viewModelScope.launch {
-            val result = repository.reopenProperty(_currentUserId.value, propertyId)
+            val result = repository.archivePropertyManually(
+                userId = _currentUserId.value,
+                propertyId = propertyId,
+                reason = reason
+            )
             result.onSuccess {
-                _uiMessage.value = "Bien remis en disponibilité !"
+                _uiMessage.value = "Annonce archivée manuellement et retirée de l'affichage public."
             }.onFailure {
-                _uiMessage.value = it.message ?: "Erreur lors de la remise en disponibilité"
+                _uiMessage.value = it.message ?: "Impossible d'archiver l'annonce"
             }
         }
     }
+
+    fun reactivateProperty(
+        propertyId: Long,
+        confirmEndOfRental: Boolean = false,
+        confirmAvailabilityChecked: Boolean = false,
+        verificationNote: String = ""
+    ) {
+        viewModelScope.launch {
+            val result = repository.reactivateProperty(
+                userId = _currentUserId.value,
+                propertyId = propertyId,
+                confirmEndOfRental = confirmEndOfRental,
+                confirmAvailabilityChecked = confirmAvailabilityChecked,
+                verificationNote = verificationNote
+            )
+            result.onSuccess { updated ->
+                _uiMessage.value = if (updated.status == PropertyStatus.PUBLISHED) {
+                    "Annonce réactivée et remise en ligne avec succès !"
+                } else {
+                    "Annonce réactivée et transmise à l'administrateur pour validation."
+                }
+            }.onFailure {
+                _uiMessage.value = it.message ?: "Réactivation impossible"
+            }
+        }
+    }
+
+    fun finalizeSale(propertyId: Long) = markPropertyAsSold(propertyId)
+
+    fun finalizeRental(propertyId: Long) = markPropertyAsRented(propertyId)
+
+    fun reopenProperty(propertyId: Long) = reactivateProperty(
+        propertyId = propertyId,
+        confirmEndOfRental = true,
+        confirmAvailabilityChecked = true
+    )
 
 
     fun deleteProperty(propertyId: Long) {
@@ -1515,16 +1845,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
-    fun archiveProperty(propertyId: Long) {
-        viewModelScope.launch {
-            val result = repository.archiveProperty(_currentUserId.value, propertyId)
-            result.onSuccess {
-                _uiMessage.value = "Annonce archivée avec succès."
-            }.onFailure {
-                _uiMessage.value = it.message ?: "Impossible d'archiver l'annonce"
-            }
-        }
-    }
+    fun archiveProperty(propertyId: Long, reason: String? = null) = archivePropertyManually(propertyId, reason)
 
     fun adminCreateUser(
         firstName: String,
@@ -1555,5 +1876,952 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             }
         }
     }
+
+    // ==========================================
+    // 1. COMPARATEUR DE BIENS IMMOBILIERS
+    // ==========================================
+    private val _comparedPropertyIds = MutableStateFlow<Set<Long>>(emptySet())
+    val comparedPropertyIds: StateFlow<Set<Long>> = _comparedPropertyIds.asStateFlow()
+
+    val comparedProperties: StateFlow<List<PropertyWithDetails>> = combine(
+        allProperties,
+        _comparedPropertyIds
+    ) { properties, ids ->
+        properties.filter { it.property.id in ids }
+    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+
+    val comparedPropertiesLegalStatus: StateFlow<Map<Long, DocumentVerificationStatus>> = _comparedPropertyIds
+        .flatMapLatest { ids ->
+            if (ids.isEmpty()) {
+                flowOf(emptyMap())
+            } else {
+                combine(
+                    ids.map { propId ->
+                        repository.legalDossierRepository.getPublicSummaryForProperty(propId)
+                            .map { summary -> propId to summary?.overallStatus }
+                    }
+                ) { pairs ->
+                    pairs.mapNotNull { (id, status) -> status?.let { id to it } }.toMap()
+                }
+            }
+        }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyMap())
+
+    private val _showComparatorDialog = MutableStateFlow(false)
+    val showComparatorDialog: StateFlow<Boolean> = _showComparatorDialog.asStateFlow()
+
+    fun openComparator() {
+        if (_comparedPropertyIds.value.isNotEmpty()) {
+            _showComparatorDialog.value = true
+        } else {
+            _uiMessage.value = "Sélectionnez au moins un bien pour afficher le comparateur."
+        }
+    }
+
+    fun closeComparator() {
+        _showComparatorDialog.value = false
+    }
+
+    fun toggleCompareProperty(propertyId: Long) {
+        val current = _comparedPropertyIds.value.toMutableSet()
+        if (current.contains(propertyId)) {
+            current.remove(propertyId)
+            _uiMessage.value = "Bien retiré du comparateur."
+        } else {
+            if (current.size >= 3) {
+                _uiMessage.value = "Le comparateur accepte au maximum 3 biens. Retirez-en un d'abord."
+                return
+            }
+            current.add(propertyId)
+            _uiMessage.value = "Bien ajouté au comparateur (${current.size}/3)."
+        }
+        _comparedPropertyIds.value = current
+        viewModelScope.launch(Dispatchers.IO) {
+            tokenStorage.saveComparedPropertyIds(current)
+        }
+    }
+
+    fun removeComparedProperty(propertyId: Long) {
+        val current = _comparedPropertyIds.value.toMutableSet()
+        current.remove(propertyId)
+        _comparedPropertyIds.value = current
+        if (current.isEmpty()) {
+            _showComparatorDialog.value = false
+        }
+        viewModelScope.launch(Dispatchers.IO) {
+            tokenStorage.saveComparedPropertyIds(current)
+        }
+    }
+
+    fun clearComparedProperties() {
+        _comparedPropertyIds.value = emptySet()
+        _showComparatorDialog.value = false
+        _uiMessage.value = "Comparateur réinitialisé."
+        viewModelScope.launch(Dispatchers.IO) {
+            tokenStorage.saveComparedPropertyIds(emptyList())
+        }
+    }
+
+    // ==========================================
+    // 2. ALERTES DE RECHERCHE PERSONNALISÉES
+    // ==========================================
+    val userAlerts: StateFlow<List<PropertyAlert>> = currentUser.flatMapLatest { user ->
+        if (user == null) flowOf(emptyList())
+        else repository.getAlertsForUser(user.id)
+    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+
+    fun createSearchAlert(
+        title: String,
+        query: String = "",
+        city: String = "",
+        propertyType: PropertyType? = null,
+        transactionType: TransactionType? = null,
+        maxPrice: Double? = null,
+        minArea: Double? = null
+    ) {
+        val user = currentUser.value
+        if (user == null) {
+            _uiMessage.value = "Veuillez vous connecter pour enregistrer une alerte personnalisée."
+            return
+        }
+        viewModelScope.launch {
+            val alert = PropertyAlert(
+                userId = user.id,
+                title = title.ifBlank {
+                    val pType = propertyType?.label ?: "Logements"
+                    val pCity = if (city.isNotBlank()) " à $city" else ""
+                    "$pType$pCity"
+                },
+                query = query,
+                city = city,
+                propertyType = propertyType,
+                transactionType = transactionType,
+                maxPrice = maxPrice,
+                minArea = minArea,
+                isActive = true
+            )
+            repository.createAlert(alert)
+            _uiMessage.value = "Alerte de recherche activée avec succès."
+        }
+    }
+
+    fun deleteAlert(alertId: Long) {
+        viewModelScope.launch {
+            repository.deleteAlert(alertId)
+            _uiMessage.value = "Alerte supprimée."
+        }
+    }
+
+    fun toggleAlertActive(alertId: Long, isActive: Boolean) {
+        viewModelScope.launch {
+            repository.toggleAlertActive(alertId, isActive)
+            _uiMessage.value = if (isActive) "Alerte activée." else "Alerte désactivée."
+        }
+    }
+
+    // ==========================================
+    // 3. CONTRATS, PAIEMENTS / LOYERS MGA & COMMISSIONS
+    // ==========================================
+    val contracts: StateFlow<List<PropertyContract>> = currentUser.flatMapLatest { user ->
+        repository.financeAndContractRepository.getContractsForUser(user)
+    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+
+    fun getContractEvents(contractId: Long): Flow<List<ContractEvent>> =
+        repository.financeAndContractRepository.getContractEvents(contractId)
+
+    val rentSchedules: StateFlow<List<RentSchedule>> = currentUser.flatMapLatest { user ->
+        repository.financeAndContractRepository.getRentSchedulesForUser(user)
+    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+
+    val paymentTransactions: StateFlow<List<PaymentTransaction>> = currentUser.flatMapLatest { user ->
+        if (user == null) flowOf(emptyList())
+        else repository.financeAndContractRepository.getAllPaymentTransactions()
+    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+
+    val paymentReceipts: StateFlow<List<PaymentReceipt>> = currentUser.flatMapLatest { user ->
+        repository.financeAndContractRepository.getReceiptsForUser(user)
+    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+
+    val financialAuditLogs: StateFlow<List<FinancialAuditLog>> = currentUser.flatMapLatest { user ->
+        if (user?.role == UserRole.ADMIN || user?.role == UserRole.OWNER || user?.role == UserRole.AGENT) {
+            repository.financeAndContractRepository.getFinancialAuditLogs()
+        } else {
+            flowOf(emptyList())
+        }
+    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+
+    val commissionConfig: StateFlow<CommissionConfig?> =
+        repository.financeAndContractRepository.getCommissionConfig()
+            .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), null)
+
+    val commissions: StateFlow<List<CommissionRecord>> = currentUser.flatMapLatest { user ->
+        repository.financeAndContractRepository.getCommissionsForUser(user)
+    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+
+    fun createContract(
+        propertyId: Long,
+        clientName: String,
+        clientEmail: String,
+        clientPhone: String,
+        contractType: TransactionType,
+        amount: Double,
+        depositAmount: Double,
+        startDate: String,
+        endDate: String = "",
+        specialTerms: String = "",
+        activateImmediately: Boolean = true,
+        rentalMonthsCount: Int = 6
+    ) {
+        val user = currentUser.value ?: return
+        viewModelScope.launch {
+            repository.financeAndContractRepository.createContractWithSchedule(
+                actorUserId = user.id,
+                propertyId = propertyId,
+                clientName = clientName,
+                clientEmail = clientEmail,
+                clientPhone = clientPhone,
+                contractType = contractType,
+                amountMga = amount,
+                depositAmountMga = depositAmount,
+                startDate = startDate,
+                endDate = endDate,
+                specialTerms = specialTerms,
+                activateImmediately = activateImmediately,
+                rentalMonthsCount = rentalMonthsCount
+            ).onSuccess { created ->
+                _uiMessage.value = "Contrat ${created.contractReference} enregistré avec échéancier MGA."
+            }.onFailure { err ->
+                _uiMessage.value = err.message ?: "Impossible de créer le contrat."
+            }
+        }
+    }
+
+    fun updateContractStatus(contractId: Long, status: ContractStatus, reason: String = "") {
+        val actorId = _currentUserId.value
+        viewModelScope.launch {
+            repository.financeAndContractRepository.updateContractStatusSecure(actorId, contractId, status, reason)
+                .onSuccess {
+                    _uiMessage.value = "Statut du contrat mis à jour (${status.label})."
+                }
+                .onFailure { err ->
+                    _uiMessage.value = err.message ?: "Mise à jour du contrat refusée."
+                }
+        }
+    }
+
+    fun confirmContractAsClient(contractId: Long) {
+        val actorId = _currentUserId.value
+        viewModelScope.launch {
+            repository.financeAndContractRepository.confirmContractAsClient(actorId, contractId)
+                .onSuccess {
+                    _uiMessage.value = "Contrat confirmé électroniquement avec succès."
+                }
+                .onFailure { err ->
+                    _uiMessage.value = err.message ?: "Confirmation impossible."
+                }
+        }
+    }
+
+    fun submitPaymentDeclaration(
+        scheduleId: Long,
+        amountMga: Double,
+        paymentMethod: PaymentMethod,
+        referenceCode: String,
+        note: String = ""
+    ) {
+        val actorId = _currentUserId.value
+        viewModelScope.launch {
+            repository.financeAndContractRepository.submitPaymentDeclaration(
+                payerUserId = actorId,
+                scheduleId = scheduleId,
+                amountMga = amountMga,
+                paymentMethod = paymentMethod,
+                referenceCode = referenceCode,
+                note = note
+            ).onSuccess {
+                _uiMessage.value = "Paiement déclaré (${paymentMethod.label}). En attente de confirmation par le bailleur/agent."
+            }.onFailure { err ->
+                _uiMessage.value = err.message ?: "Erreur lors de la déclaration de paiement."
+            }
+        }
+    }
+
+    fun confirmOrRejectPayment(transactionId: Long, confirm: Boolean, rejectionReason: String = "") {
+        val actorId = _currentUserId.value
+        viewModelScope.launch {
+            repository.financeAndContractRepository.confirmOrRejectPayment(
+                actorUserId = actorId,
+                transactionId = transactionId,
+                confirm = confirm,
+                rejectionReason = rejectionReason
+            ).onSuccess { receipt ->
+                _uiMessage.value = if (confirm && receipt != null) {
+                    "Paiement confirmé ! Quittance ${receipt.receiptNumber} générée."
+                } else {
+                    "Déclaration de paiement rejetée."
+                }
+            }.onFailure { err ->
+                _uiMessage.value = err.message ?: "Opération refusée."
+            }
+        }
+    }
+
+    fun updateCommissionConfig(saleRatePercent: Double, rentRatePercent: Double, agentSharePercent: Double) {
+        val adminId = _currentUserId.value
+        viewModelScope.launch {
+            repository.financeAndContractRepository.updateCommissionConfig(
+                adminUserId = adminId,
+                saleRatePercent = saleRatePercent,
+                rentRatePercent = rentRatePercent,
+                agentSharePercent = agentSharePercent
+            ).onSuccess {
+                _uiMessage.value = "Barème des commissions MGA mis à jour."
+            }.onFailure { err ->
+                _uiMessage.value = err.message ?: "Mise à jour du barème impossible."
+            }
+        }
+    }
+
+    fun validateCommission(commissionId: Long, notes: String = "") {
+        val adminId = _currentUserId.value
+        viewModelScope.launch {
+            repository.financeAndContractRepository.validateCommission(adminId, commissionId, notes)
+                .onSuccess {
+                    _uiMessage.value = "Commission validée."
+                }
+                .onFailure { err ->
+                    _uiMessage.value = err.message ?: "Validation refusée."
+                }
+        }
+    }
+
+    fun markCommissionPaid(commissionId: Long, payoutReference: String, notes: String = "") {
+        val adminId = _currentUserId.value
+        viewModelScope.launch {
+            repository.financeAndContractRepository.markCommissionPaid(adminId, commissionId, payoutReference, notes)
+                .onSuccess {
+                    _uiMessage.value = "Commission marquée comme versée (Réf : $payoutReference)."
+                }
+                .onFailure { err ->
+                    _uiMessage.value = err.message ?: "Versement impossible."
+                }
+        }
+    }
+
+    // ==========================================
+    // 4. HISTORIQUE DES MODIFICATIONS
+    // ==========================================
+    val recentChangeLogs: StateFlow<List<PropertyChangeLog>> = repository.getRecentChangeLogs(60)
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+
+    fun getChangeLogsForProperty(propertyId: Long): Flow<List<PropertyChangeLog>> {
+        return repository.getChangeLogsForProperty(propertyId)
+    }
+
+    // ==========================================
+    // 5. LOCALISATIONS MADAGASCAR & RÉFÉRENTIEL NATIONAL (ADMIN)
+    // ==========================================
+    val madagascarLocations: StateFlow<List<MadagascarLocation>> = repository.getAllLocations()
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+
+    val geoRegions: StateFlow<List<GeoRegion>> = repository.getAllGeoRegions()
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+
+    val geoDistricts: StateFlow<List<GeoDistrict>> = repository.getAllGeoDistricts()
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+
+    val geoCommunes: StateFlow<List<GeoCommune>> = repository.getAllGeoCommunes()
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+
+    val geoFokontany: StateFlow<List<GeoFokontany>> = repository.getAllGeoFokontany()
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+
+    val geoQuartiers: StateFlow<List<GeoQuartier>> = repository.getAllGeoQuartiers()
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+
+    val geoSyncMetadata: StateFlow<GeoSyncMetadata?> = repository.getGeoSyncMetadata()
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), null)
+
+    private val _isSyncingGeography = MutableStateFlow(false)
+    val isSyncingGeography: StateFlow<Boolean> = _isSyncingGeography.asStateFlow()
+
+    val geoCoverageStats: StateFlow<GeoCoverageStats> = combine(
+        geoRegions,
+        geoDistricts,
+        geoCommunes,
+        geoFokontany,
+        geoSyncMetadata
+    ) { _, _, _, _, _ ->
+        repository.getGeoCoverageStats()
+    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), GeoCoverageStats())
+
+    fun syncGeographyFromApi() {
+        if (_isSyncingGeography.value) return
+        viewModelScope.launch {
+            _isSyncingGeography.value = true
+            try {
+                val res = repository.syncMadagascarGeographyFromApi()
+                _uiMessage.value = res.message
+            } catch (e: Exception) {
+                _uiMessage.value = "Synchronisation impossible : ${e.message ?: "erreur réseau"}"
+            } finally {
+                _isSyncingGeography.value = false
+            }
+        }
+    }
+
+    fun reimportBundledGeography() {
+        if (_isSyncingGeography.value) return
+        viewModelScope.launch {
+            _isSyncingGeography.value = true
+            try {
+                val summary = repository.reimportBundledGeography()
+                _uiMessage.value = "Référentiel national vérifié : ${summary.totalRegions} régions, ${summary.totalDistricts} districts, ${summary.totalCommunes} communes (+${summary.communesAdded} ajouts)."
+            } catch (e: Exception) {
+                _uiMessage.value = "Réimportation impossible : ${e.message ?: "erreur"}"
+            } finally {
+                _isSyncingGeography.value = false
+            }
+        }
+    }
+
+    fun saveGeoRegion(
+        editingId: Long? = null,
+        name: String,
+        province: String,
+        code: String = "",
+        chefLieu: String = "",
+        onSuccess: () -> Unit = {}
+    ) {
+        viewModelScope.launch {
+            repository.saveGeoRegion(editingId, name, province, code, chefLieu)
+                .onSuccess {
+                    _uiMessage.value = if (editingId != null) "Région « $name » mise à jour." else "Région « $name » ajoutée."
+                    onSuccess()
+                }
+                .onFailure { _uiMessage.value = it.message ?: "Erreur lors de l'enregistrement de la région" }
+        }
+    }
+
+    fun saveGeoDistrict(
+        editingId: Long? = null,
+        regionId: Long,
+        name: String,
+        code: String = "",
+        chefLieu: String = "",
+        onSuccess: () -> Unit = {}
+    ) {
+        viewModelScope.launch {
+            repository.saveGeoDistrict(editingId, regionId, name, code, chefLieu)
+                .onSuccess {
+                    _uiMessage.value = if (editingId != null) "District « $name » mis à jour." else "District « $name » ajouté."
+                    onSuccess()
+                }
+                .onFailure { _uiMessage.value = it.message ?: "Erreur lors de l'enregistrement du district" }
+        }
+    }
+
+    fun saveGeoCommune(
+        editingId: Long? = null,
+        districtId: Long,
+        name: String,
+        communeType: String = "Rurale",
+        code: String = "",
+        onSuccess: () -> Unit = {}
+    ) {
+        viewModelScope.launch {
+            repository.saveGeoCommune(editingId, districtId, name, communeType, code)
+                .onSuccess {
+                    _uiMessage.value = if (editingId != null) "Commune « $name » mise à jour." else "Commune « $name » ajoutée."
+                    onSuccess()
+                }
+                .onFailure { _uiMessage.value = it.message ?: "Erreur lors de l'enregistrement de la commune" }
+        }
+    }
+
+    fun saveGeoFokontany(
+        editingId: Long? = null,
+        communeId: Long,
+        name: String,
+        code: String = "",
+        onSuccess: () -> Unit = {}
+    ) {
+        viewModelScope.launch {
+            repository.saveGeoFokontany(editingId, communeId, name, code)
+                .onSuccess {
+                    _uiMessage.value = if (editingId != null) "Fokontany « $name » mis à jour." else "Fokontany « $name » ajouté."
+                    onSuccess()
+                }
+                .onFailure { _uiMessage.value = it.message ?: "Erreur lors de l'enregistrement du fokontany" }
+        }
+    }
+
+    fun saveGeoQuartier(
+        editingId: Long? = null,
+        communeId: Long,
+        fokontanyId: Long?,
+        fokontanyName: String,
+        name: String,
+        onSuccess: () -> Unit = {}
+    ) {
+        viewModelScope.launch {
+            repository.saveGeoQuartier(editingId, communeId, fokontanyId, fokontanyName, name)
+                .onSuccess {
+                    _uiMessage.value = if (editingId != null) "Quartier « $name » mis à jour." else "Quartier « $name » ajouté."
+                    onSuccess()
+                }
+                .onFailure { _uiMessage.value = it.message ?: "Erreur lors de l'enregistrement du quartier" }
+        }
+    }
+
+    fun createLocation(province: String, region: String, city: String, districts: String) {
+        viewModelScope.launch {
+            val loc = MadagascarLocation(
+                province = province.trim(),
+                region = region.trim(),
+                city = city.trim(),
+                districts = districts.trim(),
+                isEnabled = true
+            )
+            repository.createLocation(loc)
+            _uiMessage.value = "Zone $city ($region) ajoutée à Madagascar."
+        }
+    }
+
+    fun updateLocation(location: MadagascarLocation) {
+        viewModelScope.launch {
+            repository.updateLocation(location)
+            _uiMessage.value = "Zone ${location.city} (${location.region}) mise à jour."
+        }
+    }
+
+    fun toggleLocationStatus(locationId: Long, isEnabled: Boolean) {
+        viewModelScope.launch {
+            repository.toggleLocationStatus(locationId, isEnabled)
+        }
+    }
+
+    fun deleteLocation(locationId: Long) {
+        viewModelScope.launch {
+            repository.deleteLocation(locationId)
+            _uiMessage.value = "Zone géographique supprimée."
+        }
+    }
+
+    // ==========================================
+    // 6. VÉRIFICATION DES IDENTITÉS (KYC PRIVÉ — TOUS RÔLES)
+    // ==========================================
+    val myIdentityDocuments: StateFlow<List<IdentityDocument>> = combine(_currentUserId, _isAuthenticated) { uid, auth ->
+        if (auth && uid > 0L) uid else null
+    }.flatMapLatest { uid ->
+        if (uid != null) repository.identityVerificationRepository.getDocumentsForUser(uid)
+        else flowOf(emptyList())
+    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+
+    val allIdentityDocuments: StateFlow<List<IdentityDocument>> = currentUser.flatMapLatest { user ->
+        if (user?.role == UserRole.ADMIN) repository.identityVerificationRepository.getAllDocumentsForAdmin()
+        else flowOf(emptyList())
+    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+
+    val identityReviewLogs: StateFlow<List<IdentityReviewLog>> = combine(
+        _currentUserId,
+        currentUser,
+        _isAuthenticated
+    ) { uid, user, auth ->
+        Triple(uid, user, auth)
+    }.flatMapLatest { (uid, user, auth) ->
+        if (!auth || uid <= 0L) flowOf(emptyList())
+        else if (user?.role == UserRole.ADMIN) repository.identityVerificationRepository.getAllReviewLogs()
+        else repository.identityVerificationRepository.getReviewLogsForUser(uid)
+    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+
+    private val _openedPrivateIdentityDoc = MutableStateFlow<SecureIdentityDocumentContent?>(null)
+    val openedPrivateIdentityDoc: StateFlow<SecureIdentityDocumentContent?> = _openedPrivateIdentityDoc.asStateFlow()
+
+    private val _isIdentityBusy = MutableStateFlow(false)
+    val isIdentityBusy: StateFlow<Boolean> = _isIdentityBusy.asStateFlow()
+
+    fun closePrivateIdentityDocumentPreview() {
+        _openedPrivateIdentityDoc.value = null
+    }
+
+    fun openPrivateIdentityDocument(documentId: Long) {
+        val actorId = _currentUserId.value
+        if (!_isAuthenticated.value || actorId <= 0L) {
+            _uiMessage.value = "Veuillez vous connecter pour consulter vos pièces d'identité."
+            return
+        }
+        viewModelScope.launch {
+            _isIdentityBusy.value = true
+            repository.identityVerificationRepository.openPrivateIdentityDocument(actorId, documentId)
+                .onSuccess { _openedPrivateIdentityDoc.value = it }
+                .onFailure { _uiMessage.value = it.message ?: "Accès refusé à cette pièce d'identité." }
+            _isIdentityBusy.value = false
+        }
+    }
+
+    fun submitIdentityDocumentFromUri(
+        documentType: IdentityDocType,
+        documentNumber: String,
+        professionalReference: String,
+        uri: Uri,
+        context: Context,
+        onSuccess: () -> Unit = {}
+    ) {
+        val user = currentUser.value ?: return
+        viewModelScope.launch(Dispatchers.IO) {
+            _isIdentityBusy.value = true
+            try {
+                val (displayName, mimeType, bytes) = readUriPayload(uri, context)
+                repository.identityVerificationRepository.submitIdentityDocument(
+                    actorUserId = user.id,
+                    documentType = documentType,
+                    documentNumber = documentNumber,
+                    professionalReference = professionalReference,
+                    originalFileName = displayName,
+                    declaredMimeType = mimeType,
+                    fileBytes = bytes
+                ).onSuccess {
+                    _uiMessage.value = "Pièce « ${documentType.label} » enregistrée dans le coffre privé pour vérification."
+                    onSuccess()
+                }.onFailure { err ->
+                    _uiMessage.value = err.message ?: "Échec de l'envoi de la pièce d'identité."
+                }
+            } catch (e: Exception) {
+                _uiMessage.value = e.message ?: "Impossible de lire le fichier sélectionné."
+            } finally {
+                _isIdentityBusy.value = false
+            }
+        }
+    }
+
+    fun reviewIdentityDocument(documentId: Long, approve: Boolean, notes: String) {
+        val adminId = _currentUserId.value
+        viewModelScope.launch {
+            repository.identityVerificationRepository.reviewIdentityDocument(adminId, documentId, approve, notes)
+                .onSuccess {
+                    _uiMessage.value = if (approve) "Pièce d'identité approuvée et profil vérifié." else "Pièce d'identité refusée."
+                }
+                .onFailure { err ->
+                    _uiMessage.value = err.message ?: "Erreur lors de l'examen KYC."
+                }
+        }
+    }
+
+    fun submitVerificationDocuments(
+        idCardNumber: String,
+        professionalLicense: String,
+        documentUrl: String
+    ) {
+        val user = currentUser.value ?: return
+        viewModelScope.launch {
+            repository.submitVerificationDocuments(user.id, idCardNumber, professionalLicense, documentUrl)
+            _uiMessage.value = "Dossier justificatif transmis. En cours d'analyse par l'administration MadaImmo."
+        }
+    }
+
+    fun reviewUserVerification(targetUserId: Long, approve: Boolean, notes: String) {
+        viewModelScope.launch {
+            try {
+                repository.reviewUserVerification(currentUser.value, targetUserId, approve, notes)
+                _uiMessage.value = if (approve) "Dossier professionnel approuvé et certifié." else "Dossier professionnel refusé."
+            } catch (e: Exception) {
+                _uiMessage.value = e.message ?: "Erreur de vérification"
+            }
+        }
+    }
+
+    private fun readUriPayload(uri: Uri, context: Context): Triple<String, String?, ByteArray> {
+        val resolver = context.contentResolver
+        val mimeType = resolver.getType(uri)
+        var displayName = "document"
+        resolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME, OpenableColumns.SIZE), null, null, null)?.use { cursor ->
+            if (cursor.moveToFirst()) {
+                val nameIdx = cursor.getColumnIndex(OpenableColumns.DISPLAY_NAME)
+                if (nameIdx >= 0) {
+                    displayName = cursor.getString(nameIdx)?.takeIf { it.isNotBlank() } ?: displayName
+                }
+                val sizeIdx = cursor.getColumnIndex(OpenableColumns.SIZE)
+                if (sizeIdx >= 0 && !cursor.isNull(sizeIdx)) {
+                    val reportedSize = cursor.getLong(sizeIdx)
+                    if (reportedSize > LegalDocumentSecurityValidator.MAX_DOCUMENT_SIZE_BYTES) {
+                        throw IllegalArgumentException("Le document dépasse la taille maximale autorisée de 15 Mo.")
+                    }
+                }
+            }
+        }
+        if (!displayName.contains('.')) {
+            val guessedExt = when (mimeType?.lowercase()) {
+                "application/pdf" -> "pdf"
+                "image/png" -> "png"
+                else -> "jpg"
+            }
+            displayName = "$displayName.$guessedExt"
+        }
+
+        val bytes = resolver.openInputStream(uri)?.use { input ->
+            val maxBytes = LegalDocumentSecurityValidator.MAX_DOCUMENT_SIZE_BYTES.toInt() + 1
+            val buffer = ByteArray(8192)
+            val out = java.io.ByteArrayOutputStream()
+            var total = 0
+            while (true) {
+                val read = input.read(buffer)
+                if (read <= 0) break
+                total += read
+                if (total > maxBytes) {
+                    throw IllegalArgumentException("Le document dépasse la taille maximale autorisée de 15 Mo.")
+                }
+                out.write(buffer, 0, read)
+            }
+            out.toByteArray()
+        } ?: throw IOException("Impossible de lire le document sélectionné.")
+
+        return Triple(displayName, mimeType, bytes)
+    }
+
+    // ==========================================
+    // 7. DOSSIERS JURIDIQUES IMMOBILIERS & VÉRIFICATION DOCUMENTAIRE
+    // ==========================================
+    val legalDossierSummaries: StateFlow<List<LegalDossierSummaryItem>> = combine(_currentUserId, _isAuthenticated) { uid, auth ->
+        if (auth && uid > 0L) uid else null
+    }.flatMapLatest { actorId ->
+        repository.legalDossierRepository.getDossierSummariesForActor(actorId)
+    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+
+    val selectedPropertyPublicLegalSummary: StateFlow<LegalDossierPublicSummary?> = _selectedPropertyId
+        .flatMapLatest { propId ->
+            if (propId != null) repository.legalDossierRepository.getPublicSummaryForProperty(propId) else flowOf(null)
+        }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), null)
+
+    val selectedPropertyAuthorizedLegalDossier: StateFlow<PropertyLegalDossierDetail?> = combine(
+        _selectedPropertyId,
+        _currentUserId,
+        _isAuthenticated
+    ) { propId, uid, auth ->
+        Triple(propId, uid, auth)
+    }.flatMapLatest { (propId, uid, auth) ->
+        if (propId != null && auth && uid > 0L) {
+            repository.legalDossierRepository.getAuthorizedDossierForProperty(propId, uid)
+        } else {
+            flowOf(null)
+        }
+    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), null)
+
+    fun observeAuthorizedDossierForProperty(propertyId: Long): Flow<PropertyLegalDossierDetail?> {
+        return combine(_currentUserId, _isAuthenticated) { uid, auth ->
+            if (auth && uid > 0L) uid else null
+        }.flatMapLatest { uid ->
+            repository.legalDossierRepository.getAuthorizedDossierForProperty(propertyId, uid)
+        }
+    }
+
+    private val _openedSecureDocumentPreview = MutableStateFlow<SecureDocumentContent?>(null)
+    val openedSecureDocumentPreview: StateFlow<SecureDocumentContent?> = _openedSecureDocumentPreview.asStateFlow()
+
+    private val _isLegalDocumentBusy = MutableStateFlow(false)
+    val isLegalDocumentBusy: StateFlow<Boolean> = _isLegalDocumentBusy.asStateFlow()
+
+    fun closeSecureDocumentPreview() {
+        _openedSecureDocumentPreview.value = null
+    }
+
+    fun openSecureLegalDocument(documentId: Long) {
+        val actorId = if (_isAuthenticated.value) _currentUserId.value else null
+        viewModelScope.launch {
+            _isLegalDocumentBusy.value = true
+            repository.legalDossierRepository.openSecureDocumentContent(actorId, documentId)
+                .onSuccess { content ->
+                    _openedSecureDocumentPreview.value = content
+                }
+                .onFailure { err ->
+                    _uiMessage.value = err.message ?: "Impossible d'ouvrir ce document confidentiel."
+                }
+            _isLegalDocumentBusy.value = false
+        }
+    }
+
+    fun uploadLegalDocumentFromUri(
+        propertyId: Long,
+        categoryCode: String,
+        uri: Uri,
+        context: Context,
+        title: String,
+        description: String,
+        issuedAt: Long,
+        expiresAt: Long?,
+        onSuccess: () -> Unit = {}
+    ) {
+        val actorId = if (_isAuthenticated.value) _currentUserId.value else null
+        viewModelScope.launch(Dispatchers.IO) {
+            _isLegalDocumentBusy.value = true
+            try {
+                val resolver = context.contentResolver
+                val mimeType = resolver.getType(uri)
+                var displayName = "document"
+                resolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME, OpenableColumns.SIZE), null, null, null)?.use { cursor ->
+                    if (cursor.moveToFirst()) {
+                        val nameIdx = cursor.getColumnIndex(OpenableColumns.DISPLAY_NAME)
+                        if (nameIdx >= 0) {
+                            displayName = cursor.getString(nameIdx)?.takeIf { it.isNotBlank() } ?: displayName
+                        }
+                        val sizeIdx = cursor.getColumnIndex(OpenableColumns.SIZE)
+                        if (sizeIdx >= 0 && !cursor.isNull(sizeIdx)) {
+                            val reportedSize = cursor.getLong(sizeIdx)
+                            if (reportedSize > LegalDocumentSecurityValidator.MAX_DOCUMENT_SIZE_BYTES) {
+                                _uiMessage.value = "Le document dépasse la taille maximale autorisée de 15 Mo."
+                                return@launch
+                            }
+                        }
+                    }
+                }
+                if (!displayName.contains('.')) {
+                    val guessedExt = when (mimeType?.lowercase()) {
+                        "application/pdf" -> "pdf"
+                        "image/png" -> "png"
+                        else -> "jpg"
+                    }
+                    displayName = "$displayName.$guessedExt"
+                }
+
+                val bytes = resolver.openInputStream(uri)?.use { input ->
+                    val maxBytes = LegalDocumentSecurityValidator.MAX_DOCUMENT_SIZE_BYTES.toInt() + 1
+                    val buffer = ByteArray(8192)
+                    val out = java.io.ByteArrayOutputStream()
+                    var total = 0
+                    while (true) {
+                        val read = input.read(buffer)
+                        if (read <= 0) break
+                        total += read
+                        if (total > maxBytes) {
+                            _uiMessage.value = "Le document dépasse la taille maximale autorisée de 15 Mo."
+                            return@launch
+                        }
+                        out.write(buffer, 0, read)
+                    }
+                    out.toByteArray()
+                } ?: throw IOException("Impossible de lire le document sélectionné.")
+
+                repository.legalDossierRepository.uploadOrReplaceDocument(
+                    actorUserId = actorId,
+                    propertyId = propertyId,
+                    categoryCode = categoryCode,
+                    originalFileName = displayName,
+                    declaredMimeType = mimeType,
+                    fileBytes = bytes,
+                    title = title,
+                    description = description,
+                    issuedAt = issuedAt,
+                    expiresAt = expiresAt
+                ).onSuccess { saved ->
+                    _uiMessage.value = "Document « ${saved.fileName} » enregistré en coffre privé (v${saved.version})."
+                    onSuccess()
+                }.onFailure { err ->
+                    _uiMessage.value = err.message ?: "Échec du téléversement du document."
+                }
+            } catch (e: Exception) {
+                _uiMessage.value = e.message ?: "Erreur lors de la lecture du document."
+            } finally {
+                _isLegalDocumentBusy.value = false
+            }
+        }
+    }
+
+    fun deleteLegalDocument(documentId: Long) {
+        val actorId = if (_isAuthenticated.value) _currentUserId.value else null
+        viewModelScope.launch {
+            repository.legalDossierRepository.deleteDocument(actorId, documentId)
+                .onSuccess {
+                    _uiMessage.value = "Document supprimé du dossier juridique."
+                }
+                .onFailure { err ->
+                    _uiMessage.value = err.message ?: "Suppression refusée."
+                }
+        }
+    }
+
+    fun updatePropertyLegalProfile(
+        propertyId: Long,
+        tenureRegime: LegalTenureRegime,
+        isCoOwnership: Boolean,
+        isExistingConstruction: Boolean
+    ) {
+        val actorId = if (_isAuthenticated.value) _currentUserId.value else null
+        viewModelScope.launch {
+            repository.legalDossierRepository.updatePropertyLegalProfile(
+                actorUserId = actorId,
+                propertyId = propertyId,
+                tenureRegime = tenureRegime,
+                isCoOwnership = isCoOwnership,
+                isExistingConstruction = isExistingConstruction
+            ).onSuccess {
+                _uiMessage.value = "Statut juridique du bien mis à jour (${tenureRegime.label})."
+            }.onFailure { err ->
+                _uiMessage.value = err.message ?: "Impossible de modifier le statut juridique."
+            }
+        }
+    }
+
+    fun updateLegalCategoryApplicability(
+        propertyId: Long,
+        categoryCode: String,
+        isApplicable: Boolean,
+        isRequired: Boolean
+    ) {
+        val actorId = if (_isAuthenticated.value) _currentUserId.value else null
+        viewModelScope.launch {
+            repository.legalDossierRepository.updateCategoryApplicability(
+                actorUserId = actorId,
+                propertyId = propertyId,
+                categoryCode = categoryCode,
+                isApplicable = isApplicable,
+                isRequired = isRequired
+            ).onSuccess {
+                _uiMessage.value = if (isApplicable) "Catégorie activée dans le dossier." else "Catégorie marquée non applicable."
+            }.onFailure { err ->
+                _uiMessage.value = err.message ?: "Modification non autorisée."
+            }
+        }
+    }
+
+    fun approveLegalDocument(propertyId: Long, categoryCode: String, adminNotes: String = "") {
+        val adminId = if (_isAuthenticated.value) _currentUserId.value else null
+        viewModelScope.launch {
+            repository.legalDossierRepository.approveDocument(adminId, propertyId, categoryCode, adminNotes)
+                .onSuccess {
+                    _uiMessage.value = "Document juridique vérifié et validé."
+                }
+                .onFailure { err ->
+                    _uiMessage.value = err.message ?: "Erreur lors de la validation."
+                }
+        }
+    }
+
+    fun rejectLegalDocument(propertyId: Long, categoryCode: String, rejectionReason: String) {
+        val adminId = if (_isAuthenticated.value) _currentUserId.value else null
+        viewModelScope.launch {
+            repository.legalDossierRepository.rejectDocument(adminId, propertyId, categoryCode, rejectionReason)
+                .onSuccess {
+                    _uiMessage.value = "Document refusé. Le déposant a été notifié."
+                }
+                .onFailure { err ->
+                    _uiMessage.value = err.message ?: "Erreur lors du refus."
+                }
+        }
+    }
+
+    fun requestAdditionalLegalDocument(propertyId: Long, categoryCode: String, requestNote: String) {
+        val adminId = if (_isAuthenticated.value) _currentUserId.value else null
+        viewModelScope.launch {
+            repository.legalDossierRepository.requestAdditionalDocument(adminId, propertyId, categoryCode, requestNote)
+                .onSuccess {
+                    _uiMessage.value = "Demande de pièce complémentaire transmise au déposant."
+                }
+                .onFailure { err ->
+                    _uiMessage.value = err.message ?: "Erreur lors de la demande."
+                }
+        }
+    }
 }
+
 

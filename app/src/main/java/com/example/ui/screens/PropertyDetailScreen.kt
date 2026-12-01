@@ -16,6 +16,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -31,6 +32,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.Chat
 import androidx.compose.material.icons.automirrored.filled.Login
+import androidx.compose.material.icons.filled.Archive
 import androidx.compose.material.icons.filled.Bathtub
 import androidx.compose.material.icons.filled.Bed
 import androidx.compose.material.icons.filled.CalendarMonth
@@ -44,6 +46,11 @@ import androidx.compose.material.icons.filled.MeetingRoom
 import androidx.compose.material.icons.filled.Phone
 import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.Key
+import androidx.compose.material.icons.filled.CompareArrows
+import androidx.compose.material.icons.filled.Share
+import androidx.compose.material.icons.filled.History
+import com.example.ui.components.PropertyHistoryDialog
+import com.example.ui.components.PropertyComparatorDialog
 import androidx.compose.material.icons.filled.ShoppingCart
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.OutlinedTextField
@@ -99,9 +106,13 @@ import com.example.ui.components.MadaTransactionBadge
 import com.example.ui.components.ReportDialog
 import com.example.ui.components.StatusPill
 import com.example.ui.components.VisitRequestDialog
+import com.example.ui.components.madaOutlinedTextFieldColors
+import com.example.ui.theme.BorderWidth
+import com.example.ui.theme.ButtonHeight
 import com.example.ui.theme.CornerRadius
 import com.example.ui.theme.DesignColors
 import com.example.ui.theme.Elevation
+import com.example.ui.theme.IconSize
 import com.example.ui.theme.Spacing
 import com.example.ui.viewmodel.MainViewModel
 
@@ -116,7 +127,16 @@ import androidx.compose.material.icons.filled.Map
 import androidx.compose.material.icons.filled.Place
 import com.example.ui.viewmodel.AppTab
 import com.example.ui.viewmodel.SearchDisplayMode
+import com.example.ui.components.FinalizeTransactionDialog
+import com.example.ui.components.ManualArchiveDialog
 import com.example.ui.components.OsmMiniMapView
+import com.example.ui.components.PropertyLegalDossierSection
+import com.example.ui.components.PublicLegalVerificationBadgeCard
+import com.example.ui.components.ReactivatePropertyDialog
+import com.example.ui.components.SecureDocumentViewerDialog
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
@@ -137,6 +157,40 @@ fun PropertyDetailScreen(
     var showVisitDialog by remember { mutableStateOf(false) }
     var showReportDialog by remember { mutableStateOf(false) }
     var showRentOrBuyDialog by remember { mutableStateOf(false) }
+    var showHistoryDialog by remember { mutableStateOf(false) }
+    var showFinalizeSoldDialog by remember { mutableStateOf(false) }
+    var showFinalizeRentedDialog by remember { mutableStateOf(false) }
+    var showManualArchiveDialog by remember { mutableStateOf(false) }
+    var showReactivateDialog by remember { mutableStateOf(false) }
+    val comparedPropertyIds by viewModel.comparedPropertyIds.collectAsStateWithLifecycle()
+    val comparedProperties by viewModel.comparedProperties.collectAsStateWithLifecycle()
+    val comparedLegalStatus by viewModel.comparedPropertiesLegalStatus.collectAsStateWithLifecycle()
+    val showComparatorDialog by viewModel.showComparatorDialog.collectAsStateWithLifecycle()
+    val isCompared = comparedPropertyIds.contains(prop.id)
+    val context = LocalContext.current
+    val canManage = currentUser?.let {
+        it.role == UserRole.ADMIN ||
+            (it.role != UserRole.USER && it.isApproved && (it.id == prop.ownerId || it.id == prop.managedByAgentId))
+    } ?: false
+    val publicLegalSummary by viewModel.selectedPropertyPublicLegalSummary.collectAsStateWithLifecycle()
+    val authorizedLegalDossier by viewModel.selectedPropertyAuthorizedLegalDossier.collectAsStateWithLifecycle()
+    val openedSecureDoc by viewModel.openedSecureDocumentPreview.collectAsStateWithLifecycle()
+
+    val onShareProperty = {
+        val shareText = "MadaImmo : ${prop.title}\n" +
+                "Prix : ${prop.formattedPrice}\n" +
+                "Type : ${prop.propertyType.label} (${prop.transactionType.label})\n" +
+                "Localisation : ${prop.address}, ${prop.district}, ${prop.city}\n\n" +
+                "Découvrez cette annonce sur l'application MadaImmo !"
+        val sendIntent = android.content.Intent().apply {
+            action = android.content.Intent.ACTION_SEND
+            putExtra(android.content.Intent.EXTRA_TEXT, shareText)
+            type = "text/plain"
+        }
+        val chooser = android.content.Intent.createChooser(sendIntent, "Partager cette annonce")
+        context.startActivity(chooser)
+    }
+
     var authRequiredAction by remember { mutableStateOf<String?>(null) }
     val isAuthenticated by viewModel.isAuthenticated.collectAsStateWithLifecycle()
 
@@ -163,12 +217,73 @@ fun PropertyDetailScreen(
         viewModel.closePropertyDetail()
     }
 
+    val isPrivateNonPublic = prop.status in listOf(
+        PropertyStatus.ARCHIVED,
+        PropertyStatus.DRAFT,
+        PropertyStatus.PENDING,
+        PropertyStatus.REJECTED
+    )
+    if (isPrivateNonPublic && !canManage) {
+        Scaffold(modifier = modifier) { innerPadding ->
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .padding(innerPadding)
+                    .padding(Spacing.xl)
+                    .testTag("detail_restricted_archive_notice"),
+                contentAlignment = Alignment.Center
+            ) {
+                Column(
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.spacedBy(Spacing.md),
+                    modifier = Modifier.widthIn(max = 420.dp)
+                ) {
+                    Surface(
+                        shape = CircleShape,
+                        color = DesignColors.ErrorContainer,
+                        modifier = Modifier.size(64.dp)
+                    ) {
+                        Box(contentAlignment = Alignment.Center) {
+                            Icon(
+                                imageVector = Icons.Default.Lock,
+                                contentDescription = "Accès restreint",
+                                tint = DesignColors.Error,
+                                modifier = Modifier.size(30.dp)
+                            )
+                        }
+                    }
+                    Text(
+                        text = "Annonce non accessible publiquement",
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.Bold
+                    )
+                    Text(
+                        text = "Cette annonce est archivée ou en cours de vérification administrative. Seuls l'administrateur, le propriétaire ou l'agent mandaté peuvent consulter ses détails.",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        textAlign = androidx.compose.ui.text.style.TextAlign.Center
+                    )
+                    Button(
+                        onClick = { viewModel.closePropertyDetail() },
+                        shape = RoundedCornerShape(CornerRadius.md),
+                        modifier = Modifier.heightIn(min = 48.dp).testTag("detail_restricted_back_btn")
+                    ) {
+                        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = null, modifier = Modifier.size(18.dp))
+                        Spacer(modifier = Modifier.width(Spacing.xs))
+                        Text("Retour aux annonces")
+                    }
+                }
+            }
+        }
+        return
+    }
+
     Scaffold(
         bottomBar = {
             Surface(
                 color = MaterialTheme.colorScheme.surface,
                 shadowElevation = Elevation.overlay,
-                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.15f)),
+                border = BorderStroke(BorderWidth.hairline, MaterialTheme.colorScheme.outline.copy(alpha = 0.14f)),
                 modifier = Modifier
                     .fillMaxWidth()
                     .navigationBarsPadding()
@@ -182,49 +297,93 @@ fun PropertyDetailScreen(
                         horizontalArrangement = Arrangement.spacedBy(if (isNarrow) Spacing.xs else Spacing.md),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        val isFinalized = prop.status == PropertyStatus.SOLD || prop.status == PropertyStatus.RENTED
-                        val canManage = isMyProperty || currentUser?.role == UserRole.ADMIN
+                        val isFinalized = prop.isArchivedLifecycle
 
                         if (canManage) {
-                            OutlinedButton(
-                                onClick = {
-                                    viewModel.closePropertyDetail()
-                                    viewModel.startEditingProperty(prop)
-                                },
-                                shape = RoundedCornerShape(CornerRadius.md),
-                                modifier = Modifier.weight(1f).height(50.dp)
-                            ) {
-                                Text("Modifier", fontWeight = FontWeight.Bold, fontSize = 13.sp)
-                            }
+                            if (!isFinalized) {
+                                OutlinedButton(
+                                    onClick = {
+                                        viewModel.closePropertyDetail()
+                                        viewModel.startEditingProperty(prop)
+                                    },
+                                    shape = RoundedCornerShape(CornerRadius.md),
+                                    contentPadding = PaddingValues(horizontal = 6.dp, vertical = 0.dp),
+                                    modifier = Modifier.weight(0.95f).heightIn(min = 48.dp)
+                                ) {
+                                    Text("Modifier", fontWeight = FontWeight.Bold, fontSize = 11.sp, maxLines = 1)
+                                }
 
-                            if (prop.status == PropertyStatus.PUBLISHED) {
-                                if (prop.transactionType == TransactionType.SALE) {
-                                    Button(
-                                        onClick = { viewModel.finalizeSale(prop.id) },
+                                Button(
+                                    onClick = { showFinalizeSoldDialog = true },
+                                    shape = RoundedCornerShape(CornerRadius.md),
+                                    colors = ButtonDefaults.buttonColors(containerColor = DesignColors.Sold),
+                                    contentPadding = PaddingValues(horizontal = 6.dp, vertical = 0.dp),
+                                    modifier = Modifier.weight(0.9f).heightIn(min = 48.dp).testTag("finalize_sale_btn")
+                                ) {
+                                    Text("Vendu", fontWeight = FontWeight.Bold, fontSize = 11.sp, color = Color.White, maxLines = 1)
+                                }
+
+                                Button(
+                                    onClick = { showFinalizeRentedDialog = true },
+                                    shape = RoundedCornerShape(CornerRadius.md),
+                                    colors = ButtonDefaults.buttonColors(containerColor = DesignColors.Rented),
+                                    contentPadding = PaddingValues(horizontal = 6.dp, vertical = 0.dp),
+                                    modifier = Modifier.weight(0.9f).heightIn(min = 48.dp).testTag("finalize_rental_btn")
+                                ) {
+                                    Text("Loué", fontWeight = FontWeight.Bold, fontSize = 11.sp, color = Color.White, maxLines = 1)
+                                }
+
+                                OutlinedButton(
+                                    onClick = { showManualArchiveDialog = true },
+                                    shape = RoundedCornerShape(CornerRadius.md),
+                                    contentPadding = PaddingValues(horizontal = 6.dp, vertical = 0.dp),
+                                    modifier = Modifier.weight(1f).heightIn(min = 48.dp).testTag("detail_manual_archive_btn")
+                                ) {
+                                    Icon(Icons.Default.Archive, contentDescription = null, modifier = Modifier.size(14.dp))
+                                    Spacer(modifier = Modifier.width(3.dp))
+                                    Text("Archiver", fontWeight = FontWeight.SemiBold, fontSize = 11.sp, maxLines = 1)
+                                }
+                            } else {
+                                OutlinedButton(
+                                    onClick = { showHistoryDialog = true },
+                                    shape = RoundedCornerShape(CornerRadius.md),
+                                    modifier = Modifier.weight(1f).heightIn(min = 48.dp).testTag("detail_archive_history_btn")
+                                ) {
+                                    Icon(Icons.Default.History, contentDescription = null, modifier = Modifier.size(16.dp))
+                                    Spacer(modifier = Modifier.width(4.dp))
+                                    Text("Historique", fontWeight = FontWeight.Bold, fontSize = 12.sp, maxLines = 1)
+                                }
+
+                                if (prop.status == PropertyStatus.SOLD) {
+                                    Surface(
                                         shape = RoundedCornerShape(CornerRadius.md),
-                                        colors = ButtonDefaults.buttonColors(containerColor = Color(0xFFDC2626)),
-                                        modifier = Modifier.weight(1.2f).height(50.dp).testTag("finalize_sale_btn")
+                                        color = DesignColors.ErrorContainer.copy(alpha = 0.7f),
+                                        modifier = Modifier.weight(1.4f).heightIn(min = 48.dp)
                                     ) {
-                                        Text("Marquer Vendu", fontWeight = FontWeight.Bold, fontSize = 12.sp)
+                                        Row(
+                                            verticalAlignment = Alignment.CenterVertically,
+                                            horizontalArrangement = Arrangement.Center,
+                                            modifier = Modifier.padding(horizontal = Spacing.sm, vertical = 8.dp)
+                                        ) {
+                                            Icon(Icons.Default.Lock, contentDescription = null, tint = DesignColors.Error, modifier = Modifier.size(16.dp))
+                                            Spacer(modifier = Modifier.width(4.dp))
+                                            Text(
+                                                text = "Bien vendu • Archivé",
+                                                fontWeight = FontWeight.Bold,
+                                                fontSize = 12.sp,
+                                                color = DesignColors.Error
+                                            )
+                                        }
                                     }
                                 } else {
                                     Button(
-                                        onClick = { viewModel.finalizeRental(prop.id) },
+                                        onClick = { showReactivateDialog = true },
                                         shape = RoundedCornerShape(CornerRadius.md),
-                                        colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF7C3AED)),
-                                        modifier = Modifier.weight(1.2f).height(50.dp).testTag("finalize_rental_btn")
+                                        colors = ButtonDefaults.buttonColors(containerColor = DesignColors.Success),
+                                        modifier = Modifier.weight(1.3f).heightIn(min = 48.dp).testTag("reopen_property_btn")
                                     ) {
-                                        Text("Marquer Loué", fontWeight = FontWeight.Bold, fontSize = 12.sp)
+                                        Text("Réactiver l'annonce", fontWeight = FontWeight.Bold, fontSize = 12.sp, color = Color.White, maxLines = 1)
                                     }
-                                }
-                            } else if (isFinalized) {
-                                Button(
-                                    onClick = { viewModel.reopenProperty(prop.id) },
-                                    shape = RoundedCornerShape(CornerRadius.md),
-                                    colors = ButtonDefaults.buttonColors(containerColor = DesignColors.Success),
-                                    modifier = Modifier.weight(1.3f).height(50.dp).testTag("reopen_property_btn")
-                                ) {
-                                    Text("Remettre en disponible", fontWeight = FontWeight.Bold, fontSize = 11.sp)
                                 }
                             }
                         } else if (isFinalized) {
@@ -443,7 +602,37 @@ fun PropertyDetailScreen(
                         )
                     }
 
-                    Row(horizontalArrangement = Arrangement.spacedBy(Spacing.sm)) {
+                    Row(horizontalArrangement = Arrangement.spacedBy(Spacing.xs)) {
+                        IconButton(
+                            onClick = onShareProperty,
+                            modifier = Modifier
+                                .background(Color.Black.copy(alpha = 0.45f), CircleShape)
+                                .size(42.dp)
+                                .testTag("detail_share_btn")
+                        ) {
+                            Icon(
+                                Icons.Default.Share,
+                                contentDescription = "Partager",
+                                tint = Color.White,
+                                modifier = Modifier.size(18.dp)
+                            )
+                        }
+
+                        IconButton(
+                            onClick = { viewModel.toggleCompareProperty(prop.id) },
+                            modifier = Modifier
+                                .background(if (isCompared) MaterialTheme.colorScheme.primary else Color.Black.copy(alpha = 0.45f), CircleShape)
+                                .size(42.dp)
+                                .testTag("detail_compare_btn")
+                        ) {
+                            Icon(
+                                Icons.Default.CompareArrows,
+                                contentDescription = "Comparer",
+                                tint = Color.White,
+                                modifier = Modifier.size(20.dp)
+                            )
+                        }
+
                         IconButton(
                             onClick = {
                                 if (!isAuthenticated) {
@@ -650,14 +839,27 @@ fun PropertyDetailScreen(
                     isLarge = true
                 )
 
-                if (prop.status == PropertyStatus.SOLD || prop.status == PropertyStatus.RENTED) {
+                if (prop.isArchivedLifecycle) {
                     Spacer(modifier = Modifier.height(Spacing.sm))
+                    val bannerBg = when (prop.status) {
+                        PropertyStatus.SOLD -> Color(0xFFFEE2E2)
+                        PropertyStatus.RENTED -> Color(0xFFEDE9FE)
+                        else -> Color(0xFFE2E8F0)
+                    }
+                    val bannerBorder = when (prop.status) {
+                        PropertyStatus.SOLD -> Color(0xFFF87171)
+                        PropertyStatus.RENTED -> Color(0xFFA78BFA)
+                        else -> Color(0xFF94A3B8)
+                    }
+                    val bannerAccent = when (prop.status) {
+                        PropertyStatus.SOLD -> Color(0xFF991B1B)
+                        PropertyStatus.RENTED -> Color(0xFF5B21B6)
+                        else -> Color(0xFF334155)
+                    }
                     Card(
                         shape = RoundedCornerShape(CornerRadius.md),
-                        colors = CardDefaults.cardColors(
-                            containerColor = if (prop.status == PropertyStatus.SOLD) Color(0xFFFEE2E2) else Color(0xFFEDE9FE)
-                        ),
-                        border = BorderStroke(1.dp, if (prop.status == PropertyStatus.SOLD) Color(0xFFF87171) else Color(0xFFA78BFA)),
+                        colors = CardDefaults.cardColors(containerColor = bannerBg),
+                        border = BorderStroke(1.dp, bannerBorder),
                         modifier = Modifier.fillMaxWidth().testTag("detail_finalized_banner")
                     ) {
                         Row(
@@ -665,24 +867,60 @@ fun PropertyDetailScreen(
                             verticalAlignment = Alignment.CenterVertically
                         ) {
                             Icon(
-                                imageVector = Icons.Default.CheckCircle,
+                                imageVector = if (prop.status == PropertyStatus.ARCHIVED) Icons.Default.Archive else Icons.Default.CheckCircle,
                                 contentDescription = null,
-                                tint = if (prop.status == PropertyStatus.SOLD) Color(0xFFDC2626) else Color(0xFF7C3AED),
+                                tint = bannerAccent,
                                 modifier = Modifier.size(24.dp)
                             )
                             Spacer(modifier = Modifier.width(Spacing.sm))
-                            Column {
+                            Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
                                 Text(
-                                    text = if (prop.status == PropertyStatus.SOLD) "Bien Vendu • Transaction Finalisée" else "Bien Loué • Contrat de Location en Cours",
+                                    text = when (prop.status) {
+                                        PropertyStatus.SOLD -> "Bien Vendu • Transaction Finalisée"
+                                        PropertyStatus.RENTED -> "Bien Loué • Contrat de Location en Cours"
+                                        else -> "Annonce Archivée Manuellement"
+                                    },
                                     fontWeight = FontWeight.Bold,
                                     fontSize = 13.sp,
-                                    color = if (prop.status == PropertyStatus.SOLD) Color(0xFF991B1B) else Color(0xFF5B21B6)
+                                    color = bannerAccent
                                 )
                                 Text(
-                                    text = "Cette transaction est clôturée et archivée dans l'historique MadaImmo.",
+                                    text = "Retirée des recherches publiques tout en conservant ses photos, historique et documents juridiques.",
                                     fontSize = 11.sp,
-                                    color = if (prop.status == PropertyStatus.SOLD) Color(0xFFB91C1C) else Color(0xFF6D28D9)
+                                    color = bannerAccent.copy(alpha = 0.85f)
                                 )
+                                if (canManage) {
+                                    val dateFormatter = remember { SimpleDateFormat("dd/MM/yyyy", Locale.FRANCE) }
+                                    prop.formattedFinalPrice?.let { fp ->
+                                        Text(
+                                            text = "Prix final enregistré : $fp",
+                                            fontSize = 11.sp,
+                                            fontWeight = FontWeight.SemiBold,
+                                            color = bannerAccent
+                                        )
+                                    }
+                                    prop.transactionDate?.let { txDate ->
+                                        Text(
+                                            text = "Date de transaction : ${dateFormatter.format(Date(txDate))}",
+                                            fontSize = 11.sp,
+                                            color = bannerAccent
+                                        )
+                                    }
+                                    prop.archivedAt?.let { archDate ->
+                                        Text(
+                                            text = "Archivé le : ${dateFormatter.format(Date(archDate))}",
+                                            fontSize = 11.sp,
+                                            color = bannerAccent
+                                        )
+                                    }
+                                    if (!prop.archivedReason.isNullOrBlank()) {
+                                        Text(
+                                            text = "Motif : ${prop.archivedReason}",
+                                            fontSize = 11.sp,
+                                            color = bannerAccent
+                                        )
+                                    }
+                                }
                             }
                         }
                     }
@@ -700,6 +938,16 @@ fun PropertyDetailScreen(
 
                 Spacer(modifier = Modifier.height(Spacing.xs))
 
+                val fullLocationLabel = listOf(
+                    prop.address,
+                    prop.effectiveQuartier,
+                    prop.effectiveFokontany,
+                    prop.effectiveCommune
+                )
+                    .filter { it.isNotBlank() }
+                    .distinctBy { it.lowercase() }
+                    .joinToString(", ")
+
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Icon(
                         Icons.Default.LocationOn,
@@ -709,7 +957,7 @@ fun PropertyDetailScreen(
                     )
                     Spacer(modifier = Modifier.width(Spacing.xs))
                     Text(
-                        text = "${prop.address}, ${prop.district}, ${prop.city}",
+                        text = fullLocationLabel,
                         style = MaterialTheme.typography.bodyMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
@@ -792,7 +1040,7 @@ fun PropertyDetailScreen(
                         Surface(
                             shape = RoundedCornerShape(CornerRadius.pill),
                             color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f),
-                            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.15f))
+                            border = BorderStroke(BorderWidth.hairline, MaterialTheme.colorScheme.outline.copy(alpha = 0.14f))
                         ) {
                             Row(
                                 modifier = Modifier.padding(horizontal = Spacing.sm, vertical = 6.dp),
@@ -834,6 +1082,51 @@ fun PropertyDetailScreen(
                     lineHeight = 24.sp
                 )
 
+                if (canManage) {
+                    Spacer(modifier = Modifier.height(Spacing.md))
+                    OutlinedButton(
+                        onClick = { showHistoryDialog = true },
+                        shape = RoundedCornerShape(CornerRadius.md),
+                        modifier = Modifier.fillMaxWidth().testTag("detail_history_btn")
+                    ) {
+                        Icon(Icons.Default.History, contentDescription = null, modifier = Modifier.size(16.dp))
+                        Spacer(modifier = Modifier.width(Spacing.xs))
+                        Text("Historique des modifications de l'annonce", fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+                    }
+                }
+
+                // Section Dossier Juridique (Complète pour propriétaire/agent/admin autorisés, badge anonymisé pour visiteurs)
+                if (authorizedLegalDossier != null) {
+                    Spacer(modifier = Modifier.height(Spacing.xl))
+                    PropertyLegalDossierSection(
+                        dossier = authorizedLegalDossier!!,
+                        isAdmin = currentUser?.role == UserRole.ADMIN,
+                        onUploadOrReplace = { category, uri, title, description, issuedAt, expiresAt ->
+                            viewModel.uploadLegalDocumentFromUri(
+                                propertyId = prop.id,
+                                categoryCode = category.code,
+                                uri = uri,
+                                context = context,
+                                title = title,
+                                description = description,
+                                issuedAt = issuedAt,
+                                expiresAt = expiresAt
+                            )
+                        },
+                        onOpenDocument = { docId -> viewModel.openSecureLegalDocument(docId) },
+                        onDeleteDocument = { docId -> viewModel.deleteLegalDocument(docId) },
+                        onUpdateLegalProfile = { regime, isCoOwn, isBuilt ->
+                            viewModel.updatePropertyLegalProfile(prop.id, regime, isCoOwn, isBuilt)
+                        },
+                        onToggleCategoryApplicability = { code, applicable, required ->
+                            viewModel.updateLegalCategoryApplicability(prop.id, code, applicable, required)
+                        }
+                    )
+                } else if (publicLegalSummary != null) {
+                    Spacer(modifier = Modifier.height(Spacing.xl))
+                    PublicLegalVerificationBadgeCard(summary = publicLegalSummary!!)
+                }
+
                 Spacer(modifier = Modifier.height(Spacing.xl))
 
                 // Section Localisation & Carte Google Maps
@@ -846,8 +1139,14 @@ fun PropertyDetailScreen(
 
                 Spacer(modifier = Modifier.height(Spacing.xs))
 
+                val hierarchySummary = listOf(
+                    "Commune : ${prop.effectiveCommune}",
+                    "Fokontany : ${prop.effectiveFokontany}",
+                    "Quartier : ${prop.effectiveQuartier}"
+                ).filter { !it.endsWith(": ") }.joinToString(" • ")
+
                 Text(
-                    text = "${prop.address}, ${prop.district}, ${prop.city} (Madagascar)",
+                    text = "$fullLocationLabel (Madagascar)\n$hierarchySummary",
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
@@ -857,8 +1156,8 @@ fun PropertyDetailScreen(
                 Card(
                     shape = RoundedCornerShape(CornerRadius.lg),
                     colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.2f)),
-                    elevation = CardDefaults.cardElevation(defaultElevation = Elevation.low),
+                    border = BorderStroke(BorderWidth.hairline, MaterialTheme.colorScheme.outline.copy(alpha = 0.16f)),
+                    elevation = CardDefaults.cardElevation(defaultElevation = Elevation.none),
                     modifier = Modifier
                         .fillMaxWidth()
                         .testTag("detail_map_card")
@@ -885,19 +1184,28 @@ fun PropertyDetailScreen(
                             horizontalArrangement = Arrangement.SpaceBetween,
                             verticalAlignment = Alignment.CenterVertically
                         ) {
-                            Row(verticalAlignment = Alignment.CenterVertically) {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                modifier = Modifier.weight(1f)
+                            ) {
                                 Icon(
                                     Icons.Default.Place,
                                     contentDescription = null,
                                     tint = MaterialTheme.colorScheme.primary,
-                                    modifier = Modifier.size(16.dp)
+                                    modifier = Modifier.size(IconSize.sm)
                                 )
                                 Spacer(modifier = Modifier.width(4.dp))
                                 Text(
-                                    text = "${prop.district}, ${prop.city}",
+                                    text = listOf(
+                                        prop.effectiveQuartier,
+                                        prop.effectiveFokontany,
+                                        prop.effectiveCommune
+                                    ).filter { it.isNotBlank() }.distinctBy { it.lowercase() }.joinToString(" • "),
                                     fontSize = 12.sp,
                                     fontWeight = FontWeight.Bold,
-                                    color = MaterialTheme.colorScheme.primary
+                                    color = MaterialTheme.colorScheme.primary,
+                                    maxLines = 1,
+                                    overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis
                                 )
                             }
 
@@ -909,7 +1217,7 @@ fun PropertyDetailScreen(
                             ) {
                                 Text("Ouvrir sur la carte", fontSize = 12.sp, fontWeight = FontWeight.Bold)
                                 Spacer(modifier = Modifier.width(4.dp))
-                                Icon(Icons.Default.Map, contentDescription = null, modifier = Modifier.size(14.dp))
+                                Icon(Icons.Default.Map, contentDescription = null, modifier = Modifier.size(IconSize.xs))
                             }
                         }
                     }
@@ -931,8 +1239,8 @@ fun PropertyDetailScreen(
                 Card(
                     shape = RoundedCornerShape(CornerRadius.lg),
                     colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.2f)),
-                    elevation = CardDefaults.cardElevation(defaultElevation = Elevation.low),
+                    border = BorderStroke(BorderWidth.hairline, MaterialTheme.colorScheme.outline.copy(alpha = 0.16f)),
+                    elevation = CardDefaults.cardElevation(defaultElevation = Elevation.none),
                     modifier = Modifier.fillMaxWidth()
                 ) {
                     Column(
@@ -999,7 +1307,7 @@ fun PropertyDetailScreen(
                             },
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .height(46.dp)
+                                .height(ButtonHeight.standard)
                                 .testTag("contact_owner_direct_chat_btn"),
                             shape = RoundedCornerShape(CornerRadius.md),
                             colors = ButtonDefaults.buttonColors(
@@ -1009,7 +1317,7 @@ fun PropertyDetailScreen(
                             Icon(
                                 Icons.AutoMirrored.Filled.Chat,
                                 contentDescription = null,
-                                modifier = Modifier.size(18.dp)
+                                modifier = Modifier.size(IconSize.md)
                             )
                             Spacer(modifier = Modifier.width(Spacing.xs))
                             Text(
@@ -1065,10 +1373,42 @@ fun PropertyDetailScreen(
         )
     }
 
+    if (showHistoryDialog) {
+        val historyLogs by viewModel.getChangeLogsForProperty(prop.id).collectAsStateWithLifecycle(initialValue = emptyList<com.example.data.model.PropertyChangeLog>())
+        PropertyHistoryDialog(
+            propertyTitle = prop.title,
+            logs = historyLogs,
+            onDismiss = { showHistoryDialog = false }
+        )
+    }
+
+    if (showComparatorDialog) {
+        PropertyComparatorDialog(
+            comparedProperties = comparedProperties,
+            legalStatusMap = comparedLegalStatus,
+            onDismiss = { viewModel.closeComparator() },
+            onRemoveProperty = { id -> viewModel.removeComparedProperty(id) },
+            onClearAll = { viewModel.clearComparedProperties() },
+            onOpenPropertyDetail = { id ->
+                if (id != prop.id) {
+                    viewModel.openPropertyDetail(id)
+                }
+            }
+        )
+    }
+
+    if (openedSecureDoc != null) {
+        SecureDocumentViewerDialog(
+            content = openedSecureDoc!!,
+            onDismiss = { viewModel.closeSecureDocumentPreview() }
+        )
+    }
+
     if (authRequiredAction != null) {
         val actionName = authRequiredAction!!
         AlertDialog(
             onDismissRequest = { authRequiredAction = null },
+            shape = RoundedCornerShape(CornerRadius.xl),
             icon = {
                 Surface(
                     shape = CircleShape,
@@ -1174,6 +1514,58 @@ fun PropertyDetailScreen(
             }
         )
     }
+
+    if (showFinalizeSoldDialog) {
+        FinalizeTransactionDialog(
+            property = prop,
+            targetStatus = PropertyStatus.SOLD,
+            onConfirm = { finalPrice, txDate, reason ->
+                viewModel.markPropertyAsSold(prop.id, finalPrice, txDate, reason)
+                showFinalizeSoldDialog = false
+            },
+            onDismiss = { showFinalizeSoldDialog = false }
+        )
+    }
+
+    if (showFinalizeRentedDialog) {
+        FinalizeTransactionDialog(
+            property = prop,
+            targetStatus = PropertyStatus.RENTED,
+            onConfirm = { finalPrice, txDate, reason ->
+                viewModel.markPropertyAsRented(prop.id, finalPrice, txDate, reason)
+                showFinalizeRentedDialog = false
+            },
+            onDismiss = { showFinalizeRentedDialog = false }
+        )
+    }
+
+    if (showManualArchiveDialog) {
+        ManualArchiveDialog(
+            property = prop,
+            onConfirm = { reason ->
+                viewModel.archivePropertyManually(prop.id, reason)
+                showManualArchiveDialog = false
+            },
+            onDismiss = { showManualArchiveDialog = false }
+        )
+    }
+
+    if (showReactivateDialog) {
+        ReactivatePropertyDialog(
+            property = prop,
+            isAdmin = currentUser?.role == UserRole.ADMIN,
+            onConfirm = { confirmEndOfRental, confirmAvailabilityChecked, note ->
+                viewModel.reactivateProperty(
+                    propertyId = prop.id,
+                    confirmEndOfRental = confirmEndOfRental,
+                    confirmAvailabilityChecked = confirmAvailabilityChecked,
+                    verificationNote = note
+                )
+                showReactivateDialog = false
+            },
+            onDismiss = { showReactivateDialog = false }
+        )
+    }
 }
 
 @Composable
@@ -1186,7 +1578,7 @@ private fun SpecChip(
     Surface(
         shape = RoundedCornerShape(CornerRadius.md),
         color = if (highlight) DesignColors.SecondaryContainer else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f),
-        border = BorderStroke(1.dp, if (highlight) DesignColors.Secondary.copy(alpha = 0.3f) else MaterialTheme.colorScheme.outline.copy(alpha = 0.15f)),
+        border = BorderStroke(BorderWidth.hairline, if (highlight) DesignColors.Secondary.copy(alpha = 0.3f) else MaterialTheme.colorScheme.outline.copy(alpha = 0.14f)),
         modifier = Modifier.width(106.dp)
     ) {
         Column(
@@ -1197,7 +1589,7 @@ private fun SpecChip(
                 imageVector = icon,
                 contentDescription = null,
                 tint = if (highlight) DesignColors.Secondary else MaterialTheme.colorScheme.primary,
-                modifier = Modifier.size(20.dp)
+                modifier = Modifier.size(IconSize.lg)
             )
             Spacer(modifier = Modifier.height(Spacing.xs))
             Text(
@@ -1231,6 +1623,7 @@ private fun RentalOrPurchaseDialog(
 
     AlertDialog(
         onDismissRequest = onDismiss,
+        shape = RoundedCornerShape(CornerRadius.xl),
         title = {
             Text(
                 text = if (isRent) "Candidature de location" else "Offre d'achat officielle",
@@ -1270,6 +1663,7 @@ private fun RentalOrPurchaseDialog(
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                     singleLine = true,
                     shape = RoundedCornerShape(CornerRadius.md),
+                    colors = madaOutlinedTextFieldColors(),
                     modifier = Modifier.fillMaxWidth().testTag("application_price_input")
                 )
 
@@ -1283,6 +1677,7 @@ private fun RentalOrPurchaseDialog(
                     onValueChange = { dateOrFinancing = it },
                     singleLine = true,
                     shape = RoundedCornerShape(CornerRadius.md),
+                    colors = madaOutlinedTextFieldColors(),
                     modifier = Modifier.fillMaxWidth().testTag("application_date_financing_input")
                 )
 
@@ -1296,6 +1691,7 @@ private fun RentalOrPurchaseDialog(
                     onValueChange = { applicantMessage = it },
                     minLines = 3,
                     shape = RoundedCornerShape(CornerRadius.md),
+                    colors = madaOutlinedTextFieldColors(),
                     modifier = Modifier.fillMaxWidth().testTag("application_message_input")
                 )
 
@@ -1333,7 +1729,7 @@ private fun RentalOrPurchaseDialog(
                 colors = ButtonDefaults.buttonColors(
                     containerColor = if (isRent) DesignColors.Primary else DesignColors.Secondary
                 ),
-                modifier = Modifier.testTag("submit_application_btn")
+                modifier = Modifier.height(ButtonHeight.standard).testTag("submit_application_btn")
             ) {
                 Text(
                     text = if (isRent) "Transmettre mon dossier" else "Transmettre mon offre",

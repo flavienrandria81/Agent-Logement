@@ -9,6 +9,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -21,12 +22,15 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.CalendarMonth
-import androidx.compose.material.icons.filled.HourglassTop
 import androidx.compose.material.icons.filled.Cancel
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.EditCalendar
+import androidx.compose.material.icons.filled.HourglassTop
 import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.Schedule
+import androidx.compose.material.icons.filled.TaskAlt
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
@@ -36,8 +40,10 @@ import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -60,9 +66,14 @@ import com.example.data.model.VisitRequestWithDetails
 import com.example.data.model.VisitStatus
 import com.example.ui.components.EmptyStateView
 import com.example.ui.components.StatusPill
+import com.example.ui.components.madaChipBorder
+import com.example.ui.components.madaOutlinedTextFieldColors
+import com.example.ui.theme.BorderWidth
+import com.example.ui.theme.ButtonHeight
 import com.example.ui.theme.CornerRadius
 import com.example.ui.theme.DesignColors
 import com.example.ui.theme.Elevation
+import com.example.ui.theme.IconSize
 import com.example.ui.theme.Spacing
 import com.example.ui.viewmodel.MainViewModel
 
@@ -74,6 +85,10 @@ fun VisitsScreen(
     val visitRequests by viewModel.visitRequests.collectAsStateWithLifecycle()
     val currentUser by viewModel.currentUser.collectAsStateWithLifecycle()
     var selectedStatusFilter by remember { mutableStateOf<VisitStatus?>(null) }
+    var rescheduleTarget by remember { mutableStateOf<VisitRequestWithDetails?>(null) }
+    var reasonTarget by remember { mutableStateOf<Pair<VisitRequestWithDetails, VisitStatus>?>(null) }
+    var completeTarget by remember { mutableStateOf<VisitRequestWithDetails?>(null) }
+    var reasonOrNotesInput by remember { mutableStateOf("") }
 
     val filteredVisits = visitRequests.filter {
         selectedStatusFilter == null || it.request.status == selectedStatusFilter
@@ -164,7 +179,9 @@ fun VisitsScreen(
                 FilterChip(
                     selected = selectedStatusFilter == null,
                     onClick = { selectedStatusFilter = null },
-                    label = { Text("Toutes (${visitRequests.size})") },
+                    shape = RoundedCornerShape(CornerRadius.pill),
+                    border = madaChipBorder(selectedStatusFilter == null),
+                    label = { Text("Toutes (${visitRequests.size})", style = MaterialTheme.typography.labelMedium) },
                     colors = FilterChipDefaults.filterChipColors(
                         selectedContainerColor = MaterialTheme.colorScheme.primary,
                         selectedLabelColor = Color.White
@@ -176,7 +193,9 @@ fun VisitsScreen(
                     FilterChip(
                         selected = selectedStatusFilter == status,
                         onClick = { selectedStatusFilter = status },
-                        label = { Text("${status.label} ($count)") },
+                        shape = RoundedCornerShape(CornerRadius.pill),
+                        border = madaChipBorder(selectedStatusFilter == status),
+                        label = { Text("${status.label} ($count)", style = MaterialTheme.typography.labelMedium) },
                         colors = FilterChipDefaults.filterChipColors(
                             selectedContainerColor = MaterialTheme.colorScheme.primary,
                             selectedLabelColor = Color.White
@@ -206,12 +225,183 @@ fun VisitsScreen(
                         item = item,
                         isOwnerOrAgent = isOwnerOrAgent,
                         onAccept = { viewModel.updateVisitStatus(item.request.id, VisitStatus.ACCEPTED) },
-                        onReject = { viewModel.updateVisitStatus(item.request.id, VisitStatus.REJECTED) },
-                        onCancel = { viewModel.updateVisitStatus(item.request.id, VisitStatus.CANCELLED) }
+                        onReject = {
+                            reasonOrNotesInput = ""
+                            reasonTarget = item to VisitStatus.REJECTED
+                        },
+                        onCancel = {
+                            reasonOrNotesInput = ""
+                            reasonTarget = item to VisitStatus.CANCELLED
+                        },
+                        onComplete = {
+                            reasonOrNotesInput = ""
+                            completeTarget = item
+                        },
+                        onReschedule = { rescheduleTarget = item }
                     )
                 }
             }
         }
+    }
+
+    if (rescheduleTarget != null) {
+        val target = rescheduleTarget!!
+        val dateOptions = listOf("Demain", "Ce samedi", "Lundi prochain", "Mardi prochain", "Mercredi prochain")
+        val timeOptions = listOf("09:30", "10:00", "11:30", "14:30", "16:00", "17:30")
+        var selectedDate by remember(target.request.id) {
+            mutableStateOf(if (target.request.requestedDate in dateOptions) target.request.requestedDate else dateOptions[0])
+        }
+        var selectedTime by remember(target.request.id) {
+            mutableStateOf(if (target.request.requestedTime in timeOptions) target.request.requestedTime else timeOptions[3])
+        }
+        AlertDialog(
+            onDismissRequest = { rescheduleTarget = null },
+            shape = RoundedCornerShape(CornerRadius.xl),
+            title = { Text("Reporter le rendez-vous", fontWeight = FontWeight.Bold) },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(Spacing.sm)) {
+                    Text(
+                        text = "Bien : ${target.property.title}",
+                        fontSize = 12.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        color = MaterialTheme.colorScheme.primary
+                    )
+                    Text("Nouvelle date :", fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+                    Row(
+                        modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                        horizontalArrangement = Arrangement.spacedBy(Spacing.xs)
+                    ) {
+                        dateOptions.forEach { d ->
+                            FilterChip(
+                                selected = selectedDate == d,
+                                onClick = { selectedDate = d },
+                                shape = RoundedCornerShape(CornerRadius.pill),
+                                border = madaChipBorder(selectedDate == d),
+                                label = { Text(d, fontSize = 12.sp) }
+                            )
+                        }
+                    }
+                    Text("Nouvel horaire :", fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+                    Row(
+                        modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                        horizontalArrangement = Arrangement.spacedBy(Spacing.xs)
+                    ) {
+                        timeOptions.forEach { t ->
+                            FilterChip(
+                                selected = selectedTime == t,
+                                onClick = { selectedTime = t },
+                                shape = RoundedCornerShape(CornerRadius.pill),
+                                border = madaChipBorder(selectedTime == t),
+                                label = { Text(t, fontSize = 12.sp) }
+                            )
+                        }
+                    }
+                }
+            },
+            confirmButton = {
+                Button(
+                    onClick = {
+                        viewModel.rescheduleVisit(target.request.id, selectedDate, selectedTime)
+                        rescheduleTarget = null
+                    },
+                    shape = RoundedCornerShape(CornerRadius.md)
+                ) {
+                    Text("Confirmer le report", fontWeight = FontWeight.Bold)
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { rescheduleTarget = null }) { Text("Annuler") }
+            }
+        )
+    }
+
+    if (reasonTarget != null) {
+        val (target, targetStatus) = reasonTarget!!
+        AlertDialog(
+            onDismissRequest = { reasonTarget = null },
+            shape = RoundedCornerShape(CornerRadius.xl),
+            title = {
+                Text(
+                    if (targetStatus == VisitStatus.REJECTED) "Refuser la demande de visite" else "Annuler le rendez-vous",
+                    fontWeight = FontWeight.Bold
+                )
+            },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(Spacing.sm)) {
+                    Text(
+                        text = "Vous pouvez préciser un motif pour ${target.property.title} :",
+                        fontSize = 12.sp,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    OutlinedTextField(
+                        value = reasonOrNotesInput,
+                        onValueChange = { reasonOrNotesInput = it },
+                        label = { Text("Motif (recommandé)") },
+                        placeholder = { Text("Ex: Indisponibilité sur ce créneau") },
+                        minLines = 2,
+                        shape = RoundedCornerShape(CornerRadius.md),
+                        colors = madaOutlinedTextFieldColors(),
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                }
+            },
+            confirmButton = {
+                Button(
+                    onClick = {
+                        viewModel.updateVisitStatus(target.request.id, targetStatus, reasonOrNotesInput.trim())
+                        reasonTarget = null
+                    },
+                    shape = RoundedCornerShape(CornerRadius.md),
+                    colors = ButtonDefaults.buttonColors(containerColor = DesignColors.Error)
+                ) {
+                    Text("Confirmer", fontWeight = FontWeight.Bold)
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { reasonTarget = null }) { Text("Fermer") }
+            }
+        )
+    }
+
+    if (completeTarget != null) {
+        val target = completeTarget!!
+        AlertDialog(
+            onDismissRequest = { completeTarget = null },
+            shape = RoundedCornerShape(CornerRadius.xl),
+            title = { Text("Visite effectuée", fontWeight = FontWeight.Bold) },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(Spacing.sm)) {
+                    Text(
+                        text = "Enregistrez un compte-rendu pour la visite de ${target.requester.fullName} :",
+                        fontSize = 12.sp
+                    )
+                    OutlinedTextField(
+                        value = reasonOrNotesInput,
+                        onValueChange = { reasonOrNotesInput = it },
+                        label = { Text("Notes / suite à donner (optionnel)") },
+                        placeholder = { Text("Ex: Visite réalisée avec succès, souhait de déposer dossier") },
+                        minLines = 2,
+                        shape = RoundedCornerShape(CornerRadius.md),
+                        colors = madaOutlinedTextFieldColors(),
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                }
+            },
+            confirmButton = {
+                Button(
+                    onClick = {
+                        viewModel.updateVisitStatus(target.request.id, VisitStatus.COMPLETED, reasonOrNotesInput.trim())
+                        completeTarget = null
+                    },
+                    shape = RoundedCornerShape(CornerRadius.md)
+                ) {
+                    Text("Marquer effectuée", fontWeight = FontWeight.Bold)
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { completeTarget = null }) { Text("Annuler") }
+            }
+        )
     }
 }
 
@@ -221,7 +411,9 @@ private fun VisitRequestCard(
     isOwnerOrAgent: Boolean,
     onAccept: () -> Unit,
     onReject: () -> Unit,
-    onCancel: () -> Unit
+    onCancel: () -> Unit,
+    onComplete: () -> Unit,
+    onReschedule: () -> Unit
 ) {
     val req = item.request
     val prop = item.property
@@ -229,8 +421,8 @@ private fun VisitRequestCard(
     Card(
         shape = RoundedCornerShape(CornerRadius.lg),
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.15f)),
-        elevation = CardDefaults.cardElevation(defaultElevation = Elevation.low),
+        border = BorderStroke(BorderWidth.hairline, MaterialTheme.colorScheme.outline.copy(alpha = 0.14f)),
+        elevation = CardDefaults.cardElevation(defaultElevation = Elevation.none),
         modifier = Modifier.fillMaxWidth()
     ) {
         Column(modifier = Modifier.padding(Spacing.lg)) {
@@ -245,7 +437,7 @@ private fun VisitRequestCard(
                     contentScale = ContentScale.Crop,
                     modifier = Modifier
                         .size(56.dp)
-                        .clip(RoundedCornerShape(CornerRadius.sm))
+                        .clip(RoundedCornerShape(CornerRadius.md))
                 )
 
                 Spacer(modifier = Modifier.width(Spacing.md))
@@ -351,46 +543,127 @@ private fun VisitRequestCard(
                 )
             }
 
+            if (req.completedNotes.isNotBlank()) {
+                Spacer(modifier = Modifier.height(Spacing.xxs))
+                Text(
+                    text = "Compte-rendu : ${req.completedNotes}",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.primary,
+                    fontWeight = FontWeight.Medium,
+                    modifier = Modifier.padding(start = 20.dp)
+                )
+            }
+
+            if (req.cancellationReason.isNotBlank()) {
+                Spacer(modifier = Modifier.height(Spacing.xxs))
+                Text(
+                    text = "Motif : ${req.cancellationReason}",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = DesignColors.Error,
+                    modifier = Modifier.padding(start = 20.dp)
+                )
+            }
+
             // Action Buttons
-            if (req.status == VisitStatus.PENDING) {
+            if (req.status == VisitStatus.PENDING || req.status == VisitStatus.ACCEPTED) {
                 Spacer(modifier = Modifier.height(Spacing.md))
                 Row(
                     modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(Spacing.md)
+                    horizontalArrangement = Arrangement.spacedBy(Spacing.xs)
                 ) {
-                    if (isOwnerOrAgent) {
+                    if (req.status == VisitStatus.PENDING && isOwnerOrAgent) {
                         OutlinedButton(
                             onClick = onReject,
                             shape = RoundedCornerShape(CornerRadius.md),
                             colors = ButtonDefaults.outlinedButtonColors(contentColor = DesignColors.Error),
-                            border = BorderStroke(1.dp, DesignColors.Error.copy(alpha = 0.5f)),
-                            modifier = Modifier.weight(1f).height(42.dp)
+                            border = BorderStroke(BorderWidth.hairline, DesignColors.Error.copy(alpha = 0.5f)),
+                            contentPadding = PaddingValues(horizontal = 8.dp),
+                            modifier = Modifier.weight(1f).defaultMinSize(minHeight = ButtonHeight.standard)
                         ) {
-                            Icon(Icons.Default.Close, contentDescription = null, modifier = Modifier.size(16.dp))
-                            Spacer(modifier = Modifier.width(Spacing.xs))
-                            Text("Refuser", fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+                            Icon(Icons.Default.Close, contentDescription = null, modifier = Modifier.size(IconSize.sm))
+                            Spacer(modifier = Modifier.width(4.dp))
+                            Text("Refuser", fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+                        }
+
+                        OutlinedButton(
+                            onClick = onReschedule,
+                            shape = RoundedCornerShape(CornerRadius.md),
+                            contentPadding = PaddingValues(horizontal = 8.dp),
+                            modifier = Modifier.weight(1f).defaultMinSize(minHeight = ButtonHeight.standard)
+                        ) {
+                            Icon(Icons.Default.EditCalendar, contentDescription = null, modifier = Modifier.size(IconSize.sm))
+                            Spacer(modifier = Modifier.width(4.dp))
+                            Text("Reporter", fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
                         }
 
                         Button(
                             onClick = onAccept,
                             shape = RoundedCornerShape(CornerRadius.md),
                             colors = ButtonDefaults.buttonColors(containerColor = DesignColors.Secondary),
-                            modifier = Modifier.weight(1f).height(42.dp)
+                            contentPadding = PaddingValues(horizontal = 8.dp),
+                            modifier = Modifier.weight(1f).defaultMinSize(minHeight = ButtonHeight.standard)
                         ) {
-                            Icon(Icons.Default.Check, contentDescription = null, modifier = Modifier.size(16.dp))
-                            Spacer(modifier = Modifier.width(Spacing.xs))
-                            Text("Accepter", fontSize = 13.sp, fontWeight = FontWeight.Bold)
+                            Icon(Icons.Default.Check, contentDescription = null, modifier = Modifier.size(IconSize.sm))
+                            Spacer(modifier = Modifier.width(4.dp))
+                            Text("Accepter", fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                        }
+                    } else if (req.status == VisitStatus.ACCEPTED && isOwnerOrAgent) {
+                        Button(
+                            onClick = onComplete,
+                            shape = RoundedCornerShape(CornerRadius.md),
+                            colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.primary),
+                            contentPadding = PaddingValues(horizontal = 8.dp),
+                            modifier = Modifier.weight(1f).defaultMinSize(minHeight = ButtonHeight.standard)
+                        ) {
+                            Icon(Icons.Default.TaskAlt, contentDescription = null, modifier = Modifier.size(IconSize.sm))
+                            Spacer(modifier = Modifier.width(4.dp))
+                            Text("Effectuée", fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                        }
+
+                        OutlinedButton(
+                            onClick = onReschedule,
+                            shape = RoundedCornerShape(CornerRadius.md),
+                            contentPadding = PaddingValues(horizontal = 8.dp),
+                            modifier = Modifier.weight(1f).defaultMinSize(minHeight = ButtonHeight.standard)
+                        ) {
+                            Icon(Icons.Default.EditCalendar, contentDescription = null, modifier = Modifier.size(IconSize.sm))
+                            Spacer(modifier = Modifier.width(4.dp))
+                            Text("Reporter", fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+                        }
+
+                        OutlinedButton(
+                            onClick = onCancel,
+                            shape = RoundedCornerShape(CornerRadius.md),
+                            colors = ButtonDefaults.outlinedButtonColors(contentColor = DesignColors.Error),
+                            contentPadding = PaddingValues(horizontal = 8.dp),
+                            modifier = Modifier.weight(1f).defaultMinSize(minHeight = ButtonHeight.standard)
+                        ) {
+                            Icon(Icons.Default.Cancel, contentDescription = null, modifier = Modifier.size(IconSize.sm))
+                            Spacer(modifier = Modifier.width(4.dp))
+                            Text("Annuler", fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
                         }
                     } else {
+                        OutlinedButton(
+                            onClick = onReschedule,
+                            shape = RoundedCornerShape(CornerRadius.md),
+                            contentPadding = PaddingValues(horizontal = 8.dp),
+                            modifier = Modifier.weight(1f).defaultMinSize(minHeight = ButtonHeight.standard)
+                        ) {
+                            Icon(Icons.Default.EditCalendar, contentDescription = null, modifier = Modifier.size(IconSize.sm))
+                            Spacer(modifier = Modifier.width(4.dp))
+                            Text("Reporter", fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+                        }
+
                         OutlinedButton(
                             onClick = onCancel,
                             shape = RoundedCornerShape(CornerRadius.md),
                             colors = ButtonDefaults.outlinedButtonColors(contentColor = MaterialTheme.colorScheme.onSurfaceVariant),
-                            modifier = Modifier.fillMaxWidth().height(42.dp)
+                            contentPadding = PaddingValues(horizontal = 8.dp),
+                            modifier = Modifier.weight(1f).defaultMinSize(minHeight = ButtonHeight.standard)
                         ) {
-                            Icon(Icons.Default.Cancel, contentDescription = null, modifier = Modifier.size(16.dp))
-                            Spacer(modifier = Modifier.width(Spacing.xs))
-                            Text("Annuler la demande", fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+                            Icon(Icons.Default.Cancel, contentDescription = null, modifier = Modifier.size(IconSize.sm))
+                            Spacer(modifier = Modifier.width(4.dp))
+                            Text("Annuler", fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
                         }
                     }
                 }

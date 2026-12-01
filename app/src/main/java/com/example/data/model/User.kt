@@ -48,6 +48,11 @@ data class User(
     val emailVerified: Boolean = true,
     val isSuspended: Boolean = false,
     val agencyId: Long? = null,
+    val idCardNumber: String = "",
+    val professionalLicense: String = "",
+    val verificationDocumentUrl: String = "",
+    val verificationNotes: String = "",
+    val verificationStatus: String = "NON_SOUMIS",
     val createdAt: Long = System.currentTimeMillis()
 ) {
     val fullName: String

@@ -398,9 +398,9 @@ class AdminViewModel(application: Application) : AndroidViewModel(application) {
     fun rejectProperty(propertyId: Long, reason: String = "") {
         val adminId = _currentAdminId.value ?: return
         viewModelScope.launch {
-            val result = repository.updatePropertyStatus(adminId, propertyId, PropertyStatus.REJECTED)
+            val result = repository.updatePropertyStatus(adminId, propertyId, PropertyStatus.REJECTED, reason)
             result.onSuccess {
-                _adminUiMessage.value = "Annonce refusée et retirée de la publication."
+                _adminUiMessage.value = "Annonce refusée et motif envoyé au propriétaire."
             }.onFailure { err ->
                 _adminUiMessage.value = err.message ?: "Erreur lors du rejet."
             }

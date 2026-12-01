@@ -44,6 +44,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.ui.theme.CornerRadius
 import com.example.ui.theme.DesignColors
+import com.example.ui.theme.IconSize
 import com.example.ui.theme.Spacing
 
 /**
@@ -57,14 +58,14 @@ fun SearchableTextField(
     query: String,
     onQueryChange: (String) -> Unit,
     modifier: Modifier = Modifier,
-    placeholderText: String = "Rechercher par ville ou mot-clé (ex: Paris, piscine...)",
+    placeholderText: String = "Rechercher par ville ou mot-clé (ex: Antananarivo, piscine...)",
     onClearQuery: () -> Unit = { onQueryChange("") },
     onFilterClick: (() -> Unit)? = null,
     isFilterActive: Boolean = false,
     onSearchSubmitted: (() -> Unit)? = null,
     showQuickSuggestions: Boolean = true,
-    quickCities: List<String> = listOf("Paris", "Bordeaux", "Lyon"),
-    quickKeywords: List<String> = listOf("Piscine", "Terrasse", "Balcon", "Loft", "Jardin")
+    quickCities: List<String> = listOf("Antananarivo", "Nosy Be", "Toamasina", "Mahajanga"),
+    quickKeywords: List<String> = listOf("Piscine", "Terrasse", "Balcon", "Jardin", "Meublé")
 ) {
     val focusManager = LocalFocusManager.current
 
@@ -89,7 +90,7 @@ fun SearchableTextField(
                     imageVector = Icons.Default.Search,
                     contentDescription = "Rechercher",
                     tint = if (query.isNotBlank()) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.size(20.dp)
+                    modifier = Modifier.size(IconSize.lg)
                 )
             },
             trailingIcon = {
@@ -109,14 +110,14 @@ fun SearchableTextField(
                                 focusManager.clearFocus()
                             },
                             modifier = Modifier
-                                .size(36.dp)
+                                .size(40.dp)
                                 .testTag("clear_search_btn")
                         ) {
                             Icon(
                                 imageVector = Icons.Default.Clear,
                                 contentDescription = "Effacer la recherche",
                                 tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                                modifier = Modifier.size(18.dp)
+                                modifier = Modifier.size(IconSize.md)
                             )
                         }
                     }
@@ -126,14 +127,14 @@ fun SearchableTextField(
                         IconButton(
                             onClick = onFilterClick,
                             modifier = Modifier
-                                .size(38.dp)
+                                .size(40.dp)
                                 .testTag("open_filters_btn")
                         ) {
                             Icon(
                                 imageVector = Icons.Default.Tune,
                                 contentDescription = "Tous les filtres",
                                 tint = if (isFilterActive) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
-                                modifier = Modifier.size(20.dp)
+                                modifier = Modifier.size(IconSize.lg)
                             )
                         }
                     }
@@ -148,12 +149,7 @@ fun SearchableTextField(
                 }
             ),
             shape = RoundedCornerShape(CornerRadius.lg),
-            colors = OutlinedTextFieldDefaults.colors(
-                focusedContainerColor = MaterialTheme.colorScheme.surface,
-                unfocusedContainerColor = MaterialTheme.colorScheme.surface,
-                focusedBorderColor = MaterialTheme.colorScheme.primary,
-                unfocusedBorderColor = MaterialTheme.colorScheme.outline.copy(alpha = 0.25f)
-            ),
+            colors = madaOutlinedTextFieldColors(highlightBorder = query.isNotBlank()),
             modifier = Modifier
                 .fillMaxWidth()
                 .testTag("home_search_bar")
@@ -186,7 +182,7 @@ fun SearchableTextField(
                             Icon(
                                 imageVector = Icons.Default.Place,
                                 contentDescription = null,
-                                modifier = Modifier.size(13.dp),
+                                modifier = Modifier.size(IconSize.xs),
                                 tint = if (isSelected) Color.White else MaterialTheme.colorScheme.primary
                             )
                         },
@@ -194,13 +190,14 @@ fun SearchableTextField(
                             Text(
                                 text = city,
                                 fontSize = 11.sp,
-                                fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium
+                                fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Medium
                             )
                         },
                         colors = FilterChipDefaults.filterChipColors(
                             selectedContainerColor = MaterialTheme.colorScheme.primary,
                             selectedLabelColor = Color.White
                         ),
+                        border = madaChipBorder(isSelected),
                         shape = RoundedCornerShape(CornerRadius.pill),
                         modifier = Modifier.testTag("quick_city_chip_$city")
                     )
@@ -222,7 +219,7 @@ fun SearchableTextField(
                             Icon(
                                 imageVector = Icons.Default.Tag,
                                 contentDescription = null,
-                                modifier = Modifier.size(12.dp),
+                                modifier = Modifier.size(IconSize.xs),
                                 tint = if (isSelected) Color.White else DesignColors.Secondary
                             )
                         },
@@ -230,13 +227,14 @@ fun SearchableTextField(
                             Text(
                                 text = keyword,
                                 fontSize = 11.sp,
-                                fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Normal
+                                fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Medium
                             )
                         },
                         colors = FilterChipDefaults.filterChipColors(
                             selectedContainerColor = DesignColors.Secondary,
                             selectedLabelColor = Color.White
                         ),
+                        border = madaChipBorder(isSelected),
                         shape = RoundedCornerShape(CornerRadius.pill),
                         modifier = Modifier.testTag("quick_keyword_chip_$keyword")
                     )

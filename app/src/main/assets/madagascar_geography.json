@@ -1,0 +1,1433 @@
+{
+  "version": "2026.1",
+  "source": "Référentiel Administratif Officiel de Madagascar (24 Régions / 120 Districts / Communes / Fokontany / Quartiers)",
+  "apiReference": "https://localization.digital.gov.mg",
+  "regions": [
+    {
+      "code": "MG-11",
+      "name": "Analamanga",
+      "province": "Antananarivo",
+      "chefLieu": "Antananarivo",
+      "latitude": -18.8792,
+      "longitude": 47.5079,
+      "districts": [
+        {
+          "code": "10101",
+          "name": "Antananarivo I",
+          "chefLieu": "Analakely",
+          "latitude": -18.9086,
+          "longitude": 47.5236,
+          "communes": [
+            {
+              "name": "Antananarivo Renivohitra",
+              "type": "Urbaine",
+              "latitude": -18.9086,
+              "longitude": 47.5236,
+              "fokontany": [
+                { "name": "Analakely", "quartiers": ["Analakely Centre", "Avenue de l'Indépendance", "Soarano"] },
+                { "name": "Isoraka", "quartiers": ["Isoraka Ambassade", "Isoraka Haut"] },
+                { "name": "Ambatonakanga", "quartiers": ["Ambatonakanga", "Antaninarenina"] },
+                { "name": "Faravohitra", "quartiers": ["Faravohitra Mandrosoa", "Faravohitra Ambony"] },
+                { "name": "Isotry", "quartiers": ["Isotry Centre", "Cité Isotry"] },
+                { "name": "Amparibe", "quartiers": ["Amparibe", "Mahamasina Nord"] },
+                { "name": "Tsaralalana", "quartiers": ["Tsaralalàna", "Behoririka"] },
+                { "name": "Ampefiloha", "quartiers": ["Ampefiloha Ambodirano", "Cité Ampefiloha"] }
+              ]
+            }
+          ]
+        },
+        {
+          "code": "10102",
+          "name": "Antananarivo II",
+          "chefLieu": "Ambanidia",
+          "latitude": -18.9210,
+          "longitude": 47.5420,
+          "communes": [
+            {
+              "name": "Antananarivo Renivohitra",
+              "type": "Urbaine",
+              "latitude": -18.9210,
+              "longitude": 47.5420,
+              "fokontany": [
+                { "name": "Ambanidia", "quartiers": ["Ambanidia Volosarika", "Ambanidia Miandrarivo"] },
+                { "name": "Ankatso", "quartiers": ["Cité Universitaire Ankatso", "Ankatso II"] },
+                { "name": "Ambohipo", "quartiers": ["Ambohipo Cité", "Ambohipo Tanàna"] },
+                { "name": "Ambatoroka", "quartiers": ["Ambatoroka"] },
+                { "name": "Tsiadana", "quartiers": ["Tsiadana"] },
+                { "name": "Andohanimandroseza", "quartiers": ["Mandroseza", "Ambohibato"] },
+                { "name": "Antanimora", "quartiers": ["Antanimora Ampasanimalo"] },
+                { "name": "Manakambahiny", "quartiers": ["Manakambahiny"] }
+              ]
+            }
+          ]
+        },
+        {
+          "code": "10103",
+          "name": "Antananarivo III",
+          "chefLieu": "Antaninandro",
+          "latitude": -18.8990,
+          "longitude": 47.5280,
+          "communes": [
+            {
+              "name": "Antananarivo Renivohitra",
+              "type": "Urbaine",
+              "latitude": -18.8990,
+              "longitude": 47.5280,
+              "fokontany": [
+                { "name": "Ankadifotsy", "quartiers": ["Ankadifotsy Befelatanana", "Ankadifotsy Mandialaza"] },
+                { "name": "Ankorondrano Est", "quartiers": ["Ankorondrano Galaxy", "Ankorondrano Village"] },
+                { "name": "Ankorondrano Ouest", "quartiers": ["Ankorondrano Zone Industrielle"] },
+                { "name": "Antaninandro", "quartiers": ["Antaninandro Ampandrana"] },
+                { "name": "Ampandrana", "quartiers": ["Ampandrana Besarety", "Ampandrana Ouest"] },
+                { "name": "Besarety", "quartiers": ["Besarety Centre"] },
+                { "name": "Andravoahangy", "quartiers": ["Andravoahangy Tsena", "Andravoahangy Est"] },
+                { "name": "Ankazomanga", "quartiers": ["Ankazomanga Andraharo"] }
+              ]
+            }
+          ]
+        },
+        {
+          "code": "10104",
+          "name": "Antananarivo IV",
+          "chefLieu": "Mahamasina",
+          "latitude": -18.9250,
+          "longitude": 47.5150,
+          "communes": [
+            {
+              "name": "Antananarivo Renivohitra",
+              "type": "Urbaine",
+              "latitude": -18.9250,
+              "longitude": 47.5150,
+              "fokontany": [
+                { "name": "Anosibe", "quartiers": ["Anosibe Andrefana", "Anosibe Tsena"] },
+                { "name": "Anosipatrana", "quartiers": ["Anosipatrana Est", "Anosipatrana Ouest"] },
+                { "name": "Namontana", "quartiers": ["Namontana Madera"] },
+                { "name": "Andrefan'i Ambohijanahary", "quartiers": ["Ambohijanahary"] },
+                { "name": "Anosy", "quartiers": ["Anosy Lac", "Anosy Ministère"] },
+                { "name": "Tsimbazaza", "quartiers": ["Tsimbazaza Parc"] }
+              ]
+            }
+          ]
+        },
+        {
+          "code": "10105",
+          "name": "Antananarivo V",
+          "chefLieu": "Ambatomainty",
+          "latitude": -18.8780,
+          "longitude": 47.5410,
+          "communes": [
+            {
+              "name": "Antananarivo Renivohitra",
+              "type": "Urbaine",
+              "latitude": -18.8780,
+              "longitude": 47.5410,
+              "fokontany": [
+                { "name": "Ivandry", "quartiers": ["Ambodivoanjo Ivandry", "Ivandry Alarobia", "Ivandry Ambassade"] },
+                { "name": "Ambatobe", "quartiers": ["Ambatobe Lycée", "Ambatobe Résidentiel"] },
+                { "name": "Analamahitsy", "quartiers": ["Analamahitsy Cité", "Analamahitsy Tanàna"] },
+                { "name": "Alarobia", "quartiers": ["Alarobia Amboniloha"] },
+                { "name": "Ankerana", "quartiers": ["Ankerana Ankadindramamy"] },
+                { "name": "Nanisana", "quartiers": ["Nanisana Iadiambola"] },
+                { "name": "Amboditsiry", "quartiers": ["Amboditsiry"] },
+                { "name": "Ampandrianomby", "quartiers": ["Ampandrianomby"] },
+                { "name": "Manjakaray", "quartiers": ["Manjakaray II B", "Manjakaray II C"] }
+              ]
+            }
+          ]
+        },
+        {
+          "code": "10106",
+          "name": "Antananarivo VI",
+          "chefLieu": "Ambohimanarina",
+          "latitude": -18.8750,
+          "longitude": 47.4950,
+          "communes": [
+            {
+              "name": "Antananarivo Renivohitra",
+              "type": "Urbaine",
+              "latitude": -18.8750,
+              "longitude": 47.4950,
+              "fokontany": [
+                { "name": "Andraharo", "quartiers": ["Andraharo Zone Galaxy", "Andraharo Centre"] },
+                { "name": "Anosivavaka", "quartiers": ["Anosivavaka Ambohimanarina"] },
+                { "name": "Ambohimanarina", "quartiers": ["Ambohimanarina Centre", "Antanjombe"] },
+                { "name": "Anosisoa", "quartiers": ["Anosisoa Ambohimanarina"] },
+                { "name": "67 Ha Nord-Ouest", "quartiers": ["67 Ha Cité", "67 Ha Nord"] },
+                { "name": "67 Ha Sud", "quartiers": ["67 Ha Sud", "Andavamamba"] }
+              ]
+            }
+          ]
+        },
+        {
+          "code": "10107",
+          "name": "Antananarivo Avaradrano",
+          "chefLieu": "Sabotsy Namehana",
+          "latitude": -18.8330,
+          "longitude": 47.5500,
+          "communes": [
+            {
+              "name": "Antananarivo Avaradrano",
+              "type": "Rurale",
+              "latitude": -18.8540,
+              "longitude": 47.5610,
+              "fokontany": [
+                { "name": "Ankadikely Ilafy", "quartiers": ["Ilafy Centre", "Ambohitrarahaba"] },
+                { "name": "Ambohimangakely", "quartiers": ["Ambohimangakely Centre", "Soamanandrariny Est"] }
+              ]
+            },
+            {
+              "name": "Sabotsy Namehana",
+              "type": "Rurale",
+              "latitude": -18.8330,
+              "longitude": 47.5420,
+              "fokontany": [
+                { "name": "Sabotsy Namehana", "quartiers": ["Sabotsy Centre", "Antanandrano"] },
+                { "name": "Tsarafara", "quartiers": ["Tsarafara"] }
+              ]
+            },
+            {
+              "name": "Ankadikely Ilafy",
+              "type": "Rurale",
+              "latitude": -18.8540,
+              "longitude": 47.5610,
+              "fokontany": [
+                { "name": "Ilafy", "quartiers": ["Ilafy Rova", "Belanitra"] },
+                { "name": "Manjaka", "quartiers": ["Manjaka Ilafy"] },
+                { "name": "Antanetibe Ilafy", "quartiers": ["Antanetibe"] }
+              ]
+            },
+            {
+              "name": "Ambohimangakely",
+              "type": "Rurale",
+              "latitude": -18.9020,
+              "longitude": 47.6010,
+              "fokontany": [
+                { "name": "Ambohimangakely", "quartiers": ["Ambohimangakely RN2", "Ikianja"] },
+                { "name": "Betafo Ambohimangakely", "quartiers": ["Betafo"] }
+              ]
+            },
+            {
+              "name": "Alasora",
+              "type": "Rurale",
+              "latitude": -18.9520,
+              "longitude": 47.5710,
+              "fokontany": [
+                { "name": "Alasora", "quartiers": ["Alasora Centre", "By-Pass Alasora"] },
+                { "name": "Ambohimanambola Est", "quartiers": ["Mahitsy Alasora"] }
+              ]
+            },
+            {
+              "name": "Ambohimalaza Miray",
+              "type": "Rurale",
+              "latitude": -18.9050,
+              "longitude": 47.6480,
+              "fokontany": [ { "name": "Ambohimalaza", "quartiers": ["Ambohimalaza Centre"] } ]
+            },
+            {
+              "name": "Ambohimanga Rova",
+              "type": "Rurale",
+              "latitude": -18.7590,
+              "longitude": 47.5620,
+              "fokontany": [ { "name": "Ambohimanga Rova", "quartiers": ["Rova Ambohimanga"] } ]
+            },
+            { "name": "Ambohidrabiby", "type": "Rurale", "latitude": -18.7720, "longitude": 47.6100, "fokontany": [ { "name": "Ambohidrabiby", "quartiers": ["Ambohidrabiby Centre"] } ] },
+            { "name": "Ambohimanambola", "type": "Rurale", "latitude": -18.9550, "longitude": 47.6080, "fokontany": [ { "name": "Ambohimanambola", "quartiers": ["Ambohimanambola Gara"] } ] },
+            { "name": "Anjeva Gara", "type": "Rurale", "latitude": -18.9480, "longitude": 47.6560, "fokontany": [ { "name": "Anjeva Gara", "quartiers": ["Anjeva"] } ] },
+            { "name": "Ankadinandriana", "type": "Rurale", "latitude": -19.0160, "longitude": 47.6400, "fokontany": [ { "name": "Ankadinandriana", "quartiers": ["Ankadinandriana"] } ] },
+            { "name": "Anosy Avaratra", "type": "Rurale", "latitude": -18.8140, "longitude": 47.5540, "fokontany": [ { "name": "Anosy Avaratra", "quartiers": ["Anosy Avaratra"] } ] },
+            { "name": "Fieferana", "type": "Rurale", "latitude": -18.8200, "longitude": 47.6120, "fokontany": [ { "name": "Fieferana", "quartiers": ["Fieferana"] } ] },
+            { "name": "Manandriana Avaradrano", "type": "Rurale", "latitude": -18.7420, "longitude": 47.5880, "fokontany": [ { "name": "Manandriana", "quartiers": ["Manandriana"] } ] },
+            { "name": "Masindray", "type": "Rurale", "latitude": -18.9720, "longitude": 47.6240, "fokontany": [ { "name": "Masindray", "quartiers": ["Masindray"] } ] },
+            { "name": "Talata Volonondry", "type": "Rurale", "latitude": -18.7440, "longitude": 47.6800, "fokontany": [ { "name": "Talata Volonondry", "quartiers": ["Talata Centre"] } ] },
+            { "name": "Viliahazo", "type": "Rurale", "latitude": -18.7950, "longitude": 47.6500, "fokontany": [ { "name": "Viliahazo", "quartiers": ["Viliahazo"] } ] }
+          ]
+        },
+        {
+          "code": "10108",
+          "name": "Antananarivo Atsimondrano",
+          "chefLieu": "Fenoarivo",
+          "latitude": -18.9480,
+          "longitude": 47.4950,
+          "communes": [
+            {
+              "name": "Antananarivo Atsimondrano",
+              "type": "Rurale",
+              "latitude": -18.9520,
+              "longitude": 47.5290,
+              "fokontany": [
+                { "name": "Tanjombato", "quartiers": ["Tanjombato Forello", "Tanjombato Centre"] }
+              ]
+            },
+            { "name": "Tanjombato", "type": "Rurale", "latitude": -18.9550, "longitude": 47.5270, "fokontany": [ { "name": "Tanjombato", "quartiers": ["Tanjombato Forello", "Tanjombato Pont"] }, { "name": "Tongarivo", "quartiers": ["Tongarivo"] } ] },
+            { "name": "Andoharanofotsy", "type": "Rurale", "latitude": -18.9760, "longitude": 47.5300, "fokontany": [ { "name": "Andoharanofotsy", "quartiers": ["Andoharanofotsy RN7", "Mahabo Andoharanofotsy"] } ] },
+            { "name": "Itaosy", "type": "Rurale", "latitude": -18.9280, "longitude": 47.4650, "fokontany": [ { "name": "Itaosy", "quartiers": ["Itaosy Cité", "Avarabohitra Itaosy"] } ] },
+            { "name": "Ampitatafika", "type": "Rurale", "latitude": -18.9540, "longitude": 47.4600, "fokontany": [ { "name": "Ampitatafika", "quartiers": ["Ampitatafika RN1", "Ambodiafontsy"] } ] },
+            { "name": "Fenoarivo", "type": "Rurale", "latitude": -18.9380, "longitude": 47.4200, "fokontany": [ { "name": "Fenoarivo", "quartiers": ["Fenoarivo Centre"] } ] },
+            { "name": "Ankaraobato", "type": "Rurale", "latitude": -18.9460, "longitude": 47.5350, "fokontany": [ { "name": "Ankaraobato", "quartiers": ["Ankaraobato"] } ] },
+            { "name": "Alakamisy Fenoarivo", "type": "Rurale", "latitude": -18.9300, "longitude": 47.3900, "fokontany": [ { "name": "Alakamisy Fenoarivo", "quartiers": ["Alakamisy"] } ] },
+            { "name": "Alatsinainy Ambazaha", "type": "Rurale", "latitude": -19.0120, "longitude": 47.5150, "fokontany": [ { "name": "Alatsinainy Ambazaha", "quartiers": ["Ambazaha"] } ] },
+            { "name": "Ambalavao Atsimondrano", "type": "Rurale", "latitude": -19.0350, "longitude": 47.5200, "fokontany": [ { "name": "Ambalavao", "quartiers": ["Ambalavao"] } ] },
+            { "name": "Ambatofahavalo", "type": "Rurale", "latitude": -19.0600, "longitude": 47.5320, "fokontany": [ { "name": "Ambatofahavalo", "quartiers": ["Ambatofahavalo"] } ] },
+            { "name": "Ambavahaditokana", "type": "Rurale", "latitude": -18.9260, "longitude": 47.4480, "fokontany": [ { "name": "Ambavahaditokana", "quartiers": ["Ambavahaditokana"] } ] },
+            { "name": "Ambohidrapeto", "type": "Rurale", "latitude": -18.9190, "longitude": 47.4560, "fokontany": [ { "name": "Ambohidrapeto", "quartiers": ["Ambohidrapeto"] } ] },
+            { "name": "Ambohijanaka", "type": "Rurale", "latitude": -18.9920, "longitude": 47.5520, "fokontany": [ { "name": "Ambohijanaka", "quartiers": ["Ambohijanaka"] } ] },
+            { "name": "Ampahitrosy", "type": "Rurale", "latitude": -19.0050, "longitude": 47.4750, "fokontany": [ { "name": "Ampahitrosy", "quartiers": ["Ampahitrosy"] } ] },
+            { "name": "Ampanefy", "type": "Rurale", "latitude": -18.9650, "longitude": 47.5080, "fokontany": [ { "name": "Ampanefy", "quartiers": ["Ampanefy"] } ] },
+            { "name": "Andranonahoatra", "type": "Rurale", "latitude": -18.9210, "longitude": 47.4720, "fokontany": [ { "name": "Andranonahoatra", "quartiers": ["Andranonahoatra"] } ] },
+            { "name": "Androhibe Antsahadinta", "type": "Rurale", "latitude": -19.0150, "longitude": 47.4400, "fokontany": [ { "name": "Antsahadinta", "quartiers": ["Antsahadinta Rova"] } ] },
+            { "name": "Ankadimanga", "type": "Rurale", "latitude": -19.0050, "longitude": 47.4480, "fokontany": [ { "name": "Ankadimanga", "quartiers": ["Ankadimanga"] } ] },
+            { "name": "Anosizato Andrefana", "type": "Rurale", "latitude": -18.9340, "longitude": 47.4880, "fokontany": [ { "name": "Anosizato Andrefana", "quartiers": ["Anosizato Pont"] } ] },
+            { "name": "Antanetikely", "type": "Rurale", "latitude": -18.9720, "longitude": 47.4500, "fokontany": [ { "name": "Antanetikely", "quartiers": ["Antanetikely"] } ] },
+            { "name": "Bemasoandro", "type": "Rurale", "latitude": -18.9180, "longitude": 47.4780, "fokontany": [ { "name": "Bemasoandro", "quartiers": ["Bemasoandro Itaosy"] } ] },
+            { "name": "Bongatsara", "type": "Rurale", "latitude": -19.0480, "longitude": 47.5280, "fokontany": [ { "name": "Bongatsara", "quartiers": ["Bongatsara"] } ] },
+            { "name": "Fiombonana", "type": "Rurale", "latitude": -18.9120, "longitude": 47.4600, "fokontany": [ { "name": "Fiombonana", "quartiers": ["Fiombonana"] } ] },
+            { "name": "Soalandy", "type": "Rurale", "latitude": -18.9750, "longitude": 47.5000, "fokontany": [ { "name": "Soalandy", "quartiers": ["Soalandy"] } ] },
+            { "name": "Soavina", "type": "Rurale", "latitude": -18.9600, "longitude": 47.5150, "fokontany": [ { "name": "Soavina", "quartiers": ["Soavina"] } ] },
+            { "name": "Tsiafahy", "type": "Rurale", "latitude": -19.0750, "longitude": 47.5350, "fokontany": [ { "name": "Tsiafahy", "quartiers": ["Tsiafahy"] } ] }
+          ]
+        },
+        {
+          "code": "10109",
+          "name": "Ambohidratrimo",
+          "chefLieu": "Ambohidratrimo",
+          "latitude": -18.8170,
+          "longitude": 47.4330,
+          "communes": [
+            { "name": "Ambohidratrimo", "type": "Rurale", "latitude": -18.8170, "longitude": 47.4330, "fokontany": [ { "name": "Ambohidratrimo Centre", "quartiers": ["Ambohidratrimo RN4"] } ] },
+            { "name": "Talatamaty", "type": "Rurale", "latitude": -18.8150, "longitude": 47.4580, "fokontany": [ { "name": "Talatamaty", "quartiers": ["Talatamaty Aéroport", "Talatamaty Centre"] }, { "name": "Mandrosoa", "quartiers": ["Mandrosoa Talatamaty"] } ] },
+            { "name": "Ivato", "type": "Rurale", "latitude": -18.7980, "longitude": 47.4750, "fokontany": [ { "name": "Ivato Aéroport", "quartiers": ["Ivato Centre", "Aéroport International Ivato"] }, { "name": "Mandriambero", "quartiers": ["Mandriambero"] } ] },
+            { "name": "Antehiroka", "type": "Rurale", "latitude": -18.8450, "longitude": 47.4780, "fokontany": [ { "name": "Ambohibao", "quartiers": ["Ambohibao Route Circulaire", "Ambohibao Lac"] }, { "name": "Antehiroka", "quartiers": ["Antehiroka Centre"] } ] },
+            { "name": "Ambohitrimanjaka", "type": "Rurale", "latitude": -18.8670, "longitude": 47.4500, "fokontany": [ { "name": "Ambohitrimanjaka", "quartiers": ["Ambohitrimanjaka Centre"] } ] },
+            { "name": "Mahitsy", "type": "Rurale", "latitude": -18.7420, "longitude": 47.3450, "fokontany": [ { "name": "Mahitsy", "quartiers": ["Mahitsy Centre"] } ] },
+            { "name": "Anosiala", "type": "Rurale", "latitude": -18.7880, "longitude": 47.4100, "fokontany": [ { "name": "Anosiala", "quartiers": ["Anosiala"] } ] },
+            { "name": "Iarinarivo", "type": "Rurale", "latitude": -18.8050, "longitude": 47.4480, "fokontany": [ { "name": "Iarinarivo", "quartiers": ["Iarinarivo"] } ] },
+            { "name": "Merimandroso", "type": "Rurale", "latitude": -18.7700, "longitude": 47.4580, "fokontany": [ { "name": "Merimandroso", "quartiers": ["Merimandroso"] } ] },
+            { "name": "Ambato", "type": "Rurale", "latitude": -18.7100, "longitude": 47.4200, "fokontany": [ { "name": "Ambato", "quartiers": ["Ambato"] } ] },
+            { "name": "Ambatolampy Tsimahafotsy", "type": "Rurale", "latitude": -18.8040, "longitude": 47.5080, "fokontany": [ { "name": "Tsimahafotsy", "quartiers": ["Ambatolampy Tsimahafotsy"] } ] },
+            { "name": "Ambohimanjaka", "type": "Rurale", "latitude": -18.8320, "longitude": 47.3900, "fokontany": [ { "name": "Ambohimanjaka", "quartiers": ["Ambohimanjaka"] } ] },
+            { "name": "Ambohipihaonana", "type": "Rurale", "latitude": -18.7950, "longitude": 47.3600, "fokontany": [ { "name": "Ambohipihaonana", "quartiers": ["Ambohipihaonana"] } ] },
+            { "name": "Ampangabe", "type": "Rurale", "latitude": -18.8520, "longitude": 47.3800, "fokontany": [ { "name": "Ampangabe", "quartiers": ["Ampangabe"] } ] },
+            { "name": "Ampanotokana", "type": "Rurale", "latitude": -18.7350, "longitude": 47.3920, "fokontany": [ { "name": "Ampanotokana", "quartiers": ["Ampanotokana"] } ] },
+            { "name": "Anjanadoria", "type": "Rurale", "latitude": -18.6980, "longitude": 47.4600, "fokontany": [ { "name": "Anjanadoria", "quartiers": ["Anjanadoria"] } ] },
+            { "name": "Antanetibe", "type": "Rurale", "latitude": -18.7650, "longitude": 47.3100, "fokontany": [ { "name": "Antanetibe", "quartiers": ["Antanetibe"] } ] },
+            { "name": "Antsahafilo", "type": "Rurale", "latitude": -18.7250, "longitude": 47.4500, "fokontany": [ { "name": "Antsahafilo", "quartiers": ["Antsahafilo"] } ] },
+            { "name": "Avaratsena", "type": "Rurale", "latitude": -18.7500, "longitude": 47.4300, "fokontany": [ { "name": "Avaratsena", "quartiers": ["Avaratsena"] } ] },
+            { "name": "Fiadanana", "type": "Rurale", "latitude": -18.7800, "longitude": 47.3350, "fokontany": [ { "name": "Fiadanana", "quartiers": ["Fiadanana"] } ] },
+            { "name": "Mahabo Ambohidratrimo", "type": "Rurale", "latitude": -18.8420, "longitude": 47.4150, "fokontany": [ { "name": "Mahabo", "quartiers": ["Mahabo"] } ] },
+            { "name": "Mahereza", "type": "Rurale", "latitude": -18.7150, "longitude": 47.3650, "fokontany": [ { "name": "Mahereza", "quartiers": ["Mahereza"] } ] },
+            { "name": "Mananjara", "type": "Rurale", "latitude": -18.7600, "longitude": 47.4050, "fokontany": [ { "name": "Mananjara", "quartiers": ["Mananjara"] } ] },
+            { "name": "Manjakavaradrano", "type": "Rurale", "latitude": -18.7450, "longitude": 47.4750, "fokontany": [ { "name": "Manjakavaradrano", "quartiers": ["Manjakavaradrano"] } ] }
+          ]
+        },
+        {
+          "code": "10110",
+          "name": "Andramasina",
+          "chefLieu": "Andramasina",
+          "latitude": -19.1880,
+          "longitude": 47.5900,
+          "communes": [
+            { "name": "Andramasina", "type": "Rurale", "latitude": -19.1880, "longitude": 47.5900, "fokontany": [ { "name": "Andramasina", "quartiers": ["Andramasina Centre"] } ] },
+            { "name": "Alarobia Vatosola", "type": "Rurale", "latitude": -19.1500, "longitude": 47.5600, "fokontany": [ { "name": "Alarobia Vatosola", "quartiers": ["Alarobia"] } ] },
+            { "name": "Sabotsy Ambohitromby", "type": "Rurale", "latitude": -19.2200, "longitude": 47.6200, "fokontany": [ { "name": "Sabotsy Ambohitromby", "quartiers": ["Sabotsy"] } ] }
+          ]
+        },
+        {
+          "code": "10111",
+          "name": "Anjozorobe",
+          "chefLieu": "Anjozorobe",
+          "latitude": -18.4020,
+          "longitude": 47.8760,
+          "communes": [
+            { "name": "Anjozorobe", "type": "Rurale", "latitude": -18.4020, "longitude": 47.8760, "fokontany": [ { "name": "Anjozorobe Centre", "quartiers": ["Anjozorobe"] } ] },
+            { "name": "Ambatomanoina", "type": "Rurale", "latitude": -18.3000, "longitude": 47.7600, "fokontany": [ { "name": "Ambatomanoina", "quartiers": ["Ambatomanoina"] } ] },
+            { "name": "Betatao", "type": "Rurale", "latitude": -18.5100, "longitude": 47.7800, "fokontany": [ { "name": "Betatao", "quartiers": ["Betatao"] } ] }
+          ]
+        },
+        {
+          "code": "10112",
+          "name": "Ankazobe",
+          "chefLieu": "Ankazobe",
+          "latitude": -18.3160,
+          "longitude": 47.1160,
+          "communes": [
+            { "name": "Ankazobe", "type": "Rurale", "latitude": -18.3160, "longitude": 47.1160, "fokontany": [ { "name": "Ankazobe Centre", "quartiers": ["Ankazobe RN4"] } ] },
+            { "name": "Fihaonana", "type": "Rurale", "latitude": -18.6000, "longitude": 47.2000, "fokontany": [ { "name": "Fihaonana", "quartiers": ["Fihaonana"] } ] },
+            { "name": "Kiangara", "type": "Rurale", "latitude": -17.9800, "longitude": 47.0600, "fokontany": [ { "name": "Kiangara", "quartiers": ["Kiangara"] } ] }
+          ]
+        },
+        {
+          "code": "10113",
+          "name": "Manjakandriana",
+          "chefLieu": "Manjakandriana",
+          "latitude": -18.9167,
+          "longitude": 47.8000,
+          "communes": [
+            { "name": "Manjakandriana", "type": "Rurale", "latitude": -18.9167, "longitude": 47.8000, "fokontany": [ { "name": "Manjakandriana Centre", "quartiers": ["Manjakandriana RN2"] } ] },
+            { "name": "Mantasoa", "type": "Rurale", "latitude": -19.0160, "longitude": 47.8330, "fokontany": [ { "name": "Mantasoa", "quartiers": ["Lac Mantasoa", "Mantasoa Centre"] } ] },
+            { "name": "Carion", "type": "Rurale", "latitude": -18.9050, "longitude": 47.7100, "fokontany": [ { "name": "Carion", "quartiers": ["Carion RN2"] } ] },
+            { "name": "Ambatolaona", "type": "Rurale", "latitude": -18.9300, "longitude": 47.8900, "fokontany": [ { "name": "Ambatolaona", "quartiers": ["Ambatolaona"] } ] }
+          ]
+        }
+      ]
+    },
+    {
+      "code": "MG-12",
+      "name": "Vakinankaratra",
+      "province": "Antananarivo",
+      "chefLieu": "Antsirabe",
+      "latitude": -19.8667,
+      "longitude": 47.0333,
+      "districts": [
+        {
+          "code": "10201",
+          "name": "Antsirabe I",
+          "chefLieu": "Antsirabe",
+          "latitude": -19.8667,
+          "longitude": 47.0333,
+          "communes": [
+            {
+              "name": "Antsirabe I",
+              "type": "Urbaine",
+              "latitude": -19.8667,
+              "longitude": 47.0333,
+              "fokontany": [
+                { "name": "Antsenakely", "quartiers": ["Antsenakely Centre", "Avenue de l'Indépendance Antsirabe"] },
+                { "name": "Mahazoarivo", "quartiers": ["Mahazoarivo Avaratra", "Mahazoarivo Atsimo"] },
+                { "name": "Tsivatrinikamo", "quartiers": ["Tsivatrinikamo"] },
+                { "name": "Ivohitra", "quartiers": ["Ivohitra Antsirabe"] },
+                { "name": "Tomboarivo", "quartiers": ["Tomboarivo"] },
+                { "name": "Ambalavato Sud", "quartiers": ["Ambalavato"] },
+                { "name": "Mahatsinjo", "quartiers": ["Mahatsinjo Antsirabe"] }
+              ]
+            }
+          ]
+        },
+        {
+          "code": "10202",
+          "name": "Antsirabe II",
+          "chefLieu": "Antsirabe II",
+          "latitude": -19.8100,
+          "longitude": 47.0800,
+          "communes": [
+            { "name": "Andranomanelatra", "type": "Rurale", "latitude": -19.7830, "longitude": 47.1000, "fokontany": [ { "name": "Andranomanelatra", "quartiers": ["Andranomanelatra RN7"] } ] },
+            { "name": "Belazao", "type": "Rurale", "latitude": -19.8950, "longitude": 46.9950, "fokontany": [ { "name": "Belazao", "quartiers": ["Belazao"] } ] },
+            { "name": "Manandona", "type": "Rurale", "latitude": -20.0600, "longitude": 47.0500, "fokontany": [ { "name": "Manandona", "quartiers": ["Manandona RN7"] } ] }
+          ]
+        },
+        {
+          "code": "10203",
+          "name": "Ambatolampy",
+          "chefLieu": "Ambatolampy",
+          "latitude": -19.3833,
+          "longitude": 47.4167,
+          "communes": [
+            { "name": "Ambatolampy", "type": "Urbaine", "latitude": -19.3833, "longitude": 47.4167, "fokontany": [ { "name": "Ambatolampy Centre", "quartiers": ["Ambatolampy RN7"] }, { "name": "Ambatomainty", "quartiers": ["Ambatomainty"] } ] },
+            { "name": "Behenjy", "type": "Rurale", "latitude": -19.2080, "longitude": 47.4880, "fokontany": [ { "name": "Behenjy", "quartiers": ["Behenjy RN7"] } ] },
+            { "name": "Tsiafajavona Ankaratra", "type": "Rurale", "latitude": -19.3500, "longitude": 47.2500, "fokontany": [ { "name": "Ankaratra", "quartiers": ["Ankaratra"] } ] }
+          ]
+        },
+        {
+          "code": "10204",
+          "name": "Antanifotsy",
+          "chefLieu": "Antanifotsy",
+          "latitude": -19.6500,
+          "longitude": 47.3167,
+          "communes": [
+            { "name": "Antanifotsy", "type": "Rurale", "latitude": -19.6500, "longitude": 47.3167, "fokontany": [ { "name": "Antanifotsy Centre", "quartiers": ["Antanifotsy"] } ] },
+            { "name": "Ambohimandroso", "type": "Rurale", "latitude": -19.5200, "longitude": 47.4000, "fokontany": [ { "name": "Ambohimandroso", "quartiers": ["Ambohimandroso"] } ] }
+          ]
+        },
+        {
+          "code": "10205",
+          "name": "Betafo",
+          "chefLieu": "Betafo",
+          "latitude": -19.8333,
+          "longitude": 46.8500,
+          "communes": [
+            { "name": "Betafo", "type": "Urbaine", "latitude": -19.8333, "longitude": 46.8500, "fokontany": [ { "name": "Betafo Centre", "quartiers": ["Betafo Thermes"] } ] },
+            { "name": "Tritriva", "type": "Rurale", "latitude": -19.9300, "longitude": 46.9200, "fokontany": [ { "name": "Tritriva", "quartiers": ["Lac Tritriva"] } ] }
+          ]
+        },
+        {
+          "code": "10206",
+          "name": "Faratsiho",
+          "chefLieu": "Faratsiho",
+          "latitude": -19.4000,
+          "longitude": 46.9500,
+          "communes": [
+            { "name": "Faratsiho", "type": "Rurale", "latitude": -19.4000, "longitude": 46.9500, "fokontany": [ { "name": "Faratsiho Centre", "quartiers": ["Faratsiho"] } ] },
+            { "name": "Miandrarivo", "type": "Rurale", "latitude": -19.4700, "longitude": 46.8800, "fokontany": [ { "name": "Miandrarivo", "quartiers": ["Miandrarivo"] } ] }
+          ]
+        },
+        {
+          "code": "10207",
+          "name": "Mandoto",
+          "chefLieu": "Mandoto",
+          "latitude": -19.5667,
+          "longitude": 46.2833,
+          "communes": [
+            { "name": "Mandoto", "type": "Rurale", "latitude": -19.5667, "longitude": 46.2833, "fokontany": [ { "name": "Mandoto Centre", "quartiers": ["Mandoto RN34"] } ] },
+            { "name": "Ankazomiriotra", "type": "Rurale", "latitude": -19.6500, "longitude": 46.5600, "fokontany": [ { "name": "Ankazomiriotra", "quartiers": ["Ankazomiriotra"] } ] }
+          ]
+        }
+      ]
+    },
+    {
+      "code": "MG-13",
+      "name": "Itasy",
+      "province": "Antananarivo",
+      "chefLieu": "Miarinarivo",
+      "latitude": -18.9580,
+      "longitude": 46.9050,
+      "districts": [
+        {
+          "code": "10301",
+          "name": "Miarinarivo",
+          "chefLieu": "Miarinarivo",
+          "latitude": -18.9580,
+          "longitude": 46.9050,
+          "communes": [
+            { "name": "Miarinarivo", "type": "Urbaine", "latitude": -18.9580, "longitude": 46.9050, "fokontany": [ { "name": "Miarinarivo I", "quartiers": ["Miarinarivo Centre"] }, { "name": "Miarinarivo II", "quartiers": ["Miarinarivo Est"] } ] },
+            { "name": "Analavory", "type": "Rurale", "latitude": -18.9667, "longitude": 46.7167, "fokontany": [ { "name": "Analavory", "quartiers": ["Analavory Centre", "Analavory RN1"] } ] },
+            { "name": "Soamahamanina", "type": "Rurale", "latitude": -18.9150, "longitude": 47.0650, "fokontany": [ { "name": "Soamahamanina", "quartiers": ["Soamahamanina"] } ] }
+          ]
+        },
+        {
+          "code": "10302",
+          "name": "Arivonimamo",
+          "chefLieu": "Arivonimamo",
+          "latitude": -19.0167,
+          "longitude": 47.1833,
+          "communes": [
+            { "name": "Arivonimamo", "type": "Urbaine", "latitude": -19.0167, "longitude": 47.1833, "fokontany": [ { "name": "Arivonimamo I", "quartiers": ["Arivonimamo Centre"] } ] },
+            { "name": "Imerintsiatosika", "type": "Rurale", "latitude": -18.9800, "longitude": 47.3200, "fokontany": [ { "name": "Imerintsiatosika Centre", "quartiers": ["Bord RN1", "Imerintsiatosika Ville"] } ] },
+            { "name": "Amboanana", "type": "Rurale", "latitude": -19.1200, "longitude": 47.2400, "fokontany": [ { "name": "Amboanana", "quartiers": ["Amboanana"] } ] }
+          ]
+        },
+        {
+          "code": "10303",
+          "name": "Soavinandriana",
+          "chefLieu": "Soavinandriana",
+          "latitude": -19.1667,
+          "longitude": 46.7333,
+          "communes": [
+            { "name": "Soavinandriana", "type": "Rurale", "latitude": -19.1667, "longitude": 46.7333, "fokontany": [ { "name": "Soavinandriana Centre", "quartiers": ["Soavinandriana"] } ] },
+            { "name": "Ampefy", "type": "Rurale", "latitude": -19.0420, "longitude": 46.7330, "fokontany": [ { "name": "Ampefy", "quartiers": ["Lac Itasy", "Ampefy Centre"] } ] }
+          ]
+        }
+      ]
+    },
+    {
+      "code": "MG-14",
+      "name": "Bongolava",
+      "province": "Antananarivo",
+      "chefLieu": "Tsiroanomandidy",
+      "latitude": -18.7700,
+      "longitude": 46.0460,
+      "districts": [
+        {
+          "code": "10401",
+          "name": "Tsiroanomandidy",
+          "chefLieu": "Tsiroanomandidy",
+          "latitude": -18.7700,
+          "longitude": 46.0460,
+          "communes": [
+            { "name": "Tsiroanomandidy Ville", "type": "Urbaine", "latitude": -18.7700, "longitude": 46.0460, "fokontany": [ { "name": "Tsiroanomandidy Centre", "quartiers": ["Tsiroanomandidy RN1B"] }, { "name": "Androtra", "quartiers": ["Androtra"] } ] },
+            { "name": "Ankadinondry Sakay", "type": "Rurale", "latitude": -18.7800, "longitude": 46.5500, "fokontany": [ { "name": "Sakay", "quartiers": ["Babetville Sakay"] } ] },
+            { "name": "Belobaka", "type": "Rurale", "latitude": -18.7300, "longitude": 45.9500, "fokontany": [ { "name": "Belobaka", "quartiers": ["Belobaka"] } ] }
+          ]
+        },
+        {
+          "code": "10402",
+          "name": "Fenoarivobe",
+          "chefLieu": "Fenoarivobe",
+          "latitude": -18.4500,
+          "longitude": 46.5667,
+          "communes": [
+            { "name": "Fenoarivobe", "type": "Rurale", "latitude": -18.4500, "longitude": 46.5667, "fokontany": [ { "name": "Fenoarivobe Centre", "quartiers": ["Fenoarivobe"] } ] },
+            { "name": "Ambararatabe", "type": "Rurale", "latitude": -18.3000, "longitude": 46.4000, "fokontany": [ { "name": "Ambararatabe", "quartiers": ["Ambararatabe"] } ] }
+          ]
+        }
+      ]
+    },
+    {
+      "code": "MG-71",
+      "name": "Diana",
+      "province": "Antsiranana",
+      "chefLieu": "Antsiranana",
+      "latitude": -12.2787,
+      "longitude": 49.2917,
+      "districts": [
+        {
+          "code": "70101",
+          "name": "Antsiranana I",
+          "chefLieu": "Antsiranana",
+          "latitude": -12.2787,
+          "longitude": 49.2917,
+          "communes": [
+            {
+              "name": "Antsiranana I",
+              "type": "Urbaine",
+              "latitude": -12.2787,
+              "longitude": 49.2917,
+              "fokontany": [
+                { "name": "Place Kabary", "quartiers": ["Place Kabary Centre", "Rue Colbert"] },
+                { "name": "Grand Pavois", "quartiers": ["Grand Pavois", "Corniche Diego"] },
+                { "name": "Tanambao Nord", "quartiers": ["Tanambao Nord"] },
+                { "name": "Lazaret Nord", "quartiers": ["Lazaret"] },
+                { "name": "Scama", "quartiers": ["Cité Scama"] },
+                { "name": "Cité Ouvrière", "quartiers": ["Cité Ouvrière"] },
+                { "name": "Mahatsinjo Diego", "quartiers": ["Mahatsinjo"] }
+              ]
+            }
+          ]
+        },
+        {
+          "code": "70102",
+          "name": "Antsiranana II",
+          "chefLieu": "Antsiranana II",
+          "latitude": -12.3500,
+          "longitude": 49.3300,
+          "communes": [
+            { "name": "Ramena", "type": "Rurale", "latitude": -12.2440, "longitude": 49.3480, "fokontany": [ { "name": "Ramena Plage", "quartiers": ["Baie de Ramena", "Ramena Village"] } ] },
+            { "name": "Sakaramy", "type": "Rurale", "latitude": -12.4400, "longitude": 49.2300, "fokontany": [ { "name": "Sakaramy", "quartiers": ["Sakaramy"] } ] },
+            { "name": "Joffreville", "type": "Rurale", "latitude": -12.4950, "longitude": 49.2050, "fokontany": [ { "name": "Ambohitra Joffreville", "quartiers": ["Joffreville"] } ] },
+            { "name": "Anivorano Nord", "type": "Rurale", "latitude": -12.7330, "longitude": 49.2330, "fokontany": [ { "name": "Anivorano Nord", "quartiers": ["Anivorano RN6"] } ] }
+          ]
+        },
+        {
+          "code": "70103",
+          "name": "Ambanja",
+          "chefLieu": "Ambanja",
+          "latitude": -13.6833,
+          "longitude": 48.4500,
+          "communes": [
+            { "name": "Ambanja", "type": "Urbaine", "latitude": -13.6833, "longitude": 48.4500, "fokontany": [ { "name": "Ambanja Centre", "quartiers": ["Ambanja RN6"] }, { "name": "Ankify", "quartiers": ["Port Ankify"] } ] },
+            { "name": "Bemanevika", "type": "Rurale", "latitude": -13.7500, "longitude": 48.5500, "fokontany": [ { "name": "Bemanevika", "quartiers": ["Bemanevika"] } ] }
+          ]
+        },
+        {
+          "code": "70104",
+          "name": "Ambilobe",
+          "chefLieu": "Ambilobe",
+          "latitude": -13.2000,
+          "longitude": 49.0500,
+          "communes": [
+            { "name": "Ambilobe", "type": "Urbaine", "latitude": -13.2000, "longitude": 49.0500, "fokontany": [ { "name": "Ambilobe Centre", "quartiers": ["Ambilobe RN6"] }, { "name": "Matsoborilava", "quartiers": ["Matsoborilava"] } ] },
+            { "name": "Beramanja", "type": "Rurale", "latitude": -13.3800, "longitude": 48.8800, "fokontany": [ { "name": "Beramanja", "quartiers": ["Beramanja"] } ] },
+            { "name": "Sirama", "type": "Rurale", "latitude": -13.1400, "longitude": 48.9200, "fokontany": [ { "name": "Ambilobe Sirama", "quartiers": ["Sirama"] } ] }
+          ]
+        },
+        {
+          "code": "70105",
+          "name": "Nosy Be",
+          "chefLieu": "Hell-Ville (Andoany)",
+          "latitude": -13.4020,
+          "longitude": 48.2710,
+          "communes": [
+            {
+              "name": "Nosy Be",
+              "type": "Urbaine",
+              "latitude": -13.4020,
+              "longitude": 48.2710,
+              "fokontany": [
+                { "name": "Hell-Ville", "quartiers": ["Andoany Centre", "Camp Vert", "La Batterie"] },
+                { "name": "Ambatoloaka", "quartiers": ["Baie d'Ambatoloaka", "Madirokely"] },
+                { "name": "Dzamandzar", "quartiers": ["Dzamandzar Centre"] },
+                { "name": "Andilana", "quartiers": ["Plage d'Andilana"] },
+                { "name": "Ambanoro", "quartiers": ["Marodoka", "Ambanoro"] },
+                { "name": "Lokobe", "quartiers": ["Ambatozavavy"] }
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "code": "MG-72",
+      "name": "Sava",
+      "province": "Antsiranana",
+      "chefLieu": "Sambava",
+      "latitude": -14.2667,
+      "longitude": 50.1667,
+      "districts": [
+        {
+          "code": "70201",
+          "name": "Sambava",
+          "chefLieu": "Sambava",
+          "latitude": -14.2667,
+          "longitude": 50.1667,
+          "communes": [
+            {
+              "name": "Sambava",
+              "type": "Urbaine",
+              "latitude": -14.2667,
+              "longitude": 50.1667,
+              "fokontany": [
+                { "name": "Sambava Centre", "quartiers": ["Sambava Centre", "Avenue de la Plage"] },
+                { "name": "Ambodisatrana I", "quartiers": ["Ambodisatrana"] },
+                { "name": "Antanifotsy Sambava", "quartiers": ["Antanifotsy"] },
+                { "name": "Besopaka", "quartiers": ["Besopaka"] },
+                { "name": "Menagisy", "quartiers": ["Menagisy"] }
+              ]
+            },
+            { "name": "Bemanevika Sambava", "type": "Rurale", "latitude": -14.1500, "longitude": 49.9800, "fokontany": [ { "name": "Bemanevika", "quartiers": ["Bemanevika"] } ] }
+          ]
+        },
+        {
+          "code": "70202",
+          "name": "Antalaha",
+          "chefLieu": "Antalaha",
+          "latitude": -14.9000,
+          "longitude": 50.2833,
+          "communes": [
+            { "name": "Antalaha", "type": "Urbaine", "latitude": -14.9000, "longitude": 50.2833, "fokontany": [ { "name": "Antalaha Centre", "quartiers": ["Antalaha Plage"] }, { "name": "Ankoalabe", "quartiers": ["Ankoalabe"] } ] },
+            { "name": "Cap Est", "type": "Rurale", "latitude": -15.2500, "longitude": 50.4500, "fokontany": [ { "name": "Cap Est", "quartiers": ["Ambohitralanana"] } ] }
+          ]
+        },
+        {
+          "code": "70203",
+          "name": "Vohémar",
+          "chefLieu": "Vohémar",
+          "latitude": -13.3500,
+          "longitude": 50.0000,
+          "communes": [
+            { "name": "Vohémar", "type": "Urbaine", "latitude": -13.3500, "longitude": 50.0000, "fokontany": [ { "name": "Iharana Centre", "quartiers": ["Vohémar Port"] } ] },
+            { "name": "Ampanefena", "type": "Rurale", "latitude": -13.9000, "longitude": 49.9500, "fokontany": [ { "name": "Ampanefena", "quartiers": ["Ampanefena"] } ] }
+          ]
+        },
+        {
+          "code": "70204",
+          "name": "Andapa",
+          "chefLieu": "Andapa",
+          "latitude": -14.6500,
+          "longitude": 49.6500,
+          "communes": [
+            { "name": "Andapa", "type": "Urbaine", "latitude": -14.6500, "longitude": 49.6500, "fokontany": [ { "name": "Andapa Centre", "quartiers": ["Cuvette d'Andapa"] } ] },
+            { "name": "Doany", "type": "Rurale", "latitude": -14.3700, "longitude": 49.5100, "fokontany": [ { "name": "Doany", "quartiers": ["Doany"] } ] }
+          ]
+        }
+      ]
+    },
+    {
+      "code": "MG-31",
+      "name": "Atsinanana",
+      "province": "Toamasina",
+      "chefLieu": "Toamasina",
+      "latitude": -18.1492,
+      "longitude": 49.4023,
+      "districts": [
+        {
+          "code": "30101",
+          "name": "Toamasina I",
+          "chefLieu": "Toamasina",
+          "latitude": -18.1492,
+          "longitude": 49.4023,
+          "communes": [
+            {
+              "name": "Toamasina I",
+              "type": "Urbaine",
+              "latitude": -18.1492,
+              "longitude": 49.4023,
+              "fokontany": [
+                { "name": "Tanambao V", "quartiers": ["Boulevard des Dames", "Tanambao V Centre"] },
+                { "name": "Bazarikely", "quartiers": ["Bazarikely Centre", "Boulevard Ratsimilaho"] },
+                { "name": "Salazamay", "quartiers": ["Salazamay Nord", "Salazamay Sud"] },
+                { "name": "Morarano Toamasina", "quartiers": ["Morarano"] },
+                { "name": "Mangarano I", "quartiers": ["Mangarano"] },
+                { "name": "Ankirihiry", "quartiers": ["Ankirihiry"] },
+                { "name": "Bazar Be", "quartiers": ["Boulevard Joffre", "Port Toamasina"] }
+              ]
+            }
+          ]
+        },
+        {
+          "code": "30102",
+          "name": "Toamasina II",
+          "chefLieu": "Toamasina II",
+          "latitude": -18.0800,
+          "longitude": 49.3000,
+          "communes": [
+            { "name": "Fanandrana", "type": "Rurale", "latitude": -18.2330, "longitude": 49.2500, "fokontany": [ { "name": "Fanandrana", "quartiers": ["Fanandrana RN2"] } ] },
+            { "name": "Foulpointe (Mahavelona)", "type": "Rurale", "latitude": -17.6833, "longitude": 49.5167, "fokontany": [ { "name": "Mahavelona Foulpointe", "quartiers": ["Plage de Foulpointe", "Fort Manda"] } ] },
+            { "name": "Ambodilazana", "type": "Rurale", "latitude": -18.1200, "longitude": 49.2100, "fokontany": [ { "name": "Ambodilazana", "quartiers": ["Ambodilazana"] } ] },
+            { "name": "Antetezambaro", "type": "Rurale", "latitude": -17.9500, "longitude": 49.3500, "fokontany": [ { "name": "Antetezambaro", "quartiers": ["Antetezambaro"] } ] }
+          ]
+        },
+        {
+          "code": "30103",
+          "name": "Vohibinany (Brickaville)",
+          "chefLieu": "Brickaville",
+          "latitude": -18.8167,
+          "longitude": 49.0667,
+          "communes": [
+            { "name": "Brickaville (Vohibinany)", "type": "Rurale", "latitude": -18.8167, "longitude": 49.0667, "fokontany": [ { "name": "Vohibinany Centre", "quartiers": ["Brickaville RN2"] } ] },
+            { "name": "Ranomafana Est", "type": "Rurale", "latitude": -18.9500, "longitude": 48.8800, "fokontany": [ { "name": "Ranomafana Est", "quartiers": ["Ranomafana Est"] } ] }
+          ]
+        },
+        {
+          "code": "30104",
+          "name": "Vatomandry",
+          "chefLieu": "Vatomandry",
+          "latitude": -19.3333,
+          "longitude": 48.9833,
+          "communes": [
+            { "name": "Vatomandry", "type": "Urbaine", "latitude": -19.3333, "longitude": 48.9833, "fokontany": [ { "name": "Vatomandry Centre", "quartiers": ["Vatomandry Bord de Mer"] } ] },
+            { "name": "Ilaka Est", "type": "Rurale", "latitude": -19.5500, "longitude": 48.8800, "fokontany": [ { "name": "Ilaka Est", "quartiers": ["Ilaka Est"] } ] }
+          ]
+        },
+        {
+          "code": "30105",
+          "name": "Mahanoro",
+          "chefLieu": "Mahanoro",
+          "latitude": -19.9000,
+          "longitude": 48.8000,
+          "communes": [
+            { "name": "Mahanoro", "type": "Urbaine", "latitude": -19.9000, "longitude": 48.8000, "fokontany": [ { "name": "Mahanoro Centre", "quartiers": ["Mahanoro Port"] } ] },
+            { "name": "Masomeloka", "type": "Rurale", "latitude": -20.2200, "longitude": 48.6800, "fokontany": [ { "name": "Masomeloka", "quartiers": ["Masomeloka"] } ] }
+          ]
+        },
+        {
+          "code": "30106",
+          "name": "Marolambo",
+          "chefLieu": "Marolambo",
+          "latitude": -20.0500,
+          "longitude": 48.1167,
+          "communes": [
+            { "name": "Marolambo", "type": "Rurale", "latitude": -20.0500, "longitude": 48.1167, "fokontany": [ { "name": "Marolambo Centre", "quartiers": ["Marolambo"] } ] }
+          ]
+        },
+        {
+          "code": "30107",
+          "name": "Antanambao Manampotsy",
+          "chefLieu": "Antanambao Manampotsy",
+          "latitude": -19.5333,
+          "longitude": 48.3500,
+          "communes": [
+            { "name": "Antanambao Manampotsy", "type": "Rurale", "latitude": -19.5333, "longitude": 48.3500, "fokontany": [ { "name": "Antanambao Centre", "quartiers": ["Antanambao Manampotsy"] } ] }
+          ]
+        }
+      ]
+    },
+    {
+      "code": "MG-32",
+      "name": "Alaotra-Mangoro",
+      "province": "Toamasina",
+      "chefLieu": "Ambatondrazaka",
+      "latitude": -17.8333,
+      "longitude": 48.4167,
+      "districts": [
+        {
+          "code": "30201",
+          "name": "Ambatondrazaka",
+          "chefLieu": "Ambatondrazaka",
+          "latitude": -17.8333,
+          "longitude": 48.4167,
+          "communes": [
+            {
+              "name": "Ambatondrazaka",
+              "type": "Urbaine",
+              "latitude": -17.8333,
+              "longitude": 48.4167,
+              "fokontany": [
+                { "name": "Ambatondrazaka Centre", "quartiers": ["Avaradrova", "Madiotsifafana"] },
+                { "name": "Antanifotsy Alaotra", "quartiers": ["Antanifotsy"] },
+                { "name": "Ambohitsilaozana", "quartiers": ["Ambohitsilaozana"] }
+              ]
+            },
+            { "name": "Imerimandroso Alaotra", "type": "Rurale", "latitude": -17.4200, "longitude": 48.5800, "fokontany": [ { "name": "Imerimandroso", "quartiers": ["Lac Alaotra Est"] } ] }
+          ]
+        },
+        {
+          "code": "30202",
+          "name": "Moramanga",
+          "chefLieu": "Moramanga",
+          "latitude": -18.9500,
+          "longitude": 48.2333,
+          "communes": [
+            {
+              "name": "Moramanga",
+              "type": "Urbaine",
+              "latitude": -18.9500,
+              "longitude": 48.2333,
+              "fokontany": [
+                { "name": "Moramanga Ville", "quartiers": ["Moramanga RN2", "Camp des Mariés"] },
+                { "name": "Tsiazompody", "quartiers": ["Tsiazompody"] },
+                { "name": "Ambarilava", "quartiers": ["Ambarilava"] }
+              ]
+            },
+            { "name": "Andasibe", "type": "Rurale", "latitude": -18.9333, "longitude": 48.4167, "fokontany": [ { "name": "Andasibe", "quartiers": ["Parc Andasibe", "Andasibe Gare"] } ] },
+            { "name": "Beforona", "type": "Rurale", "latitude": -18.8800, "longitude": 48.5800, "fokontany": [ { "name": "Beforona", "quartiers": ["Beforona RN2"] } ] }
+          ]
+        },
+        {
+          "code": "30203",
+          "name": "Amparafaravola",
+          "chefLieu": "Amparafaravola",
+          "latitude": -17.5833,
+          "longitude": 48.2167,
+          "communes": [
+            { "name": "Amparafaravola", "type": "Rurale", "latitude": -17.5833, "longitude": 48.2167, "fokontany": [ { "name": "Amparafaravola Centre", "quartiers": ["Amparafaravola"] } ] },
+            { "name": "Ambohitrarivo", "type": "Rurale", "latitude": -17.7500, "longitude": 48.2500, "fokontany": [ { "name": "Ambohitrarivo", "quartiers": ["Ambohitrarivo"] } ] }
+          ]
+        },
+        {
+          "code": "30204",
+          "name": "Andilamena",
+          "chefLieu": "Andilamena",
+          "latitude": -17.0167,
+          "longitude": 48.5833,
+          "communes": [
+            { "name": "Andilamena", "type": "Rurale", "latitude": -17.0167, "longitude": 48.5833, "fokontany": [ { "name": "Andilamena Centre", "quartiers": ["Andilamena"] } ] }
+          ]
+        },
+        {
+          "code": "30205",
+          "name": "Anosibe An'ala",
+          "chefLieu": "Anosibe An'ala",
+          "latitude": -19.4333,
+          "longitude": 48.2000,
+          "communes": [
+            { "name": "Anosibe An'ala", "type": "Rurale", "latitude": -19.4333, "longitude": 48.2000, "fokontany": [ { "name": "Anosibe An'ala Centre", "quartiers": ["Anosibe An'ala"] } ] }
+          ]
+        }
+      ]
+    },
+    {
+      "code": "MG-33",
+      "name": "Analanjirofo",
+      "province": "Toamasina",
+      "chefLieu": "Fenoarivo Atsinanana",
+      "latitude": -17.3667,
+      "longitude": 49.4167,
+      "districts": [
+        {
+          "code": "30301",
+          "name": "Fenoarivo Atsinanana",
+          "chefLieu": "Fenoarivo Atsinanana",
+          "latitude": -17.3667,
+          "longitude": 49.4167,
+          "communes": [
+            { "name": "Fenoarivo Atsinanana", "type": "Urbaine", "latitude": -17.3667, "longitude": 49.4167, "fokontany": [ { "name": "Fenoarivo Centre", "quartiers": ["Fénérive-Est Centre", "Sahavola"] } ] },
+            { "name": "Mahambo", "type": "Rurale", "latitude": -17.4833, "longitude": 49.4667, "fokontany": [ { "name": "Mahambo Plage", "quartiers": ["Mahambo"] } ] },
+            { "name": "Ampasina Maningory", "type": "Rurale", "latitude": -17.2000, "longitude": 49.4500, "fokontany": [ { "name": "Ampasina Maningory", "quartiers": ["Ampasina"] } ] }
+          ]
+        },
+        {
+          "code": "30302",
+          "name": "Nosy Boraha (Sainte-Marie)",
+          "chefLieu": "Ambodifotatra",
+          "latitude": -17.0000,
+          "longitude": 49.8500,
+          "communes": [
+            {
+              "name": "Sainte-Marie (Nosy Boraha)",
+              "type": "Urbaine",
+              "latitude": -17.0000,
+              "longitude": 49.8500,
+              "fokontany": [
+                { "name": "Ambodifotatra", "quartiers": ["Ambodifotatra Centre", "Îlot Madame"] },
+                { "name": "Ambatoroa", "quartiers": ["Ambatoroa"] },
+                { "name": "Loukintsy", "quartiers": ["Ankarena"] }
+              ]
+            }
+          ]
+        },
+        {
+          "code": "30303",
+          "name": "Soanierana Ivongo",
+          "chefLieu": "Soanierana Ivongo",
+          "latitude": -16.9167,
+          "longitude": 49.5833,
+          "communes": [
+            { "name": "Soanierana Ivongo", "type": "Rurale", "latitude": -16.9167, "longitude": 49.5833, "fokontany": [ { "name": "Soanierana Ivongo Centre", "quartiers": ["Port Soanierana"] } ] }
+          ]
+        },
+        {
+          "code": "30304",
+          "name": "Vavatenina",
+          "chefLieu": "Vavatenina",
+          "latitude": -17.4667,
+          "longitude": 49.2000,
+          "communes": [
+            { "name": "Vavatenina", "type": "Rurale", "latitude": -17.4667, "longitude": 49.2000, "fokontany": [ { "name": "Vavatenina Centre", "quartiers": ["Vavatenina"] } ] }
+          ]
+        }
+      ]
+    },
+    {
+      "code": "MG-34",
+      "name": "Ambatosoa",
+      "province": "Toamasina",
+      "chefLieu": "Maroantsetra",
+      "latitude": -15.4333,
+      "longitude": 49.7333,
+      "districts": [
+        {
+          "code": "30401",
+          "name": "Maroantsetra",
+          "chefLieu": "Maroantsetra",
+          "latitude": -15.4333,
+          "longitude": 49.7333,
+          "communes": [
+            {
+              "name": "Maroantsetra",
+              "type": "Urbaine",
+              "latitude": -15.4333,
+              "longitude": 49.7333,
+              "fokontany": [
+                { "name": "Maroantsetra Centre", "quartiers": ["Ambodivoanio Maroantsetra", "Baie d'Antongil"] },
+                { "name": "Ankiakabe", "quartiers": ["Ankiakabe"] }
+              ]
+            },
+            { "name": "Ambinanitelo", "type": "Rurale", "latitude": -15.3200, "longitude": 49.5500, "fokontany": [ { "name": "Ambinanitelo", "quartiers": ["Ambinanitelo"] } ] }
+          ]
+        },
+        {
+          "code": "30402",
+          "name": "Mananara Avaratra",
+          "chefLieu": "Mananara Avaratra",
+          "latitude": -16.1667,
+          "longitude": 49.7667,
+          "communes": [
+            {
+              "name": "Mananara Avaratra",
+              "type": "Urbaine",
+              "latitude": -16.1667,
+              "longitude": 49.7667,
+              "fokontany": [
+                { "name": "Mananara Nord Centre", "quartiers": ["Mananara Port", "Analanampotsy"] }
+              ]
+            },
+            { "name": "Antanambe", "type": "Rurale", "latitude": -16.4300, "longitude": 49.8500, "fokontany": [ { "name": "Antanambe", "quartiers": ["Antanambe"] } ] }
+          ]
+        }
+      ]
+    },
+    {
+      "code": "MG-41",
+      "name": "Boeny",
+      "province": "Mahajanga",
+      "chefLieu": "Mahajanga",
+      "latitude": -15.7167,
+      "longitude": 46.3167,
+      "districts": [
+        {
+          "code": "40101",
+          "name": "Mahajanga I",
+          "chefLieu": "Mahajanga",
+          "latitude": -15.7167,
+          "longitude": 46.3167,
+          "communes": [
+            {
+              "name": "Mahajanga I",
+              "type": "Urbaine",
+              "latitude": -15.7167,
+              "longitude": 46.3167,
+              "fokontany": [
+                { "name": "Mahajanga Be", "quartiers": ["La Corniche", "Bord de la Mer"] },
+                { "name": "Mahabibo", "quartiers": ["Mahabibo Centre", "Mahabibo Kely"] },
+                { "name": "Mangarivotra", "quartiers": ["Mangarivotra"] },
+                { "name": "Tsaramandroso", "quartiers": ["Tsaramandroso Ambony", "Tsaramandroso Ambany"] },
+                { "name": "Amborovy", "quartiers": ["Plage d'Amborovy", "Petite Plage"] },
+                { "name": "Marovato", "quartiers": ["Marovato Abattoir"] },
+                { "name": "Aranta", "quartiers": ["Aranta"] }
+              ]
+            }
+          ]
+        },
+        {
+          "code": "40102",
+          "name": "Mahajanga II",
+          "chefLieu": "Mahajanga II",
+          "latitude": -15.6500,
+          "longitude": 46.4500,
+          "communes": [
+            { "name": "Belobaka Boeny", "type": "Rurale", "latitude": -15.6600, "longitude": 46.4200, "fokontany": [ { "name": "Belobaka", "quartiers": ["Belobaka RN4"] } ] },
+            { "name": "Boanamary", "type": "Rurale", "latitude": -15.8300, "longitude": 46.3400, "fokontany": [ { "name": "Boanamary", "quartiers": ["Boanamary"] } ] }
+          ]
+        },
+        {
+          "code": "40103",
+          "name": "Marovoay",
+          "chefLieu": "Marovoay",
+          "latitude": -16.1167,
+          "longitude": 46.6333,
+          "communes": [
+            { "name": "Marovoay Ville", "type": "Urbaine", "latitude": -16.1167, "longitude": 46.6333, "fokontany": [ { "name": "Marovoay Centre", "quartiers": ["Marovoay"] } ] },
+            { "name": "Tsaramandroso Marovoay", "type": "Rurale", "latitude": -16.2500, "longitude": 46.9000, "fokontany": [ { "name": "Tsaramandroso", "quartiers": ["Ankarafantsika"] } ] }
+          ]
+        },
+        {
+          "code": "40104",
+          "name": "Ambato-Boeny",
+          "chefLieu": "Ambato-Boeny",
+          "latitude": -16.4667,
+          "longitude": 46.7167,
+          "communes": [
+            { "name": "Ambato-Boeny", "type": "Rurale", "latitude": -16.4667, "longitude": 46.7167, "fokontany": [ { "name": "Ambato-Boeny Centre", "quartiers": ["Ambato-Boeny RN4"] } ] }
+          ]
+        },
+        {
+          "code": "40105",
+          "name": "Mitsinjo",
+          "chefLieu": "Mitsinjo",
+          "latitude": -15.9833,
+          "longitude": 45.8667,
+          "communes": [
+            { "name": "Mitsinjo", "type": "Rurale", "latitude": -15.9833, "longitude": 45.8667, "fokontany": [ { "name": "Mitsinjo Centre", "quartiers": ["Mitsinjo"] } ] },
+            { "name": "Katsepy", "type": "Rurale", "latitude": -15.7667, "longitude": 46.2500, "fokontany": [ { "name": "Katsepy", "quartiers": ["Phare de Katsepy", "Cirque Bleu"] } ] }
+          ]
+        },
+        {
+          "code": "40106",
+          "name": "Soalala",
+          "chefLieu": "Soalala",
+          "latitude": -16.1000,
+          "longitude": 45.3333,
+          "communes": [
+            { "name": "Soalala", "type": "Rurale", "latitude": -16.1000, "longitude": 45.3333, "fokontany": [ { "name": "Soalala Centre", "quartiers": ["Baie de Baly"] } ] }
+          ]
+        }
+      ]
+    },
+    {
+      "code": "MG-42",
+      "name": "Sofia",
+      "province": "Mahajanga",
+      "chefLieu": "Antsohihy",
+      "latitude": -14.8796,
+      "longitude": 47.9875,
+      "districts": [
+        { "code": "40201", "name": "Antsohihy", "chefLieu": "Antsohihy", "latitude": -14.8796, "longitude": 47.9875, "communes": [ { "name": "Antsohihy", "type": "Urbaine", "latitude": -14.8796, "longitude": 47.9875, "fokontany": [ { "name": "Antsohihy Centre", "quartiers": ["Antsohihy Ville", "Ambodimadiro"] } ] } ] },
+        { "code": "40202", "name": "Analalava", "chefLieu": "Analalava", "latitude": -14.6333, "longitude": 47.7500, "communes": [ { "name": "Analalava", "type": "Rurale", "latitude": -14.6333, "longitude": 47.7500, "fokontany": [ { "name": "Analalava Centre", "quartiers": ["Analalava"] } ] } ] },
+        { "code": "40203", "name": "Bealanana", "chefLieu": "Bealanana", "latitude": -14.5500, "longitude": 48.7333, "communes": [ { "name": "Bealanana", "type": "Rurale", "latitude": -14.5500, "longitude": 48.7333, "fokontany": [ { "name": "Bealanana Centre", "quartiers": ["Bealanana"] } ] } ] },
+        { "code": "40204", "name": "Befandriana-Nord", "chefLieu": "Befandriana-Nord", "latitude": -15.2667, "longitude": 48.5333, "communes": [ { "name": "Befandriana-Nord", "type": "Rurale", "latitude": -15.2667, "longitude": 48.5333, "fokontany": [ { "name": "Befandriana Nord Centre", "quartiers": ["Befandriana Nord"] } ] } ] },
+        { "code": "40205", "name": "Boriziny (Port-Bergé)", "chefLieu": "Boriziny", "latitude": -15.5667, "longitude": 47.6667, "communes": [ { "name": "Boriziny-Vaovao (Port-Bergé)", "type": "Urbaine", "latitude": -15.5667, "longitude": 47.6667, "fokontany": [ { "name": "Boriziny Centre", "quartiers": ["Port-Bergé RN6"] } ] } ] },
+        { "code": "40206", "name": "Mampikony", "chefLieu": "Mampikony", "latitude": -16.0833, "longitude": 47.6333, "communes": [ { "name": "Mampikony", "type": "Rurale", "latitude": -16.0833, "longitude": 47.6333, "fokontany": [ { "name": "Mampikony Centre", "quartiers": ["Mampikony RN6"] } ] } ] },
+        { "code": "40207", "name": "Mandritsara", "chefLieu": "Mandritsara", "latitude": -15.8333, "longitude": 48.8167, "communes": [ { "name": "Mandritsara", "type": "Urbaine", "latitude": -15.8333, "longitude": 48.8167, "fokontany": [ { "name": "Mandritsara Centre", "quartiers": ["Mandritsara"] } ] } ] }
+      ]
+    },
+    {
+      "code": "MG-43",
+      "name": "Betsiboka",
+      "province": "Mahajanga",
+      "chefLieu": "Maevatanana",
+      "latitude": -16.9500,
+      "longitude": 46.8333,
+      "districts": [
+        { "code": "40301", "name": "Maevatanana", "chefLieu": "Maevatanana", "latitude": -16.9500, "longitude": 46.8333, "communes": [ { "name": "Maevatanana I", "type": "Urbaine", "latitude": -16.9500, "longitude": 46.8333, "fokontany": [ { "name": "Maevatanana Centre", "quartiers": ["Maevatanana RN4"] } ] }, { "name": "Andriba", "type": "Rurale", "latitude": -17.6000, "longitude": 46.9167, "fokontany": [ { "name": "Andriba", "quartiers": ["Andriba"] } ] } ] },
+        { "code": "40302", "name": "Kandreho", "chefLieu": "Kandreho", "latitude": -17.4833, "longitude": 46.0833, "communes": [ { "name": "Kandreho", "type": "Rurale", "latitude": -17.4833, "longitude": 46.0833, "fokontany": [ { "name": "Kandreho Centre", "quartiers": ["Kandreho"] } ] } ] },
+        { "code": "40303", "name": "Tsaratanana", "chefLieu": "Tsaratanana", "latitude": -16.7970, "longitude": 47.6510, "communes": [ { "name": "Tsaratanana", "type": "Rurale", "latitude": -16.7970, "longitude": 47.6510, "fokontany": [ { "name": "Tsaratanana Centre", "quartiers": ["Tsaratanana"] } ] } ] }
+      ]
+    },
+    {
+      "code": "MG-44",
+      "name": "Melaky",
+      "province": "Mahajanga",
+      "chefLieu": "Maintirano",
+      "latitude": -18.0667,
+      "longitude": 44.0167,
+      "districts": [
+        { "code": "40401", "name": "Maintirano", "chefLieu": "Maintirano", "latitude": -18.0667, "longitude": 44.0167, "communes": [ { "name": "Maintirano", "type": "Urbaine", "latitude": -18.0667, "longitude": 44.0167, "fokontany": [ { "name": "Maintirano Centre", "quartiers": ["Maintirano Plage"] } ] } ] },
+        { "code": "40402", "name": "Ambatomainty", "chefLieu": "Ambatomainty", "latitude": -17.6833, "longitude": 45.6167, "communes": [ { "name": "Ambatomainty", "type": "Rurale", "latitude": -17.6833, "longitude": 45.6167, "fokontany": [ { "name": "Ambatomainty Centre", "quartiers": ["Ambatomainty"] } ] } ] },
+        { "code": "40403", "name": "Antsalova", "chefLieu": "Antsalova", "latitude": -18.6667, "longitude": 44.6167, "communes": [ { "name": "Antsalova", "type": "Rurale", "latitude": -18.6667, "longitude": 44.6167, "fokontany": [ { "name": "Antsalova Centre", "quartiers": ["Bekopaka Tsingy", "Antsalova"] } ] } ] },
+        { "code": "40404", "name": "Besalampy", "chefLieu": "Besalampy", "latitude": -16.7500, "longitude": 44.4833, "communes": [ { "name": "Besalampy", "type": "Rurale", "latitude": -16.7500, "longitude": 44.4833, "fokontany": [ { "name": "Besalampy Centre", "quartiers": ["Besalampy"] } ] } ] },
+        { "code": "40405", "name": "Morafenobe", "chefLieu": "Morafenobe", "latitude": -17.8167, "longitude": 44.9167, "communes": [ { "name": "Morafenobe", "type": "Rurale", "latitude": -17.8167, "longitude": 44.9167, "fokontany": [ { "name": "Morafenobe Centre", "quartiers": ["Morafenobe"] } ] } ] }
+      ]
+    },
+    {
+      "code": "MG-21",
+      "name": "Haute Matsiatra",
+      "province": "Fianarantsoa",
+      "chefLieu": "Fianarantsoa",
+      "latitude": -21.4536,
+      "longitude": 47.0858,
+      "districts": [
+        {
+          "code": "20101",
+          "name": "Fianarantsoa I",
+          "chefLieu": "Fianarantsoa",
+          "latitude": -21.4536,
+          "longitude": 47.0858,
+          "communes": [
+            {
+              "name": "Fianarantsoa I",
+              "type": "Urbaine",
+              "latitude": -21.4536,
+              "longitude": 47.0858,
+              "fokontany": [
+                { "name": "Rova Fianarantsoa", "quartiers": ["Tanàna Ambony", "Ambalapaiso"] },
+                { "name": "Antarandolo", "quartiers": ["Antarandolo Centre"] },
+                { "name": "Tambohobe", "quartiers": ["Tambohobe", "Avenue Philibert Tsiranana"] },
+                { "name": "Ambatomena", "quartiers": ["Ambatomena"] },
+                { "name": "Sahalava", "quartiers": ["Sahalava"] },
+                { "name": "Ankofafa Ambony", "quartiers": ["Ankofafa"] },
+                { "name": "Isaha", "quartiers": ["Isaha"] }
+              ]
+            }
+          ]
+        },
+        { "code": "20102", "name": "Ambalavao", "chefLieu": "Ambalavao", "latitude": -21.8333, "longitude": 46.9333, "communes": [ { "name": "Ambalavao Haute Matsiatra", "type": "Urbaine", "latitude": -21.8333, "longitude": 46.9333, "fokontany": [ { "name": "Ambalavao Centre", "quartiers": ["Ambalavao RN7"] } ] } ] },
+        { "code": "20103", "name": "Ambohimahasoa", "chefLieu": "Ambohimahasoa", "latitude": -21.1167, "longitude": 47.2167, "communes": [ { "name": "Ambohimahasoa", "type": "Urbaine", "latitude": -21.1167, "longitude": 47.2167, "fokontany": [ { "name": "Ambohimahasoa Centre", "quartiers": ["Ambohimahasoa RN7"] } ] } ] },
+        { "code": "20104", "name": "Ikalamavony", "chefLieu": "Ikalamavony", "latitude": -21.1500, "longitude": 46.5833, "communes": [ { "name": "Ikalamavony", "type": "Rurale", "latitude": -21.1500, "longitude": 46.5833, "fokontany": [ { "name": "Ikalamavony Centre", "quartiers": ["Ikalamavony"] } ] } ] },
+        { "code": "20105", "name": "Isandra", "chefLieu": "Isorana", "latitude": -21.4000, "longitude": 46.8833, "communes": [ { "name": "Isorana", "type": "Rurale", "latitude": -21.4000, "longitude": 46.8833, "fokontany": [ { "name": "Isorana", "quartiers": ["Isorana"] } ] } ] },
+        { "code": "20106", "name": "Lalangina", "chefLieu": "Alakamisy Ambohimaha", "latitude": -21.3500, "longitude": 47.1800, "communes": [ { "name": "Alakamisy Ambohimaha", "type": "Rurale", "latitude": -21.3500, "longitude": 47.1800, "fokontany": [ { "name": "Alakamisy Ambohimaha", "quartiers": ["Alakamisy Ambohimaha"] } ] }, { "name": "Andrainjato", "type": "Rurale", "latitude": -21.4700, "longitude": 47.1200, "fokontany": [ { "name": "Andrainjato", "quartiers": ["Campus Andrainjato"] } ] } ] },
+        { "code": "20107", "name": "Vohibato", "chefLieu": "Alakamisy Itenina", "latitude": -21.6500, "longitude": 47.1500, "communes": [ { "name": "Alakamisy Itenina", "type": "Rurale", "latitude": -21.6500, "longitude": 47.1500, "fokontany": [ { "name": "Alakamisy Itenina", "quartiers": ["Alakamisy Itenina"] } ] } ] }
+      ]
+    },
+    {
+      "code": "MG-22",
+      "name": "Amoron'i Mania",
+      "province": "Fianarantsoa",
+      "chefLieu": "Ambositra",
+      "latitude": -20.5303,
+      "longitude": 47.2433,
+      "districts": [
+        {
+          "code": "20201",
+          "name": "Ambositra",
+          "chefLieu": "Ambositra",
+          "latitude": -20.5303,
+          "longitude": 47.2433,
+          "communes": [
+            { "name": "Ambositra I", "type": "Urbaine", "latitude": -20.5303, "longitude": 47.2433, "fokontany": [ { "name": "Ambositra Centre", "quartiers": ["Ambositra RN7", "Alakamisy Ambositra"] } ] },
+            { "name": "Ivato Centre", "type": "Rurale", "latitude": -20.6167, "longitude": 47.1833, "fokontany": [ { "name": "Ivato Ambositra", "quartiers": ["Carrefour Ivato"] } ] }
+          ]
+        },
+        { "code": "20202", "name": "Ambatofinandrahana", "chefLieu": "Ambatofinandrahana", "latitude": -20.5500, "longitude": 46.8000, "communes": [ { "name": "Ambatofinandrahana", "type": "Rurale", "latitude": -20.5500, "longitude": 46.8000, "fokontany": [ { "name": "Ambatofinandrahana Centre", "quartiers": ["Ambatofinandrahana"] } ] } ] },
+        { "code": "20203", "name": "Fandriana", "chefLieu": "Fandriana", "latitude": -20.2333, "longitude": 47.3833, "communes": [ { "name": "Fandriana", "type": "Urbaine", "latitude": -20.2333, "longitude": 47.3833, "fokontany": [ { "name": "Fandriana Centre", "quartiers": ["Fandriana"] } ] } ] },
+        { "code": "20204", "name": "Manandriana", "chefLieu": "Ambovombe Afovoany", "latitude": -20.7333, "longitude": 47.0667, "communes": [ { "name": "Ambovombe Afovoany", "type": "Rurale", "latitude": -20.7333, "longitude": 47.0667, "fokontany": [ { "name": "Ambovombe Afovoany", "quartiers": ["Manandriana"] } ] } ] }
+      ]
+    },
+    {
+      "code": "MG-23",
+      "name": "Vatovavy",
+      "province": "Fianarantsoa",
+      "chefLieu": "Mananjary",
+      "latitude": -21.2303,
+      "longitude": 48.3417,
+      "districts": [
+        {
+          "code": "20301",
+          "name": "Mananjary",
+          "chefLieu": "Mananjary",
+          "latitude": -21.2303,
+          "longitude": 48.3417,
+          "communes": [
+            { "name": "Mananjary", "type": "Urbaine", "latitude": -21.2303, "longitude": 48.3417, "fokontany": [ { "name": "Mananjary Centre", "quartiers": ["Canal des Pangalanes", "Ankadirano"] }, { "name": "Ampasimandrevo", "quartiers": ["Ampasimandrevo"] } ] }
+          ]
+        },
+        {
+          "code": "20302",
+          "name": "Ifanadiana",
+          "chefLieu": "Ifanadiana",
+          "latitude": -21.3000,
+          "longitude": 47.6333,
+          "communes": [
+            { "name": "Ifanadiana", "type": "Rurale", "latitude": -21.3000, "longitude": 47.6333, "fokontany": [ { "name": "Ifanadiana Centre", "quartiers": ["Ifanadiana"] } ] },
+            { "name": "Ranomafana", "type": "Rurale", "latitude": -21.2600, "longitude": 47.4500, "fokontany": [ { "name": "Ranomafana Thermes", "quartiers": ["Parc Ranomafana"] } ] }
+          ]
+        },
+        {
+          "code": "20303",
+          "name": "Nosy Varika",
+          "chefLieu": "Nosy Varika",
+          "latitude": -20.5833,
+          "longitude": 48.5333,
+          "communes": [
+            { "name": "Nosy Varika", "type": "Rurale", "latitude": -20.5833, "longitude": 48.5333, "fokontany": [ { "name": "Nosy Varika Centre", "quartiers": ["Nosy Varika"] } ] }
+          ]
+        }
+      ]
+    },
+    {
+      "code": "MG-24",
+      "name": "Fitovinany",
+      "province": "Fianarantsoa",
+      "chefLieu": "Manakara",
+      "latitude": -22.1486,
+      "longitude": 48.0106,
+      "districts": [
+        {
+          "code": "20401",
+          "name": "Manakara",
+          "chefLieu": "Manakara",
+          "latitude": -22.1486,
+          "longitude": 48.0106,
+          "communes": [
+            { "name": "Manakara", "type": "Urbaine", "latitude": -22.1486, "longitude": 48.0106, "fokontany": [ { "name": "Manakara Be", "quartiers": ["Manakara Centre", "Trou du Canal"] }, { "name": "Tanambao Manakara", "quartiers": ["Tanambao"] } ] }
+          ]
+        },
+        { "code": "20402", "name": "Vohipeno", "chefLieu": "Vohipeno", "latitude": -22.3500, "longitude": 47.8333, "communes": [ { "name": "Vohipeno", "type": "Rurale", "latitude": -22.3500, "longitude": 47.8333, "fokontany": [ { "name": "Vohipeno Centre", "quartiers": ["Vohipeno"] } ] } ] },
+        { "code": "20403", "name": "Ikongo", "chefLieu": "Ikongo", "latitude": -21.8833, "longitude": 47.4333, "communes": [ { "name": "Ikongo", "type": "Rurale", "latitude": -21.8833, "longitude": 47.4333, "fokontany": [ { "name": "Ikongo Centre", "quartiers": ["Ikongo"] } ] } ] }
+      ]
+    },
+    {
+      "code": "MG-25",
+      "name": "Atsimo-Atsinanana",
+      "province": "Fianarantsoa",
+      "chefLieu": "Farafangana",
+      "latitude": -22.8222,
+      "longitude": 47.8261,
+      "districts": [
+        { "code": "20501", "name": "Farafangana", "chefLieu": "Farafangana", "latitude": -22.8222, "longitude": 47.8261, "communes": [ { "name": "Farafangana", "type": "Urbaine", "latitude": -22.8222, "longitude": 47.8261, "fokontany": [ { "name": "Farafangana Centre", "quartiers": ["Farafangana Bord de Mer", "Ambahibe"] } ] } ] },
+        { "code": "20502", "name": "Vangaindrano", "chefLieu": "Vangaindrano", "latitude": -23.3500, "longitude": 47.6000, "communes": [ { "name": "Vangaindrano", "type": "Urbaine", "latitude": -23.3500, "longitude": 47.6000, "fokontany": [ { "name": "Vangaindrano Centre", "quartiers": ["Vangaindrano"] } ] } ] },
+        { "code": "20503", "name": "Vondrozo", "chefLieu": "Vondrozo", "latitude": -22.8167, "longitude": 47.3167, "communes": [ { "name": "Vondrozo", "type": "Rurale", "latitude": -22.8167, "longitude": 47.3167, "fokontany": [ { "name": "Vondrozo Centre", "quartiers": ["Vondrozo"] } ] } ] },
+        { "code": "20504", "name": "Midongy du Sud", "chefLieu": "Midongy Atsimo", "latitude": -23.5833, "longitude": 47.0167, "communes": [ { "name": "Nosifeno (Midongy Atsimo)", "type": "Rurale", "latitude": -23.5833, "longitude": 47.0167, "fokontany": [ { "name": "Midongy Atsimo", "quartiers": ["Midongy"] } ] } ] },
+        { "code": "20505", "name": "Befotaka Atsimo", "chefLieu": "Befotaka", "latitude": -23.8167, "longitude": 46.9667, "communes": [ { "name": "Befotaka", "type": "Rurale", "latitude": -23.8167, "longitude": 46.9667, "fokontany": [ { "name": "Befotaka Centre", "quartiers": ["Befotaka"] } ] } ] }
+      ]
+    },
+    {
+      "code": "MG-26",
+      "name": "Ihorombe",
+      "province": "Fianarantsoa",
+      "chefLieu": "Ihosy",
+      "latitude": -22.4000,
+      "longitude": 46.1333,
+      "districts": [
+        { "code": "20601", "name": "Ihosy", "chefLieu": "Ihosy", "latitude": -22.4000, "longitude": 46.1333, "communes": [ { "name": "Ihosy", "type": "Urbaine", "latitude": -22.4000, "longitude": 46.1333, "fokontany": [ { "name": "Ihosy Centre", "quartiers": ["Ihosy RN7"] } ] }, { "name": "Ranohira", "type": "Rurale", "latitude": -22.5500, "longitude": 45.4167, "fokontany": [ { "name": "Ranohira", "quartiers": ["Isalo Ranohira"] } ] } ] },
+        { "code": "20602", "name": "Ivohibe", "chefLieu": "Ivohibe", "latitude": -22.4833, "longitude": 46.8833, "communes": [ { "name": "Ivohibe", "type": "Rurale", "latitude": -22.4833, "longitude": 46.8833, "fokontany": [ { "name": "Ivohibe Centre", "quartiers": ["Ivohibe"] } ] } ] },
+        { "code": "20603", "name": "Iakora", "chefLieu": "Iakora", "latitude": -23.1000, "longitude": 46.6333, "communes": [ { "name": "Iakora", "type": "Rurale", "latitude": -23.1000, "longitude": 46.6333, "fokontany": [ { "name": "Iakora Centre", "quartiers": ["Iakora"] } ] } ] }
+      ]
+    },
+    {
+      "code": "MG-51",
+      "name": "Atsimo-Andrefana",
+      "province": "Toliara",
+      "chefLieu": "Toliara",
+      "latitude": -23.3500,
+      "longitude": 43.6667,
+      "districts": [
+        {
+          "code": "50101",
+          "name": "Toliara I",
+          "chefLieu": "Toliara",
+          "latitude": -23.3500,
+          "longitude": 43.6667,
+          "communes": [
+            {
+              "name": "Toliara I",
+              "type": "Urbaine",
+              "latitude": -23.3500,
+              "longitude": 43.6667,
+              "fokontany": [
+                { "name": "Mahavatse I", "quartiers": ["Mahavatse Plage"] },
+                { "name": "Sanfily", "quartiers": ["Sanfily"] },
+                { "name": "Tsimenatse", "quartiers": ["Tsimenatse"] },
+                { "name": "Tanambao Toliara", "quartiers": ["Tanambao"] },
+                { "name": "Tsongobory", "quartiers": ["Tsongobory"] },
+                { "name": "Andaboly", "quartiers": ["Andaboly"] }
+              ]
+            }
+          ]
+        },
+        {
+          "code": "50102",
+          "name": "Toliara II",
+          "chefLieu": "Toliara II",
+          "latitude": -23.2200,
+          "longitude": 43.7500,
+          "communes": [
+            { "name": "Ifaty (Belalanda)", "type": "Rurale", "latitude": -23.1600, "longitude": 43.6200, "fokontany": [ { "name": "Ifaty Mangily", "quartiers": ["Plage d'Ifaty", "Mangily"] } ] },
+            { "name": "Saint-Augustin", "type": "Rurale", "latitude": -23.5450, "longitude": 43.7580, "fokontany": [ { "name": "Saint-Augustin", "quartiers": ["Baie de Saint-Augustin"] } ] },
+            { "name": "Anakao", "type": "Rurale", "latitude": -23.6667, "longitude": 43.6500, "fokontany": [ { "name": "Anakao Plage", "quartiers": ["Anakao"] } ] }
+          ]
+        },
+        { "code": "50103", "name": "Ampanihy Ouest", "chefLieu": "Ampanihy", "latitude": -24.7000, "longitude": 44.7500, "communes": [ { "name": "Ampanihy", "type": "Rurale", "latitude": -24.7000, "longitude": 44.7500, "fokontany": [ { "name": "Ampanihy Centre", "quartiers": ["Ampanihy"] } ] } ] },
+        { "code": "50104", "name": "Ankazoabo", "chefLieu": "Ankazoabo", "latitude": -22.2833, "longitude": 44.5167, "communes": [ { "name": "Ankazoabo", "type": "Rurale", "latitude": -22.2833, "longitude": 44.5167, "fokontany": [ { "name": "Ankazoabo Centre", "quartiers": ["Ankazoabo"] } ] } ] },
+        { "code": "50105", "name": "Benenitra", "chefLieu": "Benenitra", "latitude": -23.4500, "longitude": 45.0833, "communes": [ { "name": "Benenitra", "type": "Rurale", "latitude": -23.4500, "longitude": 45.0833, "fokontany": [ { "name": "Benenitra Centre", "quartiers": ["Benenitra"] } ] } ] },
+        { "code": "50106", "name": "Beroroha", "chefLieu": "Beroroha", "latitude": -21.6667, "longitude": 45.1667, "communes": [ { "name": "Beroroha", "type": "Rurale", "latitude": -21.6667, "longitude": 45.1667, "fokontany": [ { "name": "Beroroha Centre", "quartiers": ["Beroroha"] } ] } ] },
+        { "code": "50107", "name": "Betioky Atsimo", "chefLieu": "Betioky", "latitude": -23.7167, "longitude": 44.3833, "communes": [ { "name": "Betioky", "type": "Urbaine", "latitude": -23.7167, "longitude": 44.3833, "fokontany": [ { "name": "Betioky Centre", "quartiers": ["Betioky"] } ] } ] },
+        { "code": "50108", "name": "Morombe", "chefLieu": "Morombe", "latitude": -21.7333, "longitude": 43.3667, "communes": [ { "name": "Morombe", "type": "Urbaine", "latitude": -21.7333, "longitude": 43.3667, "fokontany": [ { "name": "Morombe Centre", "quartiers": ["Morombe Plage"] } ] } ] },
+        { "code": "50109", "name": "Sakaraha", "chefLieu": "Sakaraha", "latitude": -22.9000, "longitude": 44.5333, "communes": [ { "name": "Sakaraha", "type": "Rurale", "latitude": -22.9000, "longitude": 44.5333, "fokontany": [ { "name": "Sakaraha Centre", "quartiers": ["Sakaraha RN7"] } ] } ] }
+      ]
+    },
+    {
+      "code": "MG-52",
+      "name": "Androy",
+      "province": "Toliara",
+      "chefLieu": "Ambovombe",
+      "latitude": -25.1783,
+      "longitude": 46.0872,
+      "districts": [
+        { "code": "50201", "name": "Ambovombe-Androy", "chefLieu": "Ambovombe", "latitude": -25.1783, "longitude": 46.0872, "communes": [ { "name": "Ambovombe", "type": "Urbaine", "latitude": -25.1783, "longitude": 46.0872, "fokontany": [ { "name": "Ambovombe Centre", "quartiers": ["Ambovombe RN13"] } ] } ] },
+        { "code": "50202", "name": "Bekily", "chefLieu": "Bekily", "latitude": -24.2167, "longitude": 45.3167, "communes": [ { "name": "Bekily", "type": "Rurale", "latitude": -24.2167, "longitude": 45.3167, "fokontany": [ { "name": "Bekily Centre", "quartiers": ["Bekily"] } ] } ] },
+        { "code": "50203", "name": "Beloha", "chefLieu": "Beloha", "latitude": -25.1667, "longitude": 45.0500, "communes": [ { "name": "Beloha", "type": "Rurale", "latitude": -25.1667, "longitude": 45.0500, "fokontany": [ { "name": "Beloha Centre", "quartiers": ["Beloha"] } ] } ] },
+        { "code": "50204", "name": "Tsihombe", "chefLieu": "Tsihombe", "latitude": -25.3167, "longitude": 45.4833, "communes": [ { "name": "Tsihombe", "type": "Rurale", "latitude": -25.3167, "longitude": 45.4833, "fokontany": [ { "name": "Tsihombe Centre", "quartiers": ["Faux Cap", "Tsihombe"] } ] } ] },
+        { "code": "50205", "name": "Antanimora Sud", "chefLieu": "Antanimora Atsimo", "latitude": -24.8240, "longitude": 45.6700, "communes": [ { "name": "Antanimora Atsimo", "type": "Rurale", "latitude": -24.8240, "longitude": 45.6700, "fokontany": [ { "name": "Antanimora Sud", "quartiers": ["Antanimora"] } ] } ] }
+      ]
+    },
+    {
+      "code": "MG-53",
+      "name": "Anosy",
+      "province": "Toliara",
+      "chefLieu": "Taolagnaro (Fort-Dauphin)",
+      "latitude": -25.0325,
+      "longitude": 46.9833,
+      "districts": [
+        {
+          "code": "50301",
+          "name": "Taolagnaro (Fort-Dauphin)",
+          "chefLieu": "Taolagnaro",
+          "latitude": -25.0325,
+          "longitude": 46.9833,
+          "communes": [
+            {
+              "name": "Taolagnaro (Fort-Dauphin)",
+              "type": "Urbaine",
+              "latitude": -25.0325,
+              "longitude": 46.9833,
+              "fokontany": [
+                { "name": "Ambinanikely", "quartiers": ["Ambinanikely", "Plage Libanona"] },
+                { "name": "Tanambao Taolagnaro", "quartiers": ["Tanambao"] },
+                { "name": "Bazar Be Fort-Dauphin", "quartiers": ["Centre-ville Fort-Dauphin", "Baie des Galions"] }
+              ]
+            },
+            { "name": "Sainte-Luce (Manafiafy)", "type": "Rurale", "latitude": -24.7700, "longitude": 47.1800, "fokontany": [ { "name": "Manafiafy", "quartiers": ["Baie de Sainte-Luce"] } ] }
+          ]
+        },
+        { "code": "50302", "name": "Amboasary Atsimo", "chefLieu": "Amboasary Sud", "latitude": -25.0333, "longitude": 46.3833, "communes": [ { "name": "Amboasary Atsimo", "type": "Rurale", "latitude": -25.0333, "longitude": 46.3833, "fokontany": [ { "name": "Amboasary Sud Centre", "quartiers": ["Amboasary RN13"] } ] }, { "name": "Berenty", "type": "Rurale", "latitude": -24.9900, "longitude": 46.3000, "fokontany": [ { "name": "Berenty", "quartiers": ["Réserve de Berenty"] } ] } ] },
+        { "code": "50303", "name": "Betroka", "chefLieu": "Betroka", "latitude": -23.2667, "longitude": 46.1000, "communes": [ { "name": "Betroka", "type": "Rurale", "latitude": -23.2667, "longitude": 46.1000, "fokontany": [ { "name": "Betroka Centre", "quartiers": ["Betroka RN13"] } ] } ] }
+      ]
+    },
+    {
+      "code": "MG-54",
+      "name": "Menabe",
+      "province": "Toliara",
+      "chefLieu": "Morondava",
+      "latitude": -20.2833,
+      "longitude": 44.2833,
+      "districts": [
+        {
+          "code": "50401",
+          "name": "Morondava",
+          "chefLieu": "Morondava",
+          "latitude": -20.2833,
+          "longitude": 44.2833,
+          "communes": [
+            {
+              "name": "Morondava",
+              "type": "Urbaine",
+              "latitude": -20.2833,
+              "longitude": 44.2833,
+              "fokontany": [
+                { "name": "Morondava Centre", "quartiers": ["Morondava Centre"] },
+                { "name": "Nosy Kely", "quartiers": ["Plage Nosy Kely"] },
+                { "name": "Andakabe", "quartiers": ["Andakabe"] },
+                { "name": "Betania", "quartiers": ["Betania"] },
+                { "name": "Avaradrova Morondava", "quartiers": ["Avaradrova"] },
+                { "name": "Sans Fil", "quartiers": ["Sans Fil"] }
+              ]
+            },
+            { "name": "Bemanonga", "type": "Rurale", "latitude": -20.2600, "longitude": 44.4100, "fokontany": [ { "name": "Allée des Baobabs", "quartiers": ["Marofihitra"] } ] }
+          ]
+        },
+        { "code": "50402", "name": "Belo sur Tsiribihina", "chefLieu": "Belo sur Tsiribihina", "latitude": -19.7000, "longitude": 44.5500, "communes": [ { "name": "Belo sur Tsiribihina", "type": "Rurale", "latitude": -19.7000, "longitude": 44.5500, "fokontany": [ { "name": "Belo sur Tsiribihina Centre", "quartiers": ["Belo Tsiribihina"] } ] } ] },
+        { "code": "50403", "name": "Mahabo", "chefLieu": "Mahabo", "latitude": -20.3833, "longitude": 44.6667, "communes": [ { "name": "Mahabo", "type": "Rurale", "latitude": -20.3833, "longitude": 44.6667, "fokontany": [ { "name": "Mahabo Centre", "quartiers": ["Mahabo"] } ] } ] },
+        { "code": "50404", "name": "Manja", "chefLieu": "Manja", "latitude": -21.4333, "longitude": 44.3333, "communes": [ { "name": "Manja", "type": "Rurale", "latitude": -21.4333, "longitude": 44.3333, "fokontany": [ { "name": "Manja Centre", "quartiers": ["Manja"] } ] } ] },
+        { "code": "50405", "name": "Miandrivazo", "chefLieu": "Miandrivazo", "latitude": -19.5200, "longitude": 45.4500, "communes": [ { "name": "Miandrivazo", "type": "Urbaine", "latitude": -19.5200, "longitude": 45.4500, "fokontany": [ { "name": "Miandrivazo Centre", "quartiers": ["Miandrivazo RN34"] } ] } ] }
+      ]
+    }
+  ]
+}

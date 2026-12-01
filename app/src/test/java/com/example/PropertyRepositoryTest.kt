@@ -12,6 +12,7 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
@@ -199,6 +200,15 @@ class PropertyRepositoryTest {
         override suspend fun getPropertiesByAgentSync(agentId: Long): List<Property> =
             properties.filter { it.managedByAgentId == agentId }
 
+        override fun getArchivedProperties(): Flow<List<Property>> =
+            propertiesFlow.map { list -> list.filter { it.isArchivedLifecycle } }
+
+        override fun getArchivedPropertiesByOwner(ownerId: Long): Flow<List<Property>> =
+            propertiesFlow.map { list -> list.filter { it.ownerId == ownerId && it.isArchivedLifecycle } }
+
+        override fun getArchivedPropertiesByAgent(agentId: Long): Flow<List<Property>> =
+            propertiesFlow.map { list -> list.filter { it.managedByAgentId == agentId && it.isArchivedLifecycle } }
+
         override fun getPropertyById(id: Long): Flow<Property?> =
             flowOf(properties.firstOrNull { it.id == id })
 
@@ -225,10 +235,10 @@ class PropertyRepositoryTest {
             }
         }
 
-        override suspend fun updatePropertyStatus(id: Long, status: PropertyStatus, updatedAt: Long) {
+        override suspend fun updatePropertyStatus(id: Long, status: PropertyStatus, rejectionReason: String?, updatedAt: Long) {
             val index = properties.indexOfFirst { it.id == id }
             if (index != -1) {
-                properties[index] = properties[index].copy(status = status, updatedAt = updatedAt)
+                properties[index] = properties[index].copy(status = status, rejectionReason = rejectionReason, updatedAt = updatedAt)
                 notifyChange()
             }
         }
@@ -276,6 +286,9 @@ class PropertyRepositoryTest {
 
         override fun filterProperties(
             city: String?,
+            commune: String?,
+            fokontany: String?,
+            quartier: String?,
             category: String?,
             type: PropertyType?,
             transaction: TransactionType?,
@@ -300,15 +313,48 @@ class PropertyRepositoryTest {
                     "COMMERCIAL" -> prop.propertyType == PropertyType.COMMERCIAL
                     else -> true
                 }
-                val matchesCity = city == null || prop.city.contains(city, ignoreCase = true)
+                val matchesCity = city == null ||
+                    prop.city.contains(city, ignoreCase = true) ||
+                    prop.commune.contains(city, ignoreCase = true) ||
+                    prop.fokontany.contains(city, ignoreCase = true) ||
+                    prop.quartier.contains(city, ignoreCase = true)
+                val matchesCommune = commune == null || prop.effectiveCommune.equals(commune, ignoreCase = true)
+                val matchesFokontany = fokontany == null || prop.effectiveFokontany.equals(fokontany, ignoreCase = true)
+                val matchesQuartier = quartier == null || prop.effectiveQuartier.equals(quartier, ignoreCase = true)
                 val matchesType = type == null || prop.propertyType == type
                 val matchesTrans = transaction == null || prop.transactionType == transaction
                 val matchesPrice = maxPrice == null || prop.price <= maxPrice
                 val matchesBedrooms = minBedrooms == null || prop.bedrooms >= minBedrooms
                 val matchesParking = hasParking == null || prop.parking == hasParking
-                matchesStatus && matchesCategory && matchesCity && matchesType && matchesTrans && matchesPrice && matchesBedrooms && matchesParking
+                matchesStatus && matchesCategory && matchesCity && matchesCommune && matchesFokontany && matchesQuartier &&
+                    matchesType && matchesTrans && matchesPrice && matchesBedrooms && matchesParking
             })
         }
+
+        override fun getLocationHierarchy(
+            status: PropertyStatus?,
+            isHistory: Boolean,
+            allowAnyStatus: Boolean
+        ): Flow<List<com.example.data.model.LocationHierarchyItem>> = flowOf(
+            properties
+                .filter { prop ->
+                    when {
+                        status != null -> prop.status == status
+                        isHistory -> prop.status in listOf(PropertyStatus.SOLD, PropertyStatus.RENTED)
+                        allowAnyStatus -> true
+                        else -> prop.status == PropertyStatus.PUBLISHED
+                    }
+                }
+                .groupBy { Triple(it.effectiveCommune, it.effectiveFokontany, it.effectiveQuartier) }
+                .map { (key, items) ->
+                    com.example.data.model.LocationHierarchyItem(
+                        commune = key.first,
+                        fokontany = key.second,
+                        quartier = key.third,
+                        propertyCount = items.size
+                    )
+                }
+        )
 
         override fun getPropertiesInCoordinates(
             minLat: Double,
