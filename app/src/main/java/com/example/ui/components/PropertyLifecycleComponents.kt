@@ -619,7 +619,7 @@ fun ArchivesSection(
         contentPadding = PaddingValues(Spacing.lg),
         verticalArrangement = Arrangement.spacedBy(Spacing.md)
     ) {
-        // Summary Banner
+
         item {
             Card(
                 shape = RoundedCornerShape(CornerRadius.lg),
@@ -672,7 +672,6 @@ fun ArchivesSection(
             }
         }
 
-        // Location Search Bar
         item {
             OutlinedTextField(
                 value = locationQuery,
@@ -695,7 +694,6 @@ fun ArchivesSection(
             )
         }
 
-        // Category Filters (Tous, Maisons, Appartements, Terrains)
         item {
             LazyRow(horizontalArrangement = Arrangement.spacedBy(Spacing.xs)) {
                 items(archiveCategories) { category ->
@@ -716,7 +714,6 @@ fun ArchivesSection(
             }
         }
 
-        // Archive Status Filters (Tous, Vendu, Loué, Archivé manuellement)
         item {
             LazyRow(horizontalArrangement = Arrangement.spacedBy(Spacing.xs)) {
                 items(ArchiveStatusFilter.entries) { statusFilter ->
@@ -833,7 +830,6 @@ fun ArchivesSection(
                             }
                         }
 
-                        // Transaction & Archive Metadata Box
                         Surface(
                             shape = RoundedCornerShape(CornerRadius.md),
                             color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f),
@@ -887,7 +883,6 @@ fun ArchivesSection(
                             }
                         }
 
-                        // Action Buttons Row (Details, Legal Dossier, History)
                         Row(
                             modifier = Modifier.fillMaxWidth(),
                             horizontalArrangement = Arrangement.spacedBy(Spacing.xs)
@@ -933,7 +928,6 @@ fun ArchivesSection(
                             }
                         }
 
-                        // Conditional Reactivation Row
                         if (prop.status == PropertyStatus.SOLD) {
                             Surface(
                                 shape = RoundedCornerShape(CornerRadius.sm),

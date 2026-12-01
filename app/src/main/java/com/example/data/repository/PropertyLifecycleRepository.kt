@@ -28,13 +28,6 @@ import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
 
-/**
- * Moteur métier dédié au cycle de vie des annonces immobilières MadaImmo :
- * - Finalisation de vente (SOLD) et de location (RENTED) avec archivage automatique
- * - Archivage manuel (ARCHIVED) sans suppression des données ni des dossiers juridiques
- * - Contrôle d'accès strict par rôle (ADMIN / OWNER / AGENT / USER)
- * - Réactivation conditionnelle (interdite pour SOLD, conditionnée à la fin de bail pour RENTED, soumise à vérification pour ARCHIVED)
- */
 class PropertyLifecycleRepository(
     private val userDao: UserDao,
     private val propertyDao: PropertyDao,
@@ -285,8 +278,6 @@ class PropertyLifecycleRepository(
             )
         }
 
-        // Respect strict de la modération : seul ADMIN publie directement en PUBLISHED.
-        // Un OWNER/AGENT soumet à nouveau l'annonce en PENDING pour validation administrative.
         val targetStatus = if (actor.role == UserRole.ADMIN) PropertyStatus.PUBLISHED else PropertyStatus.PENDING
         val now = System.currentTimeMillis()
 

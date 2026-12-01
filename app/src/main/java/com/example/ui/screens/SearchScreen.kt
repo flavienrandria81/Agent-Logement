@@ -113,7 +113,7 @@ fun SearchScreen(
             .fillMaxSize()
             .background(MaterialTheme.colorScheme.background)
     ) {
-        // Search Header Bar
+
         Column(
             modifier = Modifier
                 .fillMaxWidth()
@@ -147,7 +147,6 @@ fun SearchScreen(
 
             Spacer(modifier = Modifier.height(Spacing.xs))
 
-            // Ligne 1 : Catégories de biens (Maisons, Appartements, Terrains, Commercial)
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -189,7 +188,6 @@ fun SearchScreen(
 
             Spacer(modifier = Modifier.height(4.dp))
 
-            // Ligne 2 : Modes de transaction & Disponibilité (Disponibles, À vendre, À louer uniquement)
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -218,10 +216,8 @@ fun SearchScreen(
                 }
             }
 
-
             Spacer(modifier = Modifier.height(Spacing.xs))
 
-            // Subheader Controls: Count & List/Map Toggle
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween,
@@ -269,7 +265,7 @@ fun SearchScreen(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(Spacing.xs)
                 ) {
-                    // Create Alert Pill Button
+
                     Surface(
                         shape = RoundedCornerShape(CornerRadius.pill),
                         color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.7f),
@@ -303,7 +299,6 @@ fun SearchScreen(
                         }
                     }
 
-                    // List vs Map Toggle Switch
                     Surface(
                         shape = RoundedCornerShape(CornerRadius.pill),
                         color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.7f)
@@ -353,7 +348,6 @@ fun SearchScreen(
             }
         }
 
-        // View Mode: Map or List with Floating Comparator Bar
         Box(modifier = Modifier.fillMaxSize()) {
             if (displayMode == SearchDisplayMode.MAP) {
                 Box(
@@ -449,7 +443,6 @@ fun SearchScreen(
                 }
             }
 
-            // Floating Comparator Bar
             if (comparedPropertyIds.isNotEmpty()) {
                 Surface(
                     shape = RoundedCornerShape(CornerRadius.pill),

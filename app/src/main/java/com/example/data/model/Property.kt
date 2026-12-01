@@ -90,7 +90,6 @@ enum class AvailabilityFilter(val label: String) {
     }
 }
 
-
 enum class LocationLevel(val label: String) {
     COMMUNE("Commune"),
     FOKONTANY("Fokontany"),
@@ -122,7 +121,6 @@ data class LocationHierarchyItem(
     val latitude: Double? = null,
     val longitude: Double? = null
 )
-
 
 @Entity(
     tableName = "properties",

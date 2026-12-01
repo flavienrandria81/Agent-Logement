@@ -118,7 +118,6 @@ fun AdminGeographyTab(
     var selectedProvinceFilter by remember { mutableStateOf("TOUTES") }
     var selectedRegionIdFilter by remember { mutableStateOf<Long?>(null) }
 
-    // États des dialogues Ajout / Correction
     var showRegionDialog by remember { mutableStateOf(false) }
     var editingRegion by remember { mutableStateOf<GeoRegion?>(null) }
 
@@ -153,7 +152,7 @@ fun AdminGeographyTab(
         contentPadding = PaddingValues(Spacing.md),
         verticalArrangement = Arrangement.spacedBy(Spacing.sm)
     ) {
-        // 1. En-tête + bouton Ajouter contextuel
+
         item {
             Row(
                 modifier = Modifier.fillMaxWidth(),
@@ -215,7 +214,6 @@ fun AdminGeographyTab(
             }
         }
 
-        // 2. Carte Audit de Couverture & Synchronisation API digital.gov.mg
         item {
             Card(
                 shape = RoundedCornerShape(CornerRadius.lg),
@@ -264,7 +262,6 @@ fun AdminGeographyTab(
                         }
                     }
 
-                    // Grille des 5 compteurs territoriaux
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.spacedBy(6.dp)
@@ -301,7 +298,6 @@ fun AdminGeographyTab(
                         )
                     }
 
-                    // Identification automatique des données manquantes
                     val hasGaps = stats.regionsWithoutDistricts.isNotEmpty() || stats.districtsWithoutCommunes.isNotEmpty()
                     if (hasGaps) {
                         Surface(
@@ -338,7 +334,6 @@ fun AdminGeographyTab(
                         )
                     }
 
-                    // Boutons de synchronisation API officielle & réimport
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.spacedBy(Spacing.xs)
@@ -385,7 +380,6 @@ fun AdminGeographyTab(
             }
         }
 
-        // 3. Onglets par niveau territorial
         item {
             LazyRow(
                 horizontalArrangement = Arrangement.spacedBy(Spacing.xs),
@@ -416,7 +410,6 @@ fun AdminGeographyTab(
             }
         }
 
-        // 4. Barre de recherche + Filtre province / région
         item {
             Column(verticalArrangement = Arrangement.spacedBy(Spacing.xs)) {
                 OutlinedTextField(
@@ -439,7 +432,6 @@ fun AdminGeographyTab(
                         .testTag("geo_admin_search_input")
                 )
 
-                // Filtre province
                 LazyRow(horizontalArrangement = Arrangement.spacedBy(Spacing.xs)) {
                     items(provinces) { prov ->
                         FilterChip(
@@ -459,7 +451,6 @@ fun AdminGeographyTab(
                     }
                 }
 
-                // Filtre rapide par région pour Districts / Communes / Fokontany / Quartiers
                 if (selectedLevel in listOf(
                         GeoAdminLevel.DISTRICTS,
                         GeoAdminLevel.COMMUNES,
@@ -496,7 +487,6 @@ fun AdminGeographyTab(
             }
         }
 
-        // 5. Contenu filtré selon le niveau sélectionné
         val q = searchQuery.trim()
         when (selectedLevel) {
             GeoAdminLevel.REGIONS -> {
@@ -732,9 +722,6 @@ fun AdminGeographyTab(
         }
     }
 
-    // =========================================================================
-    // DIALOGUES AJOUT / CORRECTION SANS DOUBLONS
-    // =========================================================================
     if (showRegionDialog) {
         var name by remember(editingRegion) { mutableStateOf(editingRegion?.name ?: "") }
         var province by remember(editingRegion) { mutableStateOf(editingRegion?.province ?: "Antananarivo") }

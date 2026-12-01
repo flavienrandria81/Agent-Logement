@@ -26,18 +26,6 @@ import org.junit.Test
 import java.io.File
 import java.security.MessageDigest
 
-/**
- * Suite de vérification complète des flux métiers et architecturaux de l'application Logement :
- * - Mode Invité / Consultation publique libre (sans compte)
- * - Création et activation de compte USER
- * - Création sous modération de compte OWNER (statut PENDING)
- * - Création sous modération de compte AGENT (statut PENDING)
- * - Modération et validation ADMIN (approbation et refus)
- * - Révocation des accès non autorisés
- * - Isolation stricte du profil connecté
- * - Persistance des modifications du profil et de la photo
- * - Déconnexion propre et nettoyage de session
- */
 class FullArchitectureIntegrationTest {
 
     private fun hash(password: String): String {
@@ -47,14 +35,13 @@ class FullArchitectureIntegrationTest {
 
     @Test
     fun testGuestBrowsingAndProtectedActionsGating() {
-        // 1. Visiteur sans session
+
         var isAuthenticated = false
         var currentUserId: Long? = null
 
         assertFalse("Un visiteur n'est pas authentifié par défaut", isAuthenticated)
         assertNull("Aucun ID utilisateur n'est attaché", currentUserId)
 
-        // Consultation de biens publics
         val prop = Property(
             id = 1,
             ownerId = 10,
@@ -73,11 +60,9 @@ class FullArchitectureIntegrationTest {
             parking = false
         )
 
-        // Les annonces sont lisibles sans compte
         assertEquals("Appartement Haussmannien", prop.title)
         assertTrue(prop.formattedPrice.contains("1") && prop.formattedPrice.contains("200"))
 
-        // Tentative d'action protégée sans compte
         fun canExecuteProtectedAction(action: String): Boolean {
             return isAuthenticated
         }
@@ -99,7 +84,6 @@ class FullArchitectureIntegrationTest {
             role = UserRole.USER
         )
 
-        // La logique backend affecte ACTIVE à USER
         val status = if (req.role == UserRole.USER) AccountStatus.ACTIVE else AccountStatus.PENDING_APPROVAL
         val user = User(
             id = 501,
@@ -115,11 +99,9 @@ class FullArchitectureIntegrationTest {
         assertEquals(AccountStatus.ACTIVE, user.accountStatus)
         assertTrue("Le compte USER est approuvé immédiatement", user.isApproved)
 
-        // Un USER peut ajouter des favoris et demander des visites
         val canSearchAndFavorite = user.role == UserRole.USER && user.isApproved
         assertTrue("USER approuvé peut réserver et chercher", canSearchAndFavorite)
 
-        // Mais un USER ne peut pas publier ni administrer
         val canPublish = (user.role == UserRole.OWNER || user.role == UserRole.AGENT) && user.isApproved
         val canAdmin = user.role == UserRole.ADMIN
         assertFalse("USER ne peut pas publier", canPublish)
@@ -128,7 +110,7 @@ class FullArchitectureIntegrationTest {
 
     @Test
     fun testOwnerPendingApprovalAndAdminWorkflow() {
-        // Inscription OWNER
+
         val req = RegisterRequest(
             firstName = "Benoit",
             lastName = "Moreau",
@@ -153,14 +135,12 @@ class FullArchitectureIntegrationTest {
         assertEquals(AccountStatus.PENDING_APPROVAL, owner.accountStatus)
         assertFalse("OWNER en attente n'est pas encore approuvé", owner.isApproved)
 
-        // Accès aux fonctionnalités réservées
         fun canAccessOwnerWorkspace(u: User): Boolean {
             return u.role == UserRole.OWNER && u.isApproved
         }
 
         assertFalse("Accès refusé au dépôt d'annonce avant approbation ADMIN", canAccessOwnerWorkspace(owner))
 
-        // Connexion ADMIN et approbation
         val admin = User(
             id = 1,
             firstName = "Admin",
@@ -174,7 +154,6 @@ class FullArchitectureIntegrationTest {
 
         assertEquals(UserRole.ADMIN, admin.role)
 
-        // L'ADMIN autorise le propriétaire
         fun approveUserByAdmin(adminUser: User, targetUser: User): User {
             if (adminUser.role != UserRole.ADMIN) throw SecurityException("Seul ADMIN peut approuver")
             return targetUser.copy(accountStatus = AccountStatus.ACTIVE)
@@ -188,7 +167,7 @@ class FullArchitectureIntegrationTest {
 
     @Test
     fun testAgentPendingApprovalAndAdminRejection() {
-        // Inscription AGENT
+
         val req = RegisterRequest(
             firstName = "Élodie",
             lastName = "Gauthier",
@@ -213,7 +192,6 @@ class FullArchitectureIntegrationTest {
         assertEquals(AccountStatus.PENDING_APPROVAL, agent.accountStatus)
         assertFalse(agent.isApproved)
 
-        // L'ADMIN refuse le dossier
         agent = agent.copy(accountStatus = AccountStatus.REJECTED)
         assertEquals(AccountStatus.REJECTED, agent.accountStatus)
         assertFalse("Un compte REJECTED n'est pas approuvé", agent.isApproved)
@@ -247,13 +225,11 @@ class FullArchitectureIntegrationTest {
             bio = "Propriétaire bailleur"
         )
 
-        // L'écran Profil doit afficher uniquement l'utilisateur authentifié
         var activeSessionUser = user1
         assertEquals("Alice Dupont", activeSessionUser.fullName)
         assertEquals("alice@example.fr", activeSessionUser.email)
         assertFalse("Aucune fuite de données vers user2", activeSessionUser.email.contains("bob"))
 
-        // Modification du profil d'Alice
         activeSessionUser = activeSessionUser.copy(
             firstName = "Alice-Marie",
             lastName = "Dupont-Leroy",
@@ -265,7 +241,6 @@ class FullArchitectureIntegrationTest {
         assertEquals("0699001122", activeSessionUser.phone)
         assertEquals("Ingénieure en poste à Paris", activeSessionUser.bio)
 
-        // Changement d'utilisateur (Déconnexion puis connexion Bob)
         activeSessionUser = user2
         assertEquals("Bob Martin", activeSessionUser.fullName)
         assertEquals("bob@example.fr", activeSessionUser.email)
@@ -274,7 +249,7 @@ class FullArchitectureIntegrationTest {
 
     @Test
     fun testPhotoFileStorageAndPersistence() {
-        // Vérification de la création de fichier dans le stockage d'application
+
         val tempDir = File.createTempFile("profile_test", "").parentFile!!
         val profilePicturesDir = File(tempDir, "profile_pictures")
         if (!profilePicturesDir.exists()) {
@@ -282,7 +257,7 @@ class FullArchitectureIntegrationTest {
         }
 
         val targetFile = File(profilePicturesDir, "avatar_10_${System.currentTimeMillis()}.jpg")
-        targetFile.writeBytes(byteArrayOf(0xFF.toByte(), 0xD8.toByte(), 0xFF.toByte())) // JPEG header magic bytes
+        targetFile.writeBytes(byteArrayOf(0xFF.toByte(), 0xD8.toByte(), 0xFF.toByte()))
 
         assertTrue("Le fichier image doit exister dans le stockage interne de l'app", targetFile.exists())
         assertEquals(3, targetFile.length())
@@ -370,7 +345,6 @@ class FullArchitectureIntegrationTest {
             return Result.success(user)
         }
 
-        // 1. Inscription normale d'un nouvel utilisateur
         val regResult = registerUser(
             RegisterRequest(
                 firstName = "Nicolas",
@@ -388,17 +362,14 @@ class FullArchitectureIntegrationTest {
         assertEquals("nicolas.bernard@nouveau-compte.fr", createdUser.email)
         assertEquals(AccountStatus.ACTIVE, createdUser.accountStatus)
 
-        // 2. Connexion avec les identifiants créés
         val loginSuccess = loginUser("nicolas.bernard@nouveau-compte.fr", "monSuperMotDePasse123")
         assertTrue("La connexion avec les identifiants créés doit réussir", loginSuccess.isSuccess)
         assertEquals(createdUser.id, loginSuccess.getOrThrow().id)
 
-        // 3. Connexion avec un mauvais mot de passe
         val loginWrongPwd = loginUser("nicolas.bernard@nouveau-compte.fr", "mauvais_mdp")
         assertTrue("Le mauvais mot de passe doit être refusé", loginWrongPwd.isFailure)
         assertEquals("Mot de passe incorrect.", loginWrongPwd.exceptionOrNull()?.message)
 
-        // 4. Tentative de réinscription avec le même email
         val duplicateReg = registerUser(
             RegisterRequest(
                 firstName = "Autre",
@@ -428,25 +399,20 @@ class FullArchitectureIntegrationTest {
         assertFalse("Le compte OWNER nouvellement créé ne doit pas être actif", pendingOwner.isApproved)
         assertEquals(AccountStatus.PENDING_APPROVAL, pendingOwner.accountStatus)
 
-        // Approbation par l'administrateur
         val approvedOwner = pendingOwner.copy(accountStatus = AccountStatus.ACTIVE)
         assertTrue("Après approbation ADMIN, le statut devient ACTIVE", approvedOwner.isApproved)
         assertEquals(AccountStatus.ACTIVE, approvedOwner.accountStatus)
     }
 
-    // =========================================================================
-    // LES 10 SCÉNARIOS DE TEST OBLIGATOIRES DE LA DEMANDE UTILISATEUR
-    // =========================================================================
-
     @Test
     fun testScenario1_userRegistrationRedirectsToLoginWithMessage() {
-        // Scénario 1 : Inscription USER → message de réussite → page de connexion (pas de connexion auto)
+
         var isAuthenticated = false
         var currentScreen = "REGISTER"
         var uiMessage: String? = null
 
         fun onRegisterSubmit(req: RegisterRequest) {
-            // Enregistrement en base de données
+
             val user = User(
                 id = 123L,
                 firstName = req.firstName,
@@ -457,7 +423,7 @@ class FullArchitectureIntegrationTest {
                 accountStatus = AccountStatus.ACTIVE
             )
             assertNotNull(user)
-            // Ne pas connecter automatiquement :
+
             isAuthenticated = false
             uiMessage = "Inscription réussie. Veuillez vous connecter."
             currentScreen = "LOGIN"
@@ -481,7 +447,7 @@ class FullArchitectureIntegrationTest {
 
     @Test
     fun testScenario2_userLoginGrantsAccess() {
-        // Scénario 2 : Connexion USER → accès aux fonctionnalités autorisées
+
         val user = User(
             id = 123L,
             firstName = "Sophie",
@@ -504,7 +470,7 @@ class FullArchitectureIntegrationTest {
 
     @Test
     fun testScenario3_publicBrowsingWithoutAccount() {
-        // Scénario 3 : Navigation publique sans compte → accès aux annonces et à leurs détails
+
         val isAuthenticated = false
         val canViewHome = true
         val canSearch = true
@@ -520,7 +486,7 @@ class FullArchitectureIntegrationTest {
 
     @Test
     fun testScenario4_rentOrBuyWithoutAccountPromptsAuth() {
-        // Scénario 4 : Clic sur « Acheter » ou « Louer » sans connexion → demande de connexion
+
         val isAuthenticated = false
         var authPromptVisible = false
         var savedPendingAction: String? = null
@@ -539,7 +505,7 @@ class FullArchitectureIntegrationTest {
 
     @Test
     fun testScenario5_loginAfterPromptResumesPendingAction() {
-        // Scénario 5 : Connexion après cette demande → reprise de l'action si elle est autorisée
+
         var pendingAction: String? = "RENT"
         val user = User(
             id = 123L,
@@ -563,7 +529,7 @@ class FullArchitectureIntegrationTest {
 
     @Test
     fun testScenario6_ownerRegistrationPendingApprovalGated() {
-        // Scénario 6 : Inscription OWNER → connexion possible, mais fonctionnalités professionnelles bloquées en attente
+
         val owner = User(
             id = 501L,
             firstName = "Paul",
@@ -589,7 +555,7 @@ class FullArchitectureIntegrationTest {
 
     @Test
     fun testScenario7_agentRegistrationPendingApprovalGated() {
-        // Scénario 7 : Inscription AGENT → connexion possible, mais fonctionnalités professionnelles bloquées en attente
+
         val agent = User(
             id = 701L,
             firstName = "Sarah",
@@ -615,7 +581,7 @@ class FullArchitectureIntegrationTest {
 
     @Test
     fun testScenario8_adminLoginAndApproveOrReject() {
-        // Scénario 8 : Connexion ADMIN → approbation ou refus d'une demande
+
         val admin = User(
             id = 1L,
             firstName = "Admin",
@@ -655,7 +621,7 @@ class FullArchitectureIntegrationTest {
 
     @Test
     fun testScenario9_afterApprovalRoleFeaturesUnlocked() {
-        // Scénario 9 : Après approbation → accès aux fonctionnalités correspondant au rôle
+
         val approvedOwner = User(
             id = 888L,
             firstName = "Candidat",
@@ -671,7 +637,7 @@ class FullArchitectureIntegrationTest {
 
     @Test
     fun testScenario10_unauthorizedAccessBlocked() {
-        // Scénario 10 : Tentative d'accès non autorisé → accès refusé
+
         val regularUser = User(
             id = 10L,
             firstName = "Simple",
@@ -704,25 +670,21 @@ class FullArchitectureIntegrationTest {
             Property(id = 8, ownerId = 2, title = "Appartement Strasbourg", description = "Desc", price = 285000.0, propertyType = PropertyType.APARTMENT, transactionType = TransactionType.SALE, status = PropertyStatus.PUBLISHED, city = "Strasbourg", area = 72.0, bedrooms = 2)
         )
 
-        // 1. Maisons à louer et à vendre
         val housesForRent = properties.filter { it.propertyType == PropertyType.HOUSE && it.transactionType == TransactionType.RENT }
         val housesForSale = properties.filter { it.propertyType == PropertyType.HOUSE && it.transactionType == TransactionType.SALE }
         assertEquals("Doit contenir au moins 1 maison à louer", 1, housesForRent.size)
         assertEquals("Doit contenir au moins 1 maison à vendre", 1, housesForSale.size)
 
-        // 2. Appartements à louer et à vendre
         val aptsForRent = properties.filter { it.propertyType == PropertyType.APARTMENT && it.transactionType == TransactionType.RENT }
         val aptsForSale = properties.filter { it.propertyType == PropertyType.APARTMENT && it.transactionType == TransactionType.SALE }
         assertEquals("Doit contenir au moins 1 appartement à louer", 1, aptsForRent.size)
         assertEquals("Doit contenir au moins 1 appartement à vendre", 1, aptsForSale.size)
 
-        // 3. Terrains à vendre
         val landsForSale = properties.filter { it.propertyType == PropertyType.LAND && it.transactionType == TransactionType.SALE }
         assertEquals("Doit contenir au moins 1 terrain à vendre", 1, landsForSale.size)
         assertEquals("Le terrain a une superficie de 680m²", 680.0, landsForSale.first().area, 0.01)
         assertEquals("Le terrain n'a pas de chambres", 0, landsForSale.first().bedrooms)
 
-        // 4. Tous les biens sont visibles publiquement sans restriction de rôle
         val publishedCount = properties.count { it.status == PropertyStatus.PUBLISHED }
         assertEquals("Tous les 6 biens sont publiés et accessibles", 6, publishedCount)
     }
@@ -732,7 +694,6 @@ class FullArchitectureIntegrationTest {
         val selectedPropId = 7L
         val selectedTransaction = TransactionType.SALE
 
-        // Visiteur non connecté veut acheter
         var currentUserId: Long? = null
         var pendingAction: Pair<Long, TransactionType>? = null
 
@@ -747,7 +708,6 @@ class FullArchitectureIntegrationTest {
         assertEquals(7L, pendingAction!!.first)
         assertEquals(TransactionType.SALE, pendingAction!!.second)
 
-        // Connexion réussie de l'utilisateur
         currentUserId = 100L
         val resumedAction = pendingAction
         pendingAction = null
@@ -757,20 +717,15 @@ class FullArchitectureIntegrationTest {
         assertEquals("Reprend avec le même type de transaction", TransactionType.SALE, resumedAction.second)
     }
 
-    // =========================================================================
-    // TESTS CRUD COMPLETS : ADMIN, OWNER, AGENT ET CONTRÔLE D'ACCÈS
-    // =========================================================================
-
     @Test
     fun testOwnerCrudAndStrictIsolation() {
-        // Mock DB in-memory for testing logic
+
         val propertiesDb = mutableMapOf<Long, Property>()
         var nextId = 1000L
 
         val approvedOwner1 = User(id = 10L, firstName = "Jean", lastName = "Dupont", email = "jean@test.fr", role = UserRole.OWNER, accountStatus = AccountStatus.ACTIVE)
         val approvedOwner2 = User(id = 20L, firstName = "Marc", lastName = "Durand", email = "marc@test.fr", role = UserRole.OWNER, accountStatus = AccountStatus.ACTIVE)
 
-        // 1. CREATE : Owner 1 crée son annonce
         fun createProperty(user: User, title: String, price: Double, type: PropertyType, transaction: TransactionType): Result<Long> {
             if (user.role != UserRole.OWNER && user.role != UserRole.AGENT && user.role != UserRole.ADMIN) {
                 return Result.failure(SecurityException("Rôle non autorisé à publier"))
@@ -797,12 +752,10 @@ class FullArchitectureIntegrationTest {
         assertTrue("OWNER autorisé peut créer une annonce", createResult.isSuccess)
         val propId1 = createResult.getOrThrow()
 
-        // 2. READ : Owner 1 consulte ses annonces vs toutes les annonces
         val owner1Properties = propertiesDb.values.filter { it.ownerId == approvedOwner1.id }
         assertEquals(1, owner1Properties.size)
         assertEquals("T3 Lumineux Part-Dieu", owner1Properties.first().title)
 
-        // 3. UPDATE : Owner 1 modifie sa propre annonce
         fun updateProperty(user: User, propertyId: Long, newTitle: String, newPrice: Double): Result<Unit> {
             val existing = propertiesDb[propertyId] ?: return Result.failure(NoSuchElementException("Bien introuvable"))
             val canEdit = when (user.role) {
@@ -821,12 +774,10 @@ class FullArchitectureIntegrationTest {
         assertEquals("T3 Rénové Part-Dieu", propertiesDb[propId1]?.title)
         assertEquals(1050.0, propertiesDb[propId1]?.price ?: 0.0, 0.01)
 
-        // 4. ISOLATION : Owner 2 essaie de modifier l'annonce d'Owner 1 -> INTERDIT
         val updateOtherResult = updateProperty(approvedOwner2, propId1, "Piratage Titre", 200.0)
         assertTrue("Un OWNER ne peut PAS modifier l'annonce d'un autre OWNER", updateOtherResult.isFailure)
         assertEquals("T3 Rénové Part-Dieu", propertiesDb[propId1]?.title)
 
-        // 5. DELETE : Owner 2 essaie de supprimer l'annonce d'Owner 1 -> INTERDIT
         fun deleteProperty(user: User, propertyId: Long): Result<Unit> {
             val existing = propertiesDb[propertyId] ?: return Result.failure(NoSuchElementException("Bien introuvable"))
             val canDelete = when (user.role) {
@@ -844,7 +795,6 @@ class FullArchitectureIntegrationTest {
         assertTrue("Un OWNER ne peut PAS supprimer l'annonce d'un autre OWNER", deleteOtherResult.isFailure)
         assertTrue("L'annonce existe toujours en base", propertiesDb.containsKey(propId1))
 
-        // 6. DELETE : Owner 1 supprime sa propre annonce -> SUCCÈS
         val deleteOwnResult = deleteProperty(approvedOwner1, propId1)
         assertTrue("Un OWNER peut supprimer sa propre annonce", deleteOwnResult.isSuccess)
         assertFalse("L'annonce est bien supprimée de la base", propertiesDb.containsKey(propId1))
@@ -858,13 +808,12 @@ class FullArchitectureIntegrationTest {
         val approvedAgent1 = User(id = 30L, firstName = "Luc", lastName = "AgenceA", email = "luc@agencea.fr", role = UserRole.AGENT, accountStatus = AccountStatus.ACTIVE)
         val approvedAgent2 = User(id = 40L, firstName = "Paul", lastName = "AgenceB", email = "paul@agenceb.fr", role = UserRole.AGENT, accountStatus = AccountStatus.ACTIVE)
 
-        // 1. CREATE : Agent 1 crée un mandat
         fun createAgentProperty(agent: User, title: String, price: Double): Result<Long> {
             if (agent.role != UserRole.AGENT || !agent.isApproved) return Result.failure(SecurityException())
             val id = nextId++
             propertiesDb[id] = Property(
                 id = id,
-                ownerId = 1L, // Mandant
+                ownerId = 1L,
                 managedByAgentId = agent.id,
                 title = title,
                 description = "Mandat confié à l'agence pour la vente",
@@ -881,12 +830,10 @@ class FullArchitectureIntegrationTest {
         assertTrue(createResult.isSuccess)
         val propId = createResult.getOrThrow()
 
-        // 2. READ : Agent 1 retrouve ses mandats
         val agent1List = propertiesDb.values.filter { it.managedByAgentId == approvedAgent1.id }
         assertEquals(1, agent1List.size)
         assertEquals("Maison familiale Bordeaux", agent1List.first().title)
 
-        // 3. UPDATE : Agent 1 met à jour son mandat
         fun updateProperty(user: User, propertyId: Long, newTitle: String): Result<Unit> {
             val existing = propertiesDb[propertyId] ?: return Result.failure(NoSuchElementException())
             val canEdit = (user.role == UserRole.AGENT && existing.managedByAgentId == user.id) || user.role == UserRole.ADMIN
@@ -898,11 +845,9 @@ class FullArchitectureIntegrationTest {
         val updateOwn = updateProperty(approvedAgent1, propId, "Maison contemporaine Bordeaux")
         assertTrue("AGENT peut mettre à jour son mandat géré", updateOwn.isSuccess)
 
-        // 4. ISOLATION : Agent 2 tente de modifier le mandat d'Agent 1 -> INTERDIT
         val updateOther = updateProperty(approvedAgent2, propId, "Mandat détourné")
         assertTrue("Un AGENT ne peut PAS modifier l'annonce d'un autre AGENT", updateOther.isFailure)
 
-        // 5. DELETE : Agent 2 tente de supprimer le mandat d'Agent 1 -> INTERDIT
         fun deleteProperty(user: User, propertyId: Long): Result<Unit> {
             val existing = propertiesDb[propertyId] ?: return Result.failure(NoSuchElementException())
             val canDelete = (user.role == UserRole.AGENT && existing.managedByAgentId == user.id) || user.role == UserRole.ADMIN
@@ -914,7 +859,6 @@ class FullArchitectureIntegrationTest {
         val deleteOther = deleteProperty(approvedAgent2, propId)
         assertTrue("Un AGENT ne peut PAS supprimer le mandat d'un autre AGENT", deleteOther.isFailure)
 
-        // 6. DELETE : Agent 1 retire son mandat -> SUCCÈS
         val deleteOwn = deleteProperty(approvedAgent1, propId)
         assertTrue("Un AGENT peut retirer son propre mandat", deleteOwn.isSuccess)
         assertFalse(propertiesDb.containsKey(propId))
@@ -937,9 +881,8 @@ class FullArchitectureIntegrationTest {
         propertiesDb[1L] = Property(id = 1L, ownerId = 200L, title = "Villa Côte d'Azur", description = "Vue mer panoramique", price = 850000.0, propertyType = PropertyType.VILLA, transactionType = TransactionType.SALE, status = PropertyStatus.PENDING, city = "Nice")
         visitsDb[50L] = VisitRequest(id = 50L, userId = 100L, propertyId = 1L, requestedDate = "2026-10-20", requestedTime = "14:00", status = VisitStatus.PENDING)
 
-        // 1. ADMIN ANNONCES : Read, Update status, Delete
         assertEquals(1, propertiesDb.size)
-        // Validation / Approbation
+
         fun adminUpdateStatus(caller: User, propId: Long, newStatus: PropertyStatus): Result<Unit> {
             if (caller.role != UserRole.ADMIN) return Result.failure(SecurityException())
             val p = propertiesDb[propId] ?: return Result.failure(NoSuchElementException())
@@ -951,7 +894,6 @@ class FullArchitectureIntegrationTest {
         assertTrue(approveResult.isSuccess)
         assertEquals(PropertyStatus.PUBLISHED, propertiesDb[1L]?.status)
 
-        // 2. ADMIN GESTION UTILISATEURS : Suspendre, Rétablir, Changer rôle, Supprimer
         fun adminToggleSuspension(caller: User, targetUserId: Long): Result<Unit> {
             if (caller.role != UserRole.ADMIN) return Result.failure(SecurityException())
             val u = usersDb[targetUserId] ?: return Result.failure(NoSuchElementException())
@@ -965,7 +907,6 @@ class FullArchitectureIntegrationTest {
         adminToggleSuspension(admin, 100L)
         assertFalse("Le compte utilisateur est rétabli", usersDb[100L]!!.isSuspended)
 
-        // Approbation compte pro PENDING
         fun adminApproveAccount(caller: User, targetUserId: Long): Result<Unit> {
             if (caller.role != UserRole.ADMIN) return Result.failure(SecurityException())
             val u = usersDb[targetUserId] ?: return Result.failure(NoSuchElementException())
@@ -977,7 +918,6 @@ class FullArchitectureIntegrationTest {
         assertEquals(AccountStatus.ACTIVE, usersDb[200L]?.accountStatus)
         assertTrue("Le compte est maintenant approuvé", usersDb[200L]!!.isApproved)
 
-        // 3. ADMIN GESTION DEMANDES DE VISITES : Read, Update Status
         fun adminUpdateVisitStatus(caller: User, visitId: Long, newStatus: VisitStatus): Result<Unit> {
             if (caller.role != UserRole.ADMIN) return Result.failure(SecurityException())
             val v = visitsDb[visitId] ?: return Result.failure(NoSuchElementException())
@@ -989,7 +929,6 @@ class FullArchitectureIntegrationTest {
         assertTrue(visitUpdateResult.isSuccess)
         assertEquals(VisitStatus.ACCEPTED, visitsDb[50L]?.status)
 
-        // 4. ADMIN SUPPRESSION D'ANNONCE AVEC CONFIRMATION
         fun adminDeleteProperty(caller: User, propId: Long): Result<Unit> {
             if (caller.role != UserRole.ADMIN) return Result.failure(SecurityException())
             propertiesDb.remove(propId)
@@ -1051,7 +990,6 @@ class FullArchitectureIntegrationTest {
             VisitRequest(id = 2, propertyId = 4, userId = 30, requestedDate = "2026-10-26", requestedTime = "15:00", status = VisitStatus.PENDING)
         )
 
-        // 1. Calcul des statistiques OWNER pour Claire (ownerId = 10)
         val ownerProps = properties.filter { it.ownerId == 10L }
         val ownerInq = inquiries.filter { inq -> ownerProps.any { it.id == inq.propertyId } }
         val ownerVisits = visits.filter { v -> ownerProps.any { it.id == v.propertyId } }
@@ -1064,7 +1002,6 @@ class FullArchitectureIntegrationTest {
         assertEquals(1, ownerInq.count { it.status == com.example.data.model.InquiryStatus.PENDING })
         assertEquals(1, ownerVisits.size)
 
-        // 2. Calcul des statistiques AGENT pour Marc (agentId = 20)
         val agentProps = properties.filter { it.managedByAgentId == 20L }
         val agentInq = inquiries.filter { inq -> agentProps.any { it.id == inq.propertyId } }
         val agentVisits = visits.filter { v -> agentProps.any { it.id == v.propertyId } }
@@ -1075,7 +1012,6 @@ class FullArchitectureIntegrationTest {
         assertEquals(1, agentInq.size)
         assertEquals(1, agentVisits.size)
 
-        // 3. Calcul des statistiques ADMIN
         val totalProperties = properties.size
         val publishedProperties = properties.count { it.status == PropertyStatus.PUBLISHED }
         val pendingProperties = properties.count { it.status == PropertyStatus.PENDING }
@@ -1114,12 +1050,10 @@ class FullArchitectureIntegrationTest {
             return Result.success(Unit)
         }
 
-        // Propriétaire légitime accepte la demande
         val successRes = updateInquiry(owner1, property, com.example.data.model.InquiryStatus.ACCEPTED)
         assertTrue(successRes.isSuccess)
         assertEquals(com.example.data.model.InquiryStatus.ACCEPTED, inquiry.status)
 
-        // Un autre propriétaire tente de modifier la demande -> Rejeté
         val failRes = updateInquiry(otherOwner, property, com.example.data.model.InquiryStatus.REJECTED)
         assertTrue(failRes.isFailure)
         assertEquals(com.example.data.model.InquiryStatus.ACCEPTED, inquiry.status)
@@ -1139,23 +1073,18 @@ class FullArchitectureIntegrationTest {
             }
         }
 
-        // 1. Admin crée une maison -> Immédiatement PUBLISHED
         val adminStatus = determineStatus(admin, submit = true)
         assertEquals("Maison créée par Admin doit être PUBLISHED", PropertyStatus.PUBLISHED, adminStatus)
 
-        // 2. Propriétaire approuvé crée une maison -> Immédiatement PUBLISHED
         val ownerStatus = determineStatus(approvedOwner, submit = true)
         assertEquals("Maison créée par propriétaire approuvé doit être PUBLISHED", PropertyStatus.PUBLISHED, ownerStatus)
 
-        // 3. Propriétaire en attente -> PENDING
         val pendingStatus = determineStatus(pendingOwner, submit = true)
         assertEquals("Maison créée par compte en attente doit être PENDING", PropertyStatus.PENDING, pendingStatus)
 
-        // 4. Brouillon
         val draftStatus = determineStatus(approvedOwner, submit = false)
         assertEquals(PropertyStatus.DRAFT, draftStatus)
 
-        // 5. Visibilité publique : seules les annonces PUBLISHED sont visibles
         val properties = listOf(
             Property(id = 101, ownerId = 1, title = "Maison Admin", description = "Belle maison admin", price = 450000.0, propertyType = PropertyType.HOUSE, status = adminStatus),
             Property(id = 102, ownerId = 2, title = "Maison Claire", description = "Maison claire jardin", price = 350000.0, propertyType = PropertyType.HOUSE, status = ownerStatus),
@@ -1169,7 +1098,6 @@ class FullArchitectureIntegrationTest {
         assertTrue(publicVisible.any { it.title == "Maison Claire" })
         assertFalse("Maison en attente ne doit pas être visible publiquement", publicVisible.any { it.title == "Maison Thomas" })
 
-        // 6. L'Admin valide la maison en attente -> Devient PUBLISHED et apparaît
         var approvedThomasProp = properties[2].copy(status = PropertyStatus.PUBLISHED)
         val updatedPublic = listOf(properties[0], properties[1], approvedThomasProp)
         assertEquals(3, updatedPublic.count { it.status == PropertyStatus.PUBLISHED })
@@ -1193,7 +1121,6 @@ class FullArchitectureIntegrationTest {
             "file:///data/user/0/app/files/property_images/prop_3.jpg"
         )
 
-        // Définir la deuxième photo comme principale (index 1)
         val primaryIndex = 1
         val imageEntities: List<PropertyImage> = initialImages.mapIndexed { index, url ->
             PropertyImage(
@@ -1209,7 +1136,6 @@ class FullArchitectureIntegrationTest {
             images = imageEntities
         )
 
-        // Vérification de la photo principale choisie
         assertEquals(
             "La photo principale doit correspondre à l'index sélectionné",
             "file:///data/user/0/app/files/property_images/prop_2.jpg",
@@ -1217,17 +1143,14 @@ class FullArchitectureIntegrationTest {
         )
         assertEquals(3, details.images.size)
 
-        // Modification : suppression de la 3e photo sans supprimer l'annonce
         val updatedImagesList = initialImages.filterIndexed { index, _ -> index != 2 }
         assertEquals(2, updatedImagesList.size)
         assertFalse(updatedImagesList.contains("file:///data/user/0/app/files/property_images/prop_3.jpg"))
 
-        // Mise à jour du prix et description en conservant le statut PUBLISHED
         val updatedProp = prop.copy(price = 580000.0, description = "Prix en baisse !")
         assertEquals(PropertyStatus.PUBLISHED, updatedProp.status)
         assertEquals(580000.0, updatedProp.price, 0.01)
 
-        // Bien sans image : fallback automatique vers visuel par défaut
         val noImageDetails = PropertyWithDetails(property = prop, images = emptyList<PropertyImage>())
         assertTrue("Une image de remplacement doit être fournie si aucune photo", noImageDetails.primaryImageUrl.isNotBlank())
     }
@@ -1270,15 +1193,12 @@ class FullArchitectureIntegrationTest {
             accountStatus = AccountStatus.ACTIVE
         )
 
-        // 1. Mot de passe initial vérifié
         assertEquals(hash("oldPassword123"), user.passwordHash)
 
-        // 2. Réinitialisation avec nouveau mot de passe
         val newPassword = "newSecurePassword456"
         val updatedHash = hash(newPassword)
         user = user.copy(passwordHash = updatedHash)
 
-        // 3. Nouveau mot de passe valide, ancien rejeté
         assertEquals(hash("newSecurePassword456"), user.passwordHash)
         assertTrue(user.passwordHash == hash("newSecurePassword456"))
         assertFalse("L'ancien mot de passe ne doit plus être valide", user.passwordHash == hash("oldPassword123"))
@@ -1298,18 +1218,16 @@ class FullArchitectureIntegrationTest {
 
         assertEquals(VisitStatus.PENDING, visit.status)
 
-        // Acceptation par le propriétaire
         val acceptedVisit = visit.copy(status = VisitStatus.ACCEPTED)
         assertEquals(VisitStatus.ACCEPTED, acceptedVisit.status)
 
-        // Annulation par le visiteur
         val cancelledVisit = visit.copy(status = VisitStatus.CANCELLED)
         assertEquals(VisitStatus.CANCELLED, cancelledVisit.status)
     }
 
     @Test
     fun testMadaImmoAriaryCurrencyFormattingAndCategories() {
-        // Test Ariary rental formatting (Location)
+
         val rentApt = Property(
             id = 201,
             ownerId = 2,
@@ -1330,7 +1248,6 @@ class FullArchitectureIntegrationTest {
         assertTrue("Mention par mois présente", rentApt.formattedPrice.contains("/ mois"))
         assertTrue("Montant correctement formaté", rentApt.formattedPrice.contains("2") && rentApt.formattedPrice.contains("800"))
 
-        // Test Ariary sale formatting with large figures without integer overflow (Vente Maison)
         val saleHouse = Property(
             id = 202,
             ownerId = 2,
@@ -1351,7 +1268,6 @@ class FullArchitectureIntegrationTest {
         assertFalse("Pas de mention par mois pour une vente", saleHouse.formattedPrice.contains("/ mois"))
         assertTrue("Montant en centaines de millions d'Ariary préservé", saleHouse.formattedPrice.contains("650") && saleHouse.formattedPrice.contains("000"))
 
-        // Test Terrain category (Achat Terrain Titré et Borné)
         val saleLand = Property(
             id = 203,
             ownerId = 2,
@@ -1375,27 +1291,23 @@ class FullArchitectureIntegrationTest {
 
     @Test
     fun testCentralizedCurrencyFormatter() {
-        // 1. Format Ariary standard
+
         val simple = com.example.util.CurrencyFormatter.formatAriary(250000.0)
         assertTrue("Format 250 000 Ar", simple.contains("250") && simple.contains("000") && simple.contains("Ar"))
 
-        // 2. Format Location (mensuel)
         val rent = com.example.util.CurrencyFormatter.formatRent(2500000.0)
         assertTrue("Format loyer Ar / mois", rent.contains("2") && rent.contains("500") && rent.contains("000") && rent.contains("Ar / mois"))
 
-        // 3. Format Vente
         val sale = com.example.util.CurrencyFormatter.formatSale(650000000.0)
         assertTrue("Format vente Ar", sale.contains("650") && sale.contains("000") && sale.contains("Ar"))
         assertFalse("Pas de mention mois", sale.contains("/ mois"))
 
-        // 4. Format compact
         val compactRent = com.example.util.CurrencyFormatter.formatCompact(2500000.0)
         assertTrue("Format compact millions", compactRent.contains("2") && compactRent.contains("M Ar"))
 
         val compactSale = com.example.util.CurrencyFormatter.formatCompact(650000000.0)
         assertEquals("650M Ar", compactSale)
 
-        // 5. Maintien des types numériques pour tris et filtres
         val props = listOf(
             rentAptSample(1, 1500000.0),
             rentAptSample(2, 3500000.0),
@@ -1403,18 +1315,15 @@ class FullArchitectureIntegrationTest {
             rentAptSample(4, 2800000.0)
         )
 
-        // Filtrage numérique maxPrice (ex: budget max 2 000 000 Ar)
         val maxBudget = 2000000.0
         val filtered = props.filter { it.price <= maxBudget }
         assertEquals(2, filtered.size)
         assertTrue(filtered.all { it.price <= maxBudget })
 
-        // Tri numérique ascendant
         val sortedAsc = props.sortedBy { it.price }
         assertEquals(800000.0, sortedAsc.first().price, 0.01)
         assertEquals(3500000.0, sortedAsc.last().price, 0.01)
 
-        // Tri numérique descendant
         val sortedDesc = props.sortedByDescending { it.price }
         assertEquals(3500000.0, sortedDesc.first().price, 0.01)
         assertEquals(800000.0, sortedDesc.last().price, 0.01)
@@ -1455,19 +1364,15 @@ class FullArchitectureIntegrationTest {
             Message(id = 3, conversationId = conversation.id, senderId = clientId, content = "Puis-je organiser une visite ce samedi ?", isRead = false)
         )
 
-        // Vérification des participants
         assertTrue(participants.any { it.userId == clientId })
         assertTrue(participants.any { it.userId == ownerId })
 
-        // Vérification de la conversation avec détails
         val ownerUser = User(id = ownerId, email = "owner@madaimmo.mg", role = UserRole.OWNER, firstName = "Rado", lastName = "Andria")
         val sampleProp = rentAptSample(propertyId, 1500000.0)
 
-        // Calcul des non-lus pour l'owner (message 3 envoyé par le client et isRead = false)
         val unreadForOwner = messages.count { it.senderId != ownerId && !it.isRead }
         assertEquals(1, unreadForOwner)
 
-        // Calcul des non-lus pour le client (tous les messages de l'owner sont lus)
         val unreadForClient = messages.count { it.senderId != clientId && !it.isRead }
         assertEquals(0, unreadForClient)
 
@@ -1501,7 +1406,3 @@ class FullArchitectureIntegrationTest {
         )
     }
 }
-
-
-
-

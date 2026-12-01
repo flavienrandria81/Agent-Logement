@@ -102,9 +102,6 @@ abstract class AppDatabase : RoomDatabase() {
     companion object {
         const val DATABASE_NAME = "logement_database.db"
 
-        /**
-         * Délègue la récupération de l'instance unique au module d'injection [com.example.di.DatabaseModule].
-         */
         fun getDatabase(context: Context): AppDatabase {
             return com.example.di.DatabaseModule.provideDatabase(context)
         }

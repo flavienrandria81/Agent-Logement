@@ -35,10 +35,6 @@ import java.util.Calendar
 import java.util.Date
 import java.util.Locale
 
-/**
- * Dépôt transactionnel gérant les Contrats, les Loyers/Paiements en 2 étapes (MGA),
- * les Quittances immuables et le calcul/règlement des Commissions.
- */
 class FinanceAndContractRepository(
     private val database: AppDatabase,
     private val runInTransaction: suspend (suspend () -> Any?) -> Any? = { block ->
@@ -68,10 +64,6 @@ class FinanceAndContractRepository(
         extensionDao.upsertCommissionConfig(defaultCfg)
         defaultCfg
     }
-
-    // =========================================================================
-    // FLUX OBSERVABLES PAR RÔLE
-    // =========================================================================
 
     fun getContractsForUser(user: User?): Flow<List<PropertyContract>> {
         if (user == null) return kotlinx.coroutines.flow.flowOf(emptyList())
@@ -122,10 +114,6 @@ class FinanceAndContractRepository(
             UserRole.USER -> kotlinx.coroutines.flow.flowOf(emptyList())
         }.flowOn(Dispatchers.IO)
     }
-
-    // =========================================================================
-    // 1. CONTRATS : CRÉATION, ÉCHÉANCIER, CONFIRMATION CLIENT, STATUTS
-    // =========================================================================
 
     suspend fun createContractWithSchedule(
         actorUserId: Long,
@@ -560,7 +548,6 @@ class FinanceAndContractRepository(
             )
         )
 
-        // Commission automatique de base sur vente/bail si un agent intervient
         val agentId = contract.agentId
         if (agentId != null && agentId > 0L) {
             val rate = if (contract.commissionRate > 0.0) contract.commissionRate
@@ -589,10 +576,6 @@ class FinanceAndContractRepository(
             )
         }
     }
-
-    // =========================================================================
-    // 2. PAIEMENTS & LOYERS EN 2 ÉTAPES (VALIDATION OBLIGATOIRE)
-    // =========================================================================
 
     suspend fun submitPaymentDeclaration(
         payerUserId: Long,
@@ -669,7 +652,6 @@ class FinanceAndContractRepository(
             )
             val txId = extensionDao.insertPaymentTransaction(tx)
 
-            // ÉTAPE 1 : Passage strict en PENDING_CONFIRMATION (jamais PAID directement)
             extensionDao.updateRentScheduleStatus(
                 scheduleId = schedule.id,
                 status = RentScheduleStatus.PENDING_CONFIRMATION,
@@ -805,7 +787,6 @@ class FinanceAndContractRepository(
                     )
                 )
 
-                // Commission automatique sur loyer encaissé si un agent gère le bien (et hors doublon)
                 val agentId = contract.agentId ?: property?.managedByAgentId
                 if (agentId != null && agentId > 0L && contract.contractType == TransactionType.RENT &&
                     extensionDao.getCommissionForPaymentSync(tx.id) == null
@@ -887,10 +868,6 @@ class FinanceAndContractRepository(
 
         Result.success(issuedReceipt)
     }
-
-    // =========================================================================
-    // 7. COMMISSIONS : CONFIGURATION ADMIN, VALIDATION & VERSEMENT
-    // =========================================================================
 
     suspend fun updateCommissionConfig(
         adminUserId: Long,

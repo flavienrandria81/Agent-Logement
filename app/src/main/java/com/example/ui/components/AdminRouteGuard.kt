@@ -39,11 +39,6 @@ import com.example.ui.theme.Spacing
 import com.example.ui.viewmodel.AdminAuthState
 import com.example.ui.viewmodel.AdminViewModel
 
-/**
- * Composant de protection (Route Guard) réutilisable pour toutes les routes actuelles et futures du dashboard administrateur.
- * Vérifie de manière réactive et continue l'autorisation ADMIN dans la base de données Room.
- * Si l'accès n'est pas autorisé ou si le rôle change, l'accès est immédiatement bloqué.
- */
 @Composable
 fun AdminRouteGuard(
     adminViewModel: AdminViewModel,
@@ -56,7 +51,7 @@ fun AdminRouteGuard(
     val authState by adminViewModel.adminAuthState.collectAsStateWithLifecycle()
 
     when {
-        // En cours de vérification de session
+
         authState is AdminAuthState.Loading -> {
             Box(
                 modifier = modifier
@@ -80,12 +75,10 @@ fun AdminRouteGuard(
             }
         }
 
-        // Accès accordé : l'utilisateur possède réellement le rôle ADMIN dans la base Room
         isAuthorized && currentAdminUser != null && currentAdminUser?.role == UserRole.ADMIN -> {
             content(currentAdminUser!!)
         }
 
-        // Accès refusé : Rôle non-administrateur (USER, OWNER, AGENT) ou non connecté
         else -> {
             val deniedReason = when (val state = authState) {
                 is AdminAuthState.AccessDenied -> state.reason

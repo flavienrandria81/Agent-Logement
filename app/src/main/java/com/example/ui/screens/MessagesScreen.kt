@@ -129,7 +129,6 @@ fun MessagesScreen(
     val activeConv = conversations.firstOrNull { it.conversation.id == activeConversationId }
     val listState = rememberLazyListState()
 
-    // Auto-scroll en bas de discussion dès l'arrivée d'un message
     LaunchedEffect(activeMessages.size) {
         if (activeMessages.isNotEmpty()) {
             listState.animateScrollToItem(activeMessages.size - 1)
@@ -141,7 +140,6 @@ fun MessagesScreen(
             viewModel.closeConversation()
         }
 
-        // Vue détaillée de la conversation instantanée
         Column(
             modifier = modifier
                 .fillMaxSize()
@@ -149,7 +147,7 @@ fun MessagesScreen(
                 .navigationBarsPadding()
                 .imePadding()
         ) {
-            // Barre supérieure du chat
+
             Surface(
                 color = MaterialTheme.colorScheme.surface,
                 shadowElevation = Elevation.low,
@@ -236,7 +234,6 @@ fun MessagesScreen(
                 )
             }
 
-            // Bandeau contextuel du bien immobilier concerné + actions rapides
             Surface(
                 color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f),
                 border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.08f)),
@@ -379,7 +376,6 @@ fun MessagesScreen(
                 )
             }
 
-            // Historique des bulles de messages
             LazyColumn(
                 state = listState,
                 modifier = Modifier
@@ -425,7 +421,6 @@ fun MessagesScreen(
                 }
             }
 
-            // Suggestions de messages instantanés en 1 clic
             val suggestions = listOf(
                 "Bonjour, le bien est-il toujours disponible ?",
                 "Je souhaite organiser une visite.",
@@ -453,7 +448,6 @@ fun MessagesScreen(
                 }
             }
 
-            // Barre de saisie de message
             Surface(
                 color = MaterialTheme.colorScheme.surface,
                 shadowElevation = Elevation.medium,
@@ -511,7 +505,7 @@ fun MessagesScreen(
             }
         }
     } else {
-        // Vue d'ensemble de la liste des conversations
+
         val filteredConversations = conversations.filter { conv ->
             val matchesQuery = searchQuery.isBlank() ||
                 conv.otherUser.fullName.contains(searchQuery, ignoreCase = true) ||
@@ -543,7 +537,6 @@ fun MessagesScreen(
 
                 Spacer(modifier = Modifier.height(Spacing.md))
 
-                // Barre de recherche de conversation
                 OutlinedTextField(
                     value = searchQuery,
                     onValueChange = { searchQuery = it },
@@ -568,7 +561,6 @@ fun MessagesScreen(
 
                 Spacer(modifier = Modifier.height(Spacing.xs))
 
-                // Filtres de discussions
                 Row(
                     horizontalArrangement = Arrangement.spacedBy(Spacing.xs),
                     verticalAlignment = Alignment.CenterVertically
@@ -821,7 +813,6 @@ fun MessagesScreen(
         }
     }
 
-    // Boîte de dialogue de confirmation de suppression de conversation
     if (conversationToDeleteId != null) {
         AlertDialog(
             onDismissRequest = { conversationToDeleteId = null },
@@ -849,7 +840,6 @@ fun MessagesScreen(
         )
     }
 
-    // Boîte de dialogue de confirmation avant suppression d'un message
     messageToDelete?.let { msg ->
         AlertDialog(
             onDismissRequest = { messageToDelete = null },
@@ -903,7 +893,6 @@ fun MessagesScreen(
         )
     }
 
-    // Boîte de dialogue de modification d'un message
     messageToEdit?.let { msg ->
         var editedContent by remember(msg.id) { mutableStateOf(msg.content) }
 
@@ -1018,7 +1007,6 @@ private fun InstantMessageBubble(
                             .padding(end = if (isMe) 4.dp else 0.dp)
                     )
 
-                    // Menu d'actions réservé exclusivement à l'expéditeur du message
                     if (isMe) {
                         Box {
                             IconButton(

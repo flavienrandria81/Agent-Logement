@@ -5,17 +5,8 @@ import com.example.data.model.LocationHierarchyItem
 import com.example.data.model.LocationLevel
 import com.example.data.model.LocationSuggestion
 
-/**
- * Moteur de suggestions géographiques dynamiques à 3 niveaux (Commune -> Fokontany -> Quartier)
- * enrichi avec la hiérarchie complète de Madagascar (Région -> District -> Commune -> Fokontany -> Quartier)
- * alimentée exclusivement par la base de données Room.
- */
 object LocationSuggestionEngine {
 
-    /**
-     * Fusionne le référentiel territorial complet de Madagascar ([geoRows]) avec les compteurs réels
-     * d'annonces ([propertyHierarchy]) sans perte ni doublon.
-     */
     fun mergeCatalogWithPropertyCounts(
         geoRows: List<GeoFlatLocationRow>,
         propertyHierarchy: List<LocationHierarchyItem>
@@ -59,7 +50,6 @@ object LocationSuggestionEngine {
             }
         }
 
-        // Conserver également toute localisation issue d'une annonce personnalisée non encore présente dans le référentiel
         for ((key, propItem) in propMap) {
             if (!merged.containsKey(key) && propItem.commune.isNotBlank()) {
                 merged[key] = propItem
@@ -85,7 +75,6 @@ object LocationSuggestionEngine {
         if (hierarchyItems.isEmpty()) return emptyList()
         val cleanQuery = query.trim()
 
-        // Cas 1 : Commune ET Fokontany sélectionnés -> proposer les Quartiers correspondants
         if (!selectedCommune.isNullOrBlank() && !selectedFokontany.isNullOrBlank()) {
             val quartiersInFokontany = hierarchyItems
                 .filter {
@@ -122,7 +111,6 @@ object LocationSuggestionEngine {
             }
         }
 
-        // Cas 2 : Commune sélectionnée (sans Fokontany) -> proposer les Fokontany associés (et Quartiers si saisie)
         if (!selectedCommune.isNullOrBlank() && selectedFokontany.isNullOrBlank()) {
             val rowsInCommune = hierarchyItems.filter {
                 it.commune.equals(selectedCommune, ignoreCase = true)
@@ -188,8 +176,6 @@ object LocationSuggestionEngine {
             }
         }
 
-        // Cas 3 : Aucune commune verrouillée et champ vide
-        // Afficher immédiatement les localisations les plus pertinentes et des pôles de toutes les régions
         if (cleanQuery.isBlank()) {
             val allCommunes = hierarchyItems
                 .filter { it.commune.isNotBlank() }
@@ -260,7 +246,6 @@ object LocationSuggestionEngine {
                         .thenBy { it.value }
                 )
 
-            // Mettre en avant les 3 niveaux dès les 6 premiers éléments tout en donnant accès à toutes les communes/fokontany
             return buildList {
                 addAll(allCommunes.take(2))
                 addAll(allFokontany.take(2))
@@ -271,7 +256,6 @@ object LocationSuggestionEngine {
             }.distinctBy { Triple(it.level, it.commune, it.value) }
         }
 
-        // Recherche multi-niveaux en temps réel sur Commune, Fokontany et Quartier (et par Région / District)
         val matchingCommunes = hierarchyItems
             .filter {
                 it.commune.isNotBlank() && (

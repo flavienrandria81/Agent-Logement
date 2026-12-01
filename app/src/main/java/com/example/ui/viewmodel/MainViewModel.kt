@@ -147,7 +147,6 @@ data class SearchFilter(
         get() = !commune.isNullOrBlank() || !fokontany.isNullOrBlank() || !quartier.isNullOrBlank()
 }
 
-
 @OptIn(ExperimentalCoroutinesApi::class)
 class MainViewModel(application: Application) : AndroidViewModel(application) {
     private val repository = RealEstateRepository(application)
@@ -155,14 +154,12 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     private val authRepository = AuthRepository(application)
     private val tokenStorage = DataStoreTokenStorage(application.applicationContext)
 
-    // Auth & Session States
     private val _isSessionChecking = MutableStateFlow(true)
     val isSessionChecking: StateFlow<Boolean> = _isSessionChecking.asStateFlow()
 
     private val _isAuthenticated = MutableStateFlow(false)
     val isAuthenticated: StateFlow<Boolean> = _isAuthenticated.asStateFlow()
 
-    // Mode invité activé par défaut au démarrage pour garantir que tout le monde accède à la page d'accueil publique
     private val _isGuestMode = MutableStateFlow(true)
     val isGuestMode: StateFlow<Boolean> = _isGuestMode.asStateFlow()
 
@@ -203,7 +200,6 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     private val _autoOpenRentOrBuyDialog = MutableStateFlow<Long?>(null)
     val autoOpenRentOrBuyDialog: StateFlow<Long?> = _autoOpenRentOrBuyDialog.asStateFlow()
 
-    // Current logged-in user ID (Derived strictly from persistent Auth session)
     private val _currentUserId = MutableStateFlow(1L)
     val currentUserId: StateFlow<Long> = _currentUserId.asStateFlow()
 
@@ -212,7 +208,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), null)
 
     init {
-        // Automatically check persistent session on startup
+
         checkExistingSession()
         viewModelScope.launch(Dispatchers.IO) {
             val savedIds = tokenStorage.comparedPropertyIdsFlow.first()
@@ -230,11 +226,10 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             if (existingUser != null) {
                 _currentUserId.value = existingUser.id
                 _isAuthenticated.value = true
-                // RÈGLE STRICTE AU DÉMARRAGE : Toujours afficher la page d'accueil publique (AppTab.HOME).
-                // Ne jamais rediriger automatiquement vers le tableau de bord Admin même si ADMIN est connecté.
+
                 _currentTab.value = AppTab.HOME
             } else {
-                // Visiteur non connecté : mode invité, aucune session active, et arrivée sur la page d'accueil publique
+
                 _currentUserId.value = 0L
                 _isAuthenticated.value = false
                 _isGuestMode.value = true
@@ -262,11 +257,9 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
 
-    // Active Tab & Navigation
     private val _currentTab = MutableStateFlow(AppTab.HOME)
     val currentTab: StateFlow<AppTab> = _currentTab.asStateFlow()
 
-    // Detail view state (null = list mode)
     private val _selectedPropertyId = MutableStateFlow<Long?>(null)
     val selectedPropertyId: StateFlow<Long?> = _selectedPropertyId.asStateFlow()
 
@@ -276,14 +269,12 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         if (propId != null) repository.getPropertyDetails(propId, uId) else flowOf(null)
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), null)
 
-    // Edit Property State
     private val _editingProperty = MutableStateFlow<Property?>(null)
     val editingProperty: StateFlow<Property?> = _editingProperty.asStateFlow()
 
     private val _editingPropertyImages = MutableStateFlow<List<String>>(emptyList())
     val editingPropertyImages: StateFlow<List<String>> = _editingPropertyImages.asStateFlow()
 
-    // Search & Filter State
     private val _searchFilter = MutableStateFlow(SearchFilter())
     val searchFilter: StateFlow<SearchFilter> = _searchFilter.asStateFlow()
 
@@ -300,7 +291,6 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     val publishedProperties: StateFlow<List<PropertyWithDetails>> = repository.getPublishedProperties()
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
 
-    // Hiérarchie dynamique (Commune -> Fokontany -> Quartier) issue directement de la base de données Room
     val locationHierarchyItems: StateFlow<List<LocationHierarchyItem>> = _searchFilter
         .map { it.availability to it.status }
         .distinctUntilChanged()
@@ -365,7 +355,6 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     val allProperties: StateFlow<List<PropertyWithDetails>> = repository.getAllPropertiesWithDetails()
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
 
-    // My properties (Role-aware: Owner vs Agent)
     val myProperties: StateFlow<List<PropertyWithDetails>> = combine(_currentUserId, currentUser) { id, user ->
         id to user
     }.flatMapLatest { (id, user) ->
@@ -381,7 +370,6 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         }
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
 
-    // Archives (Strict Role-Based Access: ADMIN sees all, OWNER sees own, AGENT sees assigned, USER/anonymous empty)
     val archivedProperties: StateFlow<List<PropertyWithDetails>> = combine(_currentUserId, currentUser) { _, user ->
         user
     }.flatMapLatest { user ->
@@ -391,19 +379,16 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     val pendingProperties: StateFlow<List<PropertyWithDetails>> = repository.getPendingProperties()
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
 
-    // Favorites
     val myFavorites: StateFlow<List<PropertyWithDetails>> = _currentUserId
         .flatMapLatest { id -> repository.getFavoritesForUser(id) }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
 
-    // Visits
     val visitRequests: StateFlow<List<VisitRequestWithDetails>> = combine(_currentUserId, currentUser) { id, user ->
         id to (user?.role ?: UserRole.USER)
     }.flatMapLatest { (id, role) ->
         repository.getVisitsWithDetails(id, role)
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
 
-    // Messaging
     val conversations: StateFlow<List<ConversationWithDetails>> = _currentUserId
         .flatMapLatest { id -> repository.getConversationsForUser(id) }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
@@ -417,7 +402,6 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
 
-    // Notifications
     val notifications: StateFlow<List<Notification>> = _currentUserId
         .flatMapLatest { id -> repository.getNotificationsForUser(id) }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
@@ -426,7 +410,6 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         .flatMapLatest { id -> repository.getUnreadNotificationCount(id) }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), 0)
 
-    // Reports (Admin - Role protected)
     val allReports: StateFlow<List<ReportWithDetails>> = currentUser
         .flatMapLatest { user ->
             if (user?.role == UserRole.ADMIN) {
@@ -437,7 +420,6 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
 
-    // Agency for Agent
     val agencyForCurrentAgent: StateFlow<Agency?> = currentUser
         .flatMapLatest { user ->
             val agencyId = user?.agencyId
@@ -460,7 +442,6 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         repository.getInquiriesWithDetails(id, role)
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
 
-    // Statistics
     val adminStats: StateFlow<AdminStats> = combine(
         allProperties,
         allUsers,
@@ -591,7 +572,6 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         )
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), AgentStats())
 
-    // Feedback message
     private val _uiMessage = MutableStateFlow<String?>(null)
     val uiMessage: StateFlow<String?> = _uiMessage.asStateFlow()
 
@@ -599,7 +579,6 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         _uiMessage.value = null
     }
 
-    // Navigation & Tab Switching
     fun navigateToTab(tab: AppTab) {
         if (!_isAuthenticated.value) {
             when (tab) {
@@ -615,7 +594,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                     _showPublishAuthPrompt.value = true
                 }
                 AppTab.ADMIN -> {
-                    // Tentative d'accès non connecté à l'espace ADMIN : journalisation de la menace et redirection vers login ADMIN
+
                     viewModelScope.launch {
                         repository.securityDao.insertLog(
                             com.example.data.model.SecurityAuditLog(
@@ -646,9 +625,9 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         }
 
         val user = currentUser.value
-        // Protection checks for restricted tabs:
+
         if (tab == AppTab.ADMIN && user?.role != UserRole.ADMIN) {
-            // Tentative d'accès avec un rôle insuffisant (USER, OWNER, AGENT)
+
             viewModelScope.launch {
                 repository.securityDao.insertLog(
                     com.example.data.model.SecurityAuditLog(
@@ -664,7 +643,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 )
             }
             _uiMessage.value = "Accès refusé : vous n'avez pas les autorisations nécessaires."
-            // Redirection vers son espace autorisé (Accueil ou Mes Biens)
+
             if (_currentTab.value == AppTab.ADMIN) {
                 _currentTab.value = AppTab.HOME
             }
@@ -689,9 +668,6 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         _selectedPropertyId.value = null
     }
 
-    /**
-     * Enregistre immédiatement une tentative d'accès interdite directe à une ressource administrative.
-     */
     fun recordUnauthorizedAccessAttempt(resource: String, attemptedRole: String) {
         viewModelScope.launch {
             val user = currentUser.value
@@ -755,7 +731,6 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         _autoOpenRentOrBuyDialog.value = null
     }
 
-    // Authentication & Real Session Endpoints
     fun login(email: String, password: String) {
         viewModelScope.launch {
             _authLoading.value = true
@@ -772,8 +747,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                     handlePendingAction(pending, authResult.user)
                 } else {
                     _currentTab.value = when (authResult.user.role) {
-                        // RÈGLE : Ne jamais rediriger automatiquement vers le tableau de bord Admin
-                        // L'administrateur reste ou arrive sur la page d'accueil et navigue vers l'Admin de manière volontaire
+
                         UserRole.ADMIN -> AppTab.HOME
                         UserRole.OWNER, UserRole.AGENT -> {
                             if (authResult.user.isApproved) AppTab.MY_PROPERTIES else AppTab.HOME
@@ -796,16 +770,13 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
-    /**
-     * Connexion sécurisée au portail Administrateur avec validation stricte du rôle ADMIN.
-     */
     fun loginAsAdmin(email: String, password: String) {
         viewModelScope.launch {
             _authLoading.value = true
             _authError.value = null
             val result = authRepository.login(LoginRequest(email = email.trim(), password = password))
             result.onSuccess { authResult ->
-                // SÉCURITÉ STRICTE : Seul un compte possédant réellement le rôle ADMIN dans la base de données est autorisé
+
                 if (authResult.user.role != UserRole.ADMIN) {
                     authRepository.logout()
                     _currentUserId.value = 0L
@@ -825,9 +796,6 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
-    /**
-     * Demande de réinitialisation du mot de passe
-     */
     fun requestPasswordReset(email: String, onResult: (Boolean, String) -> Unit) {
         viewModelScope.launch {
             val result = authRepository.requestPasswordReset(email)
@@ -842,9 +810,6 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
-    /**
-     * Réinitialisation effective du mot de passe
-     */
     fun resetPassword(email: String, newPassword: String, onResult: (Boolean, String) -> Unit) {
         viewModelScope.launch {
             val result = authRepository.resetPassword(email, newPassword)
@@ -875,7 +840,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 )
             )
             result.onSuccess { createdUser ->
-                // Ne pas connecter automatiquement : rediriger vers la page de connexion
+
                 _registrationSuccess.value = true
                 _uiMessage.value = when (createdUser.role) {
                     UserRole.USER -> "Compte créé avec succès ! Vous pouvez maintenant vous connecter directement avec vos identifiants."
@@ -1027,7 +992,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                     ?: throw IOException("Impossible de lire l'image sélectionnée.")
 
                 val bytes = inputStream.use { it.readBytes() }
-                if (bytes.size > 10 * 1024 * 1024) { // 10MB
+                if (bytes.size > 10 * 1024 * 1024) {
                     _photoUploadError.value = "L'image ne doit pas dépasser 10 Mo."
                     _isUploadingPhoto.value = false
                     return@launch
@@ -1068,9 +1033,6 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         _authError.value = null
     }
 
-
-
-    // Property details
     fun openPropertyDetail(propertyId: Long) {
         _selectedPropertyId.value = propertyId
         viewModelScope.launch {
@@ -1093,7 +1055,6 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         _mapFocusedPropertyId.value = null
     }
 
-    // Editing
     fun startEditingProperty(property: Property) {
         val user = currentUser.value
         if (user?.role == UserRole.USER) {
@@ -1132,7 +1093,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 for (uri in uris) {
                     val inputStream = context.contentResolver.openInputStream(uri) ?: continue
                     val bytes = inputStream.use { it.readBytes() }
-                    if (bytes.size > 15 * 1024 * 1024) { // 15MB max
+                    if (bytes.size > 15 * 1024 * 1024) {
                         continue
                     }
                     val targetFile = File(
@@ -1153,15 +1114,10 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
-    // Search filters
     fun updateSearchQuery(query: String) {
         _searchFilter.value = _searchFilter.value.copy(query = query)
     }
 
-    /**
-     * Sélectionne une suggestion d'autocomplétion géographique (Commune, Fokontany ou Quartier)
-     * et met à jour le filtre en cascade.
-     */
     fun selectLocationSuggestion(suggestion: LocationSuggestion) {
         val current = _searchFilter.value
         _searchFilter.value = when (suggestion.level) {
@@ -1219,9 +1175,6 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         )
     }
 
-    /**
-     * Recherche et filtre les logements par ville ou par mot-clé (titre, ville, commune, fokontany, quartier, adresse, description).
-     */
     fun searchByCityOrKeyword(query: String) {
         updateSearchQuery(query)
     }
@@ -1268,9 +1221,6 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         _searchFilter.value = filter.copy(availability = safeAvailability, status = null)
     }
 
-    /**
-     * Recherche par zone géographique délimitée sur la carte (Bounding Box osmdroid)
-     */
     fun searchByGeoBoundingBox(
         minLat: Double,
         maxLat: Double,
@@ -1305,14 +1255,12 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         _searchDisplayMode.value = mode
     }
 
-    // Favorites
     fun toggleFavorite(propertyId: Long) {
         viewModelScope.launch {
             repository.toggleFavorite(_currentUserId.value, propertyId)
         }
     }
 
-    // Visit Requests
     fun triggerRentOrBuy(propertyId: Long, transactionType: TransactionType) {
         val user = currentUser.value
         val actionLabel = if (transactionType == TransactionType.RENT) "location" else "achat"
@@ -1352,7 +1300,6 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
-    // Messaging
     fun startConversationWithPropertyOwner(propertyId: Long, recipientUser: User) {
         viewModelScope.launch {
             try {
@@ -1431,7 +1378,6 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
-    // Notifications
     fun markNotificationRead(id: Long) {
         viewModelScope.launch {
             repository.markNotificationRead(id)
@@ -1444,7 +1390,6 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
-    // Reporting
     fun reportProperty(propertyId: Long, reason: String, description: String) {
         viewModelScope.launch {
             repository.createReport(_currentUserId.value, propertyId, reason, description)
@@ -1452,7 +1397,6 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
-    // Publish & Update Property
     fun publishProperty(
         title: String,
         description: String,
@@ -1701,7 +1645,6 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         confirmAvailabilityChecked = true
     )
 
-
     fun deleteProperty(propertyId: Long) {
         viewModelScope.launch {
             val result = repository.deleteProperty(_currentUserId.value, propertyId)
@@ -1716,7 +1659,6 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
-    // Admin Specific Operations (Guarded by JWT token & Database checks)
     fun resolveReport(reportId: Long, status: ReportStatus) {
         viewModelScope.launch {
             val token = authRepository.getAccessToken()
@@ -1877,9 +1819,6 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
-    // ==========================================
-    // 1. COMPARATEUR DE BIENS IMMOBILIERS
-    // ==========================================
     private val _comparedPropertyIds = MutableStateFlow<Set<Long>>(emptySet())
     val comparedPropertyIds: StateFlow<Set<Long>> = _comparedPropertyIds.asStateFlow()
 
@@ -1962,9 +1901,6 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
-    // ==========================================
-    // 2. ALERTES DE RECHERCHE PERSONNALISÉES
-    // ==========================================
     val userAlerts: StateFlow<List<PropertyAlert>> = currentUser.flatMapLatest { user ->
         if (user == null) flowOf(emptyList())
         else repository.getAlertsForUser(user.id)
@@ -2019,9 +1955,6 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
-    // ==========================================
-    // 3. CONTRATS, PAIEMENTS / LOYERS MGA & COMMISSIONS
-    // ==========================================
     val contracts: StateFlow<List<PropertyContract>> = currentUser.flatMapLatest { user ->
         repository.financeAndContractRepository.getContractsForUser(user)
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
@@ -2208,9 +2141,6 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
-    // ==========================================
-    // 4. HISTORIQUE DES MODIFICATIONS
-    // ==========================================
     val recentChangeLogs: StateFlow<List<PropertyChangeLog>> = repository.getRecentChangeLogs(60)
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
 
@@ -2218,9 +2148,6 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         return repository.getChangeLogsForProperty(propertyId)
     }
 
-    // ==========================================
-    // 5. LOCALISATIONS MADAGASCAR & RÉFÉRENTIEL NATIONAL (ADMIN)
-    // ==========================================
     val madagascarLocations: StateFlow<List<MadagascarLocation>> = repository.getAllLocations()
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
 
@@ -2408,9 +2335,6 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
-    // ==========================================
-    // 6. VÉRIFICATION DES IDENTITÉS (KYC PRIVÉ — TOUS RÔLES)
-    // ==========================================
     val myIdentityDocuments: StateFlow<List<IdentityDocument>> = combine(_currentUserId, _isAuthenticated) { uid, auth ->
         if (auth && uid > 0L) uid else null
     }.flatMapLatest { uid ->
@@ -2579,9 +2503,6 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         return Triple(displayName, mimeType, bytes)
     }
 
-    // ==========================================
-    // 7. DOSSIERS JURIDIQUES IMMOBILIERS & VÉRIFICATION DOCUMENTAIRE
-    // ==========================================
     val legalDossierSummaries: StateFlow<List<LegalDossierSummaryItem>> = combine(_currentUserId, _isAuthenticated) { uid, auth ->
         if (auth && uid > 0L) uid else null
     }.flatMapLatest { actorId ->
@@ -2823,5 +2744,3 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 }
-
-

@@ -96,7 +96,6 @@ fun VisitsScreen(
 
     val isOwnerOrAgent = currentUser?.role == UserRole.OWNER || currentUser?.role == UserRole.AGENT
 
-    // Protection compte en attente de validation ADMIN pour les professionnels
     val isPendingPro = currentUser != null && !currentUser!!.isApproved && isOwnerOrAgent
     if (isPendingPro) {
         Column(
@@ -151,7 +150,7 @@ fun VisitsScreen(
             .fillMaxSize()
             .background(MaterialTheme.colorScheme.background)
     ) {
-        // Header
+
         Column(modifier = Modifier.padding(Spacing.lg)) {
             Text(
                 text = if (isOwnerOrAgent) "Visites Reçues" else "Mes Rendez-vous de Visite",
@@ -169,7 +168,6 @@ fun VisitsScreen(
 
             Spacer(modifier = Modifier.height(Spacing.md))
 
-            // Filter Chips
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -205,7 +203,6 @@ fun VisitsScreen(
             }
         }
 
-        // Visits List
         if (filteredVisits.isEmpty()) {
             EmptyStateView(
                 icon = Icons.Default.CalendarMonth,
@@ -426,7 +423,7 @@ private fun VisitRequestCard(
         modifier = Modifier.fillMaxWidth()
     ) {
         Column(modifier = Modifier.padding(Spacing.lg)) {
-            // Header: Property Preview & Status
+
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.CenterVertically
@@ -472,7 +469,6 @@ private fun VisitRequestCard(
 
             Spacer(modifier = Modifier.height(Spacing.md))
 
-            // Time & Date Strip
             Surface(
                 shape = RoundedCornerShape(CornerRadius.md),
                 color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f),
@@ -515,7 +511,6 @@ private fun VisitRequestCard(
                 }
             }
 
-            // Requester Details
             Spacer(modifier = Modifier.height(Spacing.sm))
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Icon(
@@ -564,7 +559,6 @@ private fun VisitRequestCard(
                 )
             }
 
-            // Action Buttons
             if (req.status == VisitStatus.PENDING || req.status == VisitStatus.ACCEPTED) {
                 Spacer(modifier = Modifier.height(Spacing.md))
                 Row(

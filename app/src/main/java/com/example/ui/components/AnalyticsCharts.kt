@@ -101,9 +101,6 @@ data class TimePoint(
     val timestamp: Long = 0L
 )
 
-/**
- * Conteneur unifié et élégant pour chaque graphique avec titre, sous-titre, filtres temporels et gestion des états vides.
- */
 @Composable
 fun ChartContainer(
     title: String,
@@ -126,7 +123,7 @@ fun ChartContainer(
             .border(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.12f), RoundedCornerShape(CornerRadius.lg))
     ) {
         Column(modifier = Modifier.padding(Spacing.md)) {
-            // Header
+
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween,
@@ -165,7 +162,6 @@ fun ChartContainer(
                 }
             }
 
-            // Period Filter Chips
             if (periods.isNotEmpty()) {
                 Spacer(modifier = Modifier.height(Spacing.xs))
                 Row(
@@ -225,9 +221,6 @@ fun ChartContainer(
     }
 }
 
-/**
- * 1. Graphique Courbe Interactif (Évolution temporelle) avec gradient et infobulle au toucher
- */
 @Composable
 fun InteractiveLineChart(
     points: List<TimePoint>,
@@ -247,7 +240,7 @@ fun InteractiveLineChart(
     val maxVal = (points.maxOfOrNull { it.value } ?: 1f).coerceAtLeast(1f)
 
     Column(modifier = modifier.fillMaxWidth()) {
-        // Tooltip display
+
         if (selectedIndex in points.indices) {
             val pt = points[selectedIndex]
             Surface(
@@ -288,13 +281,11 @@ fun InteractiveLineChart(
             val usableHeight = height - bottomPadding
             val stepX = if (points.size > 1) width / (points.size - 1) else width
 
-            // Background horizontal grid lines
             val gridColor = Color.LightGray.copy(alpha = 0.35f)
             drawLine(gridColor, Offset(0f, usableHeight), Offset(width, usableHeight), strokeWidth = 1f)
             drawLine(gridColor, Offset(0f, usableHeight * 0.5f), Offset(width, usableHeight * 0.5f), strokeWidth = 1f)
             drawLine(gridColor, Offset(0f, 0f), Offset(width, 0f), strokeWidth = 1f)
 
-            // Calculate path points
             val coords = points.mapIndexed { index, pt ->
                 val x = index * stepX
                 val normalizedY = (pt.value / maxVal) * animatedProgress.value
@@ -302,7 +293,6 @@ fun InteractiveLineChart(
                 Offset(x, y)
             }
 
-            // Path creation with cubic beziers
             val strokePath = Path().apply {
                 if (coords.isNotEmpty()) {
                     moveTo(coords[0].x, coords[0].y)
@@ -315,7 +305,6 @@ fun InteractiveLineChart(
                 }
             }
 
-            // Gradient Fill under curve
             val fillPath = Path().apply {
                 addPath(strokePath)
                 lineTo(coords.last().x, usableHeight)
@@ -332,14 +321,12 @@ fun InteractiveLineChart(
                 )
             )
 
-            // Line Stroke
             drawPath(
                 path = strokePath,
                 color = lineColor,
                 style = Stroke(width = 3.dp.toPx(), cap = StrokeCap.Round)
             )
 
-            // Data Points
             coords.forEachIndexed { idx, offset ->
                 val isSelected = idx == selectedIndex
                 drawCircle(
@@ -355,7 +342,6 @@ fun InteractiveLineChart(
             }
         }
 
-        // X Axis labels
         Row(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.SpaceBetween
@@ -374,9 +360,6 @@ fun InteractiveLineChart(
     }
 }
 
-/**
- * 2. Graphique Anneau Donut (Répartition circulaire) avec segments interactifs et pourcentages réels
- */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun InteractiveDonutChart(
@@ -399,7 +382,7 @@ fun InteractiveDonutChart(
         modifier = modifier.fillMaxWidth(),
         verticalAlignment = Alignment.CenterVertically
     ) {
-        // Donut Canvas
+
         Box(
             modifier = Modifier
                 .size(140.dp)
@@ -440,7 +423,6 @@ fun InteractiveDonutChart(
                 }
             }
 
-            // Center Label
             Column(horizontalAlignment = Alignment.CenterHorizontally) {
                 Text(
                     text = if (selectedIndex in slices.indices) {
@@ -465,7 +447,6 @@ fun InteractiveDonutChart(
 
         Spacer(modifier = Modifier.width(Spacing.md))
 
-        // Legend
         Column(
             modifier = Modifier.weight(1f),
             verticalArrangement = Arrangement.spacedBy(Spacing.xs)
@@ -517,9 +498,6 @@ fun InteractiveDonutChart(
     }
 }
 
-/**
- * 3. Graphique Barres Comparatives (Location vs Vente, Statuts, Demandes)
- */
 @Composable
 fun InteractiveBarChart(
     bars: List<BarItemData>,
@@ -555,7 +533,7 @@ fun InteractiveBarChart(
                         .clickable { selectedBarIndex = if (isSelected) -1 else index }
                         .padding(horizontal = Spacing.xxs)
                 ) {
-                    // Top Value
+
                     Text(
                         text = bar.formattedValue,
                         fontSize = 11.sp,
@@ -565,7 +543,6 @@ fun InteractiveBarChart(
 
                     Spacer(modifier = Modifier.height(Spacing.xs))
 
-                    // Bar Box
                     Box(
                         modifier = Modifier
                             .fillMaxWidth(0.55f)
@@ -583,7 +560,6 @@ fun InteractiveBarChart(
 
         Spacer(modifier = Modifier.height(Spacing.xs))
 
-        // X Labels
         Row(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.SpaceEvenly
@@ -603,9 +579,6 @@ fun InteractiveBarChart(
     }
 }
 
-/**
- * 4. Graphique Histogramme de Distribution des Prix (Fourchettes de prix réelles)
- */
 @Composable
 fun PriceDistributionChart(
     brackets: List<Pair<String, Int>>,
@@ -666,9 +639,6 @@ fun PriceDistributionChart(
     }
 }
 
-/**
- * 5. Classement Répartition Géographique (Top villes / régions réelles)
- */
 @Composable
 fun GeoDistributionList(
     cities: List<Pair<String, Int>>,
@@ -752,9 +722,6 @@ fun GeoDistributionList(
     }
 }
 
-/**
- * 6. Cartes de Performance (Propriétaires & Agents réels)
- */
 data class PerformanceLeader(
     val name: String,
     val roleLabel: String,

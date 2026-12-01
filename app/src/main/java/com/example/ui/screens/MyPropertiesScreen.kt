@@ -198,7 +198,6 @@ fun MyPropertiesScreen(
         selectedFilterStatus == null || it.property.status == selectedFilterStatus
     }
 
-    // Protection compte en attente de validation ADMIN
     val isPendingAccount = currentUser != null && !currentUser!!.isApproved && (currentUser!!.role == UserRole.OWNER || currentUser!!.role == UserRole.AGENT)
     if (isPendingAccount) {
         Column(
@@ -253,7 +252,7 @@ fun MyPropertiesScreen(
             .fillMaxSize()
             .background(MaterialTheme.colorScheme.background)
     ) {
-        // Top Header
+
         Surface(
             color = MaterialTheme.colorScheme.surface,
             tonalElevation = 2.dp,
@@ -318,7 +317,6 @@ fun MyPropertiesScreen(
 
                 Spacer(modifier = Modifier.height(Spacing.xs))
 
-                // Navigation Tabs
                 ScrollableTabRow(
                     selectedTabIndex = selectedTabIndex,
                     containerColor = MaterialTheme.colorScheme.surface,
@@ -446,11 +444,8 @@ fun MyPropertiesScreen(
             }
         }
 
-        // Tab Content
         when (selectedTabIndex) {
-            // =========================================================================
-            // TAB 0 : TABLEAU DE BORD PERSONNEL AVEC LES GRAPHIKES RÉELS
-            // =========================================================================
+
             0 -> {
                 LazyColumn(
                     modifier = Modifier
@@ -480,9 +475,6 @@ fun MyPropertiesScreen(
                 }
             }
 
-            // =========================================================================
-            // TAB 1 : MES BIENS / MANDATS (CRUD COMPLET : CRÉER, VOIR, MODIFIER, ARCHIVER, SUPPRIMER)
-            // =========================================================================
             1 -> {
                 LazyColumn(
                     modifier = Modifier
@@ -491,7 +483,7 @@ fun MyPropertiesScreen(
                     contentPadding = PaddingValues(Spacing.lg),
                     verticalArrangement = Arrangement.spacedBy(Spacing.md)
                 ) {
-                    // Filter Chips
+
                     item {
                         LazyRow(
                             horizontalArrangement = Arrangement.spacedBy(Spacing.xs),
@@ -616,7 +608,6 @@ fun MyPropertiesScreen(
 
                                     Spacer(modifier = Modifier.height(Spacing.sm))
 
-                                    // Actions secondaires bien réparties (Voir, Modifier, Archiver)
                                     Row(
                                         modifier = Modifier.fillMaxWidth(),
                                         horizontalArrangement = Arrangement.spacedBy(Spacing.xs)
@@ -688,7 +679,6 @@ fun MyPropertiesScreen(
                                         )
                                     }
 
-                                    // Affichage du motif de refus si l'annonce a été rejetée par l'admin
                                     if (prop.status == PropertyStatus.REJECTED && !prop.rejectionReason.isNullOrBlank()) {
                                         Spacer(modifier = Modifier.height(Spacing.xs))
                                         Card(
@@ -725,7 +715,6 @@ fun MyPropertiesScreen(
                                         }
                                     }
 
-                                    // Action principale de transition de statut (Vendu, Loué, Soumettre, Réactiver)
                                     if (prop.status == PropertyStatus.REJECTED) {
                                         Spacer(modifier = Modifier.height(Spacing.xs))
                                         Button(
@@ -830,9 +819,6 @@ fun MyPropertiesScreen(
                 }
             }
 
-            // =========================================================================
-            // TAB 2 : DEMANDES REÇUES (DOSSIERS LOCATION & OFFRES D'ACHAT)
-            // =========================================================================
             2 -> {
                 LazyColumn(
                     modifier = Modifier
@@ -912,7 +898,6 @@ fun MyPropertiesScreen(
 
                                     Spacer(modifier = Modifier.height(Spacing.xs))
 
-                                    // Détails financiers du candidat
                                     Surface(
                                         shape = RoundedCornerShape(CornerRadius.sm),
                                         color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.4f),
@@ -966,7 +951,6 @@ fun MyPropertiesScreen(
 
                                     Spacer(modifier = Modifier.height(Spacing.sm))
 
-                                    // Action Buttons pour le Propriétaire / Agent
                                     Row(
                                         modifier = Modifier.fillMaxWidth(),
                                         horizontalArrangement = Arrangement.spacedBy(Spacing.xs)
@@ -1039,9 +1023,6 @@ fun MyPropertiesScreen(
                 }
             }
 
-            // =========================================================================
-            // TAB 3 : GESTION DES VISITES REÇUES / PLANIFIÉES
-            // =========================================================================
             3 -> {
                 LazyColumn(
                     modifier = Modifier
@@ -1136,7 +1117,6 @@ fun MyPropertiesScreen(
 
                                     Spacer(modifier = Modifier.height(Spacing.sm))
 
-                                    // Action buttons
                                     Row(
                                         modifier = Modifier.fillMaxWidth(),
                                         horizontalArrangement = Arrangement.spacedBy(Spacing.xs)
@@ -1198,9 +1178,6 @@ fun MyPropertiesScreen(
                 }
             }
 
-            // =========================================================================
-            // TAB 4 : CONTRATS & TRANSACTIONS OFFICIELLES
-            // =========================================================================
             4 -> {
                 LazyColumn(
                     modifier = Modifier
@@ -1269,9 +1246,6 @@ fun MyPropertiesScreen(
                 }
             }
 
-            // =========================================================================
-            // TAB 5 : GESTION DES DOSSIERS JURIDIQUES (PROPRIÉTAIRE & AGENT MANDATÉ)
-            // =========================================================================
             5 -> {
                 if (selectedLegalPropertyId != null) {
                     val detailFlow = remember(selectedLegalPropertyId) {
@@ -1412,9 +1386,6 @@ fun MyPropertiesScreen(
                 }
             }
 
-            // =========================================================================
-            // TAB 6 : RUBRIQUE ARCHIVES (BIENS VENDUS, LOUÉS ET ARCHIVÉS MANUELLEMENT)
-            // =========================================================================
             6 -> {
                 ArchivesSection(
                     archivedProperties = archivedProperties,
@@ -1429,9 +1400,6 @@ fun MyPropertiesScreen(
                 )
             }
 
-            // =========================================================================
-            // TAB 7 : LOYERS & PAIEMENTS MGA (VALIDATION EN 2 ÉTAPES + QUITTANCES)
-            // =========================================================================
             7 -> {
                 val filteredSchedules = rentSchedules.filter { sched ->
                     when (scheduleFilter) {
@@ -1507,9 +1475,6 @@ fun MyPropertiesScreen(
                 }
             }
 
-            // =========================================================================
-            // TAB 8 : SUIVI DES COMMISSIONS MGA
-            // =========================================================================
             8 -> {
                 LazyColumn(
                     modifier = Modifier
@@ -1557,7 +1522,6 @@ fun MyPropertiesScreen(
         }
     }
 
-    // Modal Confirmation Suppression Bien
     if (propertyToDelete != null) {
         AlertDialog(
             onDismissRequest = { propertyToDelete = null },
@@ -1584,7 +1548,6 @@ fun MyPropertiesScreen(
         )
     }
 
-    // Modal Refus de Demande avec Motif
     if (inquiryToRefuse != null) {
         AlertDialog(
             onDismissRequest = { inquiryToRefuse = null },

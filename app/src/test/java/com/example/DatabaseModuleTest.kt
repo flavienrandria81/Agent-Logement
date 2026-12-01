@@ -21,10 +21,6 @@ import org.junit.Test
 import java.lang.reflect.Modifier
 import java.lang.reflect.Proxy
 
-/**
- * Tests unitaires validant l'architecture de la base de données Room [AppDatabase]
- * et le module d'injection de dépendances [DatabaseModule] / [AppModule].
- */
 class DatabaseModuleTest {
 
     @After
@@ -34,19 +30,17 @@ class DatabaseModuleTest {
 
     @Test
     fun testAppDatabaseEntityRegistrationAndHeritage() {
-        // 1. Vérifier que AppDatabase hérite bien de androidx.room.RoomDatabase
+
         assertTrue(
             "AppDatabase doit hériter de RoomDatabase",
             androidx.room.RoomDatabase::class.java.isAssignableFrom(AppDatabase::class.java)
         )
 
-        // 2. Vérifier que AppDatabase est une classe abstraite
         assertTrue(
             "AppDatabase doit être déclarée abstract pour permettre la génération Room",
             Modifier.isAbstract(AppDatabase::class.java.modifiers)
         )
 
-        // 3. Vérifier les méthodes abstraites de DAO
         val propertyDaoMethod = AppDatabase::class.java.getMethod("propertyDao")
         assertEquals(PropertyDao::class.java, propertyDaoMethod.returnType)
 
@@ -56,10 +50,8 @@ class DatabaseModuleTest {
         val interactionDaoMethod = AppDatabase::class.java.getMethod("interactionDao")
         assertEquals(InteractionDao::class.java, interactionDaoMethod.returnType)
 
-        // 4. Vérifier la constante DATABASE_NAME
         assertEquals("logement_database.db", AppDatabase.DATABASE_NAME)
 
-        // 5. Vérifier la présence de l'implémentation générée par KSP Room
         val implClass = Class.forName("com.example.data.local.AppDatabase_Impl")
         assertTrue(
             "AppDatabase_Impl doit hériter de AppDatabase",
@@ -121,10 +113,8 @@ class DatabaseModuleTest {
             }
         }
 
-        // Injecter l'instance dans DatabaseModule
         DatabaseModule.setInstanceForTesting(fakeDb)
 
-        // 1. Fourniture directe du DAO via DatabaseModule
         val providedPropertyDao = DatabaseModule.providePropertyDao(fakeDb)
         assertSame("Le PropertyDao fourni doit correspondre à celui de la base", mockPropertyDao, providedPropertyDao)
 
@@ -134,7 +124,6 @@ class DatabaseModuleTest {
         val providedInteractionDao = DatabaseModule.provideInteractionDao(fakeDb)
         assertSame("L'InteractionDao fourni doit correspondre à celui de la base", mockInteractionDao, providedInteractionDao)
 
-        // 2. Création et vérification d'un PropertyRepository alimenté par le module
         val repository = PropertyRepository(
             propertyDao = DatabaseModule.providePropertyDao(fakeDb),
             userDao = DatabaseModule.provideUserDao(fakeDb),

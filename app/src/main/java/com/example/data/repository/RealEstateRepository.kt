@@ -114,7 +114,6 @@ class RealEstateRepository(context: Context) {
         MadagascarLocalizationImporter.importBundledAssetIfNeeded(appContext, database)
     }
 
-    // Users
     fun getUserById(id: Long): Flow<User?> = userDao.getUserById(id)
     suspend fun getUserByIdSync(id: Long): User? = withContext(Dispatchers.IO) { userDao.getUserByIdSync(id) }
     fun getAllUsers(): Flow<List<User>> = userDao.getAllUsers()
@@ -122,7 +121,6 @@ class RealEstateRepository(context: Context) {
     fun getAgencyById(id: Long): Flow<Agency?> = userDao.getAgencyById(id)
     fun getAllAgencies(): Flow<List<Agency>> = userDao.getAllAgencies()
 
-    // Properties
     suspend fun getPropertyByIdSync(id: Long): Property? = withContext(Dispatchers.IO) { propertyDao.getPropertyByIdSync(id) }
     fun getPublishedProperties(): Flow<List<PropertyWithDetails>> {
         return combine(
@@ -259,7 +257,6 @@ class RealEstateRepository(context: Context) {
         interactionDao.insertPropertyView(PropertyView(propertyId = propertyId, userId = userId))
     }
 
-    // Filter properties
     fun searchProperties(
         query: String? = null,
         commune: String? = null,
@@ -343,10 +340,6 @@ class RealEstateRepository(context: Context) {
         }.flowOn(Dispatchers.IO)
     }
 
-    /**
-     * Récupère dynamiquement la hiérarchie complète de Madagascar (Région -> District -> Commune -> Fokontany -> Quartier)
-     * fusionnée avec les compteurs réels d'annonces enregistrées dans Room.
-     */
     fun getLocationHierarchy(
         availability: AvailabilityFilter = AvailabilityFilter.AVAILABLE,
         status: PropertyStatus? = null,
@@ -414,7 +407,6 @@ class RealEstateRepository(context: Context) {
         return resolvedRegion to resolvedDistrict
     }
 
-    // Creation & Update with Permissions
     suspend fun createProperty(
         userId: Long,
         title: String,
@@ -541,7 +533,6 @@ class RealEstateRepository(context: Context) {
         val user = userDao.getUserByIdSync(userId) ?: return@withContext Result.failure(Exception("Utilisateur non trouvé"))
         val existing = propertyDao.getPropertyByIdSync(propertyId) ?: return@withContext Result.failure(Exception("Bien introuvable"))
 
-        // Strict role & ownership check: OWNER can only edit their own, AGENT only managed properties, ADMIN can edit all
         val canEdit = when (user.role) {
             UserRole.ADMIN -> true
             UserRole.OWNER -> existing.ownerId == userId
@@ -620,10 +611,6 @@ class RealEstateRepository(context: Context) {
         val user = userDao.getUserByIdSync(userId) ?: return@withContext Result.failure(Exception("Utilisateur non trouvé"))
         val property = propertyDao.getPropertyByIdSync(propertyId) ?: return@withContext Result.failure(Exception("Bien introuvable"))
 
-        // Règle stricte de sécurité backend :
-        // - Seul ADMIN peut APPROUVER (PUBLISHED) ou REFUSER (REJECTED) une annonce
-        // - OWNER/AGENT peuvent soumettre (PENDING), repasser en brouillon (DRAFT), archiver (ARCHIVED) ou marquer finalisé (SOLD, RENTED)
-        // - Un OWNER ou AGENT ne peut JAMAIS s'auto-approuver ou basculer son annonce en PUBLISHED
         val isAllowed = when (user.role) {
             UserRole.ADMIN -> true
             UserRole.OWNER -> {
@@ -658,7 +645,6 @@ class RealEstateRepository(context: Context) {
         val reasonToSave = if (newStatus == PropertyStatus.REJECTED) rejectionReason else null
         propertyDao.updatePropertyStatus(propertyId, newStatus, reasonToSave)
 
-        // Notification envoyée au propriétaire et à l'agent après modération ADMIN
         if (user.role == UserRole.ADMIN) {
             val title = when (newStatus) {
                 PropertyStatus.PUBLISHED -> "Annonce validée et publiée !"
@@ -676,7 +662,6 @@ class RealEstateRepository(context: Context) {
                     "Le statut de votre annonce '${property.title}' est désormais : ${newStatus.label}."
             }
 
-            // Notification pour le propriétaire
             interactionDao.insertNotification(
                 Notification(
                     userId = property.ownerId,
@@ -687,7 +672,6 @@ class RealEstateRepository(context: Context) {
                 )
             )
 
-            // Notification pour l'agent mandataire si distinct
             if (property.managedByAgentId != null && property.managedByAgentId != property.ownerId) {
                 interactionDao.insertNotification(
                     Notification(
@@ -792,7 +776,6 @@ class RealEstateRepository(context: Context) {
         verificationNote = verificationNote
     ).map { }
 
-
     suspend fun deleteProperty(userId: Long, propertyId: Long): Result<Unit> = withContext(Dispatchers.IO) {
         val user = userDao.getUserByIdSync(userId) ?: return@withContext Result.failure(Exception("Utilisateur non trouvé"))
         val property = propertyDao.getPropertyByIdSync(propertyId) ?: return@withContext Result.failure(Exception("Bien introuvable"))
@@ -812,7 +795,6 @@ class RealEstateRepository(context: Context) {
         Result.success(Unit)
     }
 
-    // Favorites
     suspend fun toggleFavorite(userId: Long, propertyId: Long) = withContext(Dispatchers.IO) {
         val existing = interactionDao.getFavorite(userId, propertyId)
         if (existing != null) {
@@ -847,7 +829,6 @@ class RealEstateRepository(context: Context) {
         }.flowOn(Dispatchers.IO)
     }
 
-    // Visits
     suspend fun requestVisit(
         userId: Long,
         propertyId: Long,
@@ -888,7 +869,6 @@ class RealEstateRepository(context: Context) {
         )
         val id = interactionDao.insertVisitRequest(req)
 
-        // Notify owner and agent
         val targetNotifyId = property.managedByAgentId ?: property.ownerId
         interactionDao.insertNotification(
             Notification(
@@ -1059,7 +1039,6 @@ class RealEstateRepository(context: Context) {
         }.flowOn(Dispatchers.IO)
     }
 
-    // Inquiries (Rental & Purchase requests)
     suspend fun createInquiry(
         userId: Long,
         propertyId: Long,
@@ -1158,7 +1137,6 @@ class RealEstateRepository(context: Context) {
 
         interactionDao.updateInquiryStatus(inquiryId, status, userId, reason)
 
-        // Automatic transition: When a sale or rental is accepted, archive property atomically with transaction details
         if (status == InquiryStatus.ACCEPTED) {
             if (inquiry.inquiryType == InquiryType.RENTAL) {
                 propertyLifecycleRepository.markPropertyAsRented(
@@ -1209,7 +1187,6 @@ class RealEstateRepository(context: Context) {
         Result.success(Unit)
     }
 
-    // Messaging
     suspend fun getOrCreateConversation(currentUserId: Long, propertyId: Long, recipientId: Long): Long = withContext(Dispatchers.IO) {
         val sender = userDao.getUserByIdSync(currentUserId)
             ?: throw ForbiddenException("Session utilisateur invalide.")
@@ -1321,7 +1298,6 @@ class RealEstateRepository(context: Context) {
             val message = interactionDao.getMessageById(messageId)
                 ?: return@withContext Result.failure(IllegalArgumentException("Message introuvable."))
 
-            // Vérification de sécurité : seul l'expéditeur a le droit de modifier son message
             if (message.senderId != currentUserId) {
                 return@withContext Result.failure(SecurityException("Action non autorisée : seul l'expéditeur peut modifier son message."))
             }
@@ -1344,7 +1320,6 @@ class RealEstateRepository(context: Context) {
             val message = interactionDao.getMessageById(messageId)
                 ?: return@withContext Result.failure(IllegalArgumentException("Message introuvable."))
 
-            // Vérification de sécurité : seul l'expéditeur a le droit de supprimer son message
             if (message.senderId != currentUserId) {
                 return@withContext Result.failure(SecurityException("Action non autorisée : seul l'expéditeur peut supprimer son message."))
             }
@@ -1374,7 +1349,6 @@ class RealEstateRepository(context: Context) {
         Result.success(Unit)
     }
 
-    // Reports
     suspend fun createReport(userId: Long, propertyId: Long, reason: String, description: String): Long = withContext(Dispatchers.IO) {
         interactionDao.insertReport(
             Report(
@@ -1430,13 +1404,11 @@ class RealEstateRepository(context: Context) {
         Result.success(Unit)
     }
 
-    // Notifications
     fun getNotificationsForUser(userId: Long): Flow<List<Notification>> = interactionDao.getNotificationsForUser(userId)
     fun getUnreadNotificationCount(userId: Long): Flow<Int> = interactionDao.getUnreadNotificationCount(userId)
     suspend fun markNotificationRead(id: Long) = withContext(Dispatchers.IO) { interactionDao.markNotificationAsRead(id) }
     suspend fun markAllNotificationsRead(userId: Long) = withContext(Dispatchers.IO) { interactionDao.markAllNotificationsAsRead(userId) }
 
-    // Admin User Management - Entièrement protégé par vérification stricte du rôle ADMIN
     suspend fun toggleUserVerification(adminId: Long, targetUserId: Long, token: String? = null): Result<Unit> = withContext(Dispatchers.IO) {
         val check = if (!token.isNullOrBlank()) {
             securityManager.verifyAdminAccess(token, "TOGGLE_USER_VERIFICATION", "/api/admin/users/$targetUserId/verify")
@@ -1575,7 +1547,6 @@ class RealEstateRepository(context: Context) {
         Result.success(Unit)
     }
 
-    // Pending User Accounts (Owner & Agent approval by ADMIN)
     fun getPendingApprovalUsers(): Flow<List<User>> = userDao.getPendingApprovalUsers()
 
     suspend fun approveUser(adminId: Long, targetUserId: Long, token: String? = null): Result<Unit> = withContext(Dispatchers.IO) {
@@ -1693,13 +1664,6 @@ class RealEstateRepository(context: Context) {
         Result.success(Unit)
     }
 
-    // =========================================================================
-    // ACCÈS SÉCURISÉ AUX DONNÉES D'ADMINISTRATION (ISOLATION STRICTE ANTI-FUITE)
-    // =========================================================================
-
-    /**
-     * Flux des journaux d'audit de sécurité, accessible uniquement par les comptes avec le rôle ADMIN.
-     */
     fun getSecurityAuditLogs(adminUser: User?): Flow<List<SecurityAuditLog>> {
         if (adminUser?.role != UserRole.ADMIN) {
             return flowOf(emptyList())
@@ -1707,9 +1671,6 @@ class RealEstateRepository(context: Context) {
         return securityDao.getAllLogs()
     }
 
-    /**
-     * Flux des comptes utilisateurs complets, réservé à la supervision administrative.
-     */
     fun getAllUsersForAdmin(adminUser: User?): Flow<List<User>> {
         if (adminUser?.role != UserRole.ADMIN) {
             return flowOf(emptyList())
@@ -1717,9 +1678,6 @@ class RealEstateRepository(context: Context) {
         return userDao.getAllUsers()
     }
 
-    /**
-     * Flux des comptes en attente d'approbation, réservé au rôle ADMIN.
-     */
     fun getPendingApprovalUsersForAdmin(adminUser: User?): Flow<List<User>> {
         if (adminUser?.role != UserRole.ADMIN) {
             return flowOf(emptyList())
@@ -1727,9 +1685,6 @@ class RealEstateRepository(context: Context) {
         return userDao.getPendingApprovalUsers()
     }
 
-    /**
-     * Flux des signalements réservé aux administrateurs.
-     */
     fun getAllReportsForAdmin(adminUser: User?): Flow<List<ReportWithDetails>> {
         if (adminUser?.role != UserRole.ADMIN) {
             return flowOf(emptyList())
@@ -1737,9 +1692,6 @@ class RealEstateRepository(context: Context) {
         return getAllReportsWithDetails()
     }
 
-    // ==========================================
-    // Alertes personnalisées (Espace Utilisateur)
-    // ==========================================
     fun getAlertsForUser(userId: Long): Flow<List<PropertyAlert>> {
         return interactionDao.getAlertsForUser(userId).flowOn(Dispatchers.IO)
     }
@@ -1756,9 +1708,6 @@ class RealEstateRepository(context: Context) {
         interactionDao.updateAlertActiveState(alertId, isActive)
     }
 
-    // ==========================================
-    // Contrats et transactions (Espace Propriétaire / Agent)
-    // ==========================================
     fun getContractsForOwner(ownerId: Long): Flow<List<PropertyContract>> {
         return interactionDao.getContractsForOwner(ownerId).flowOn(Dispatchers.IO)
     }
@@ -1779,9 +1728,6 @@ class RealEstateRepository(context: Context) {
         interactionDao.updateContractStatus(contractId, status)
     }
 
-    // ==========================================
-    // Historique des modifications (Espace Propriétaire / Agent / Admin)
-    // ==========================================
     fun getChangeLogsForProperty(propertyId: Long): Flow<List<PropertyChangeLog>> {
         return interactionDao.getChangeLogsForProperty(propertyId).flowOn(Dispatchers.IO)
     }
@@ -1813,9 +1759,6 @@ class RealEstateRepository(context: Context) {
         interactionDao.insertChangeLog(log)
     }
 
-    // ==========================================
-    // Localisations Madagascar & Référentiel Territorial Complet (Espace Administrateur)
-    // ==========================================
     fun getAllLocations(): Flow<List<MadagascarLocation>> {
         return interactionDao.getAllLocations().flowOn(Dispatchers.IO)
     }
@@ -2129,9 +2072,6 @@ class RealEstateRepository(context: Context) {
         Result.success(newId)
     }
 
-    // ==========================================
-    // Vérification des pièces justificatives Pro
-    // ==========================================
     suspend fun submitVerificationDocuments(
         userId: Long,
         idCardNumber: String,
@@ -2192,4 +2132,3 @@ class RealEstateRepository(context: Context) {
         )
     }
 }
-

@@ -342,10 +342,6 @@ data class LegalDossierSummaryItem(
     val lastUpdatedAt: Long
 )
 
-/**
- * Résumé strictement public affiché aux visiteurs non privilégiés sur la fiche détail d'un bien.
- * Ne contient JAMAIS aucun chemin de fichier, nom de document, ni lien de téléchargement.
- */
 data class LegalDossierPublicSummary(
     val propertyId: Long,
     val overallStatus: DocumentVerificationStatus,

@@ -32,14 +32,12 @@ object DatabaseInitializer {
 
         database.withTransaction {
 
-        // 1. Agencies (Madagascar)
         val agencies = listOf(
             Agency(id = 1, name = "MadaImmo Prestige Antananarivo", address = "Immeuble ARO, Ampefiloha, Antananarivo 101", phone = "+261 20 22 200 10"),
             Agency(id = 2, name = "Agence Immobilière Nosy Be & Côtes", address = "Route de Hell-Ville, 207 Nosy Be", phone = "+261 34 02 123 45")
         )
         userDao.insertAgencies(agencies)
 
-        // 2. Initial Platform Accounts (Hashés selon la norme de production SHA-256)
         val defaultHash = JwtManager.hashPassword("password123")
         val adminHash = JwtManager.hashPassword("admin123")
 
@@ -125,7 +123,6 @@ object DatabaseInitializer {
         )
         userDao.insertUsers(users)
 
-        // 3. Properties (Madagascar: Appartements, Maisons/Villas, Terrains)
         val propertyDao = database.propertyDao()
         val properties = listOf(
             Property(
@@ -223,7 +220,7 @@ object DatabaseInitializer {
                 currency = "Ar",
                 propertyType = PropertyType.STUDIO,
                 transactionType = TransactionType.RENT,
-                status = PropertyStatus.PENDING, // En attente de validation par Admin
+                status = PropertyStatus.PENDING,
                 address = "Avenue de l'Indépendance",
                 city = "Antananarivo",
                 district = "Analakely",
@@ -673,7 +670,6 @@ object DatabaseInitializer {
         )
         propertyDao.insertProperties(properties)
 
-        // 4. Property Images
         val images = listOf(
             PropertyImage(propertyId = 1, imageUrl = "https://images.unsplash.com/photo-1600585154340-be6161a56a0c?auto=format&fit=crop&w=800&q=80", isPrimary = true, displayOrder = 0),
             PropertyImage(propertyId = 1, imageUrl = "https://images.unsplash.com/photo-1600596542815-ffad4c1539a9?auto=format&fit=crop&w=800&q=80", isPrimary = false, displayOrder = 1),
@@ -716,13 +712,10 @@ object DatabaseInitializer {
         )
         propertyDao.insertPropertyImages(images)
 
-
-        // 5. Interactions
         val interactionDao = database.interactionDao()
         interactionDao.insertFavorite(Favorite(userId = 1, propertyId = 1))
         interactionDao.insertFavorite(Favorite(userId = 1, propertyId = 2))
 
-        // Visit Requests
         interactionDao.insertVisitRequest(
             VisitRequest(
                 id = 1,
@@ -746,7 +739,6 @@ object DatabaseInitializer {
             )
         )
 
-        // Conversation & Messages
         val convId = interactionDao.insertConversation(Conversation(id = 1, propertyId = 1))
         interactionDao.insertParticipant(ConversationParticipant(conversationId = convId, userId = 1))
         interactionDao.insertParticipant(ConversationParticipant(conversationId = convId, userId = 2))
@@ -755,7 +747,6 @@ object DatabaseInitializer {
         interactionDao.insertMessage(Message(conversationId = convId, senderId = 2, content = "Bonjour Jean ! Oui tout à fait, nous organisons les visites ce week-end."))
         interactionDao.insertMessage(Message(conversationId = convId, senderId = 1, content = "Parfait, je viens de vous envoyer une demande de créneau via l'application MadaImmo."))
 
-        // Notifications
         interactionDao.insertNotification(
             Notification(
                 userId = 1,
@@ -773,7 +764,6 @@ object DatabaseInitializer {
             )
         )
 
-        // Report
         interactionDao.insertReport(
             Report(
                 id = 1,
@@ -785,7 +775,6 @@ object DatabaseInitializer {
             )
         )
 
-        // 6. Property Inquiries (Demandes réelles de Location et d'Achat)
         val now = System.currentTimeMillis()
         val dayMs = 86_400_000L
         val inquiries = listOf(
@@ -863,7 +852,6 @@ object DatabaseInitializer {
         )
         interactionDao.insertInquiries(inquiries)
 
-        // 8. Localisations administratives de Madagascar
         val locations = listOf(
             com.example.data.model.MadagascarLocation(
                 id = 1,
@@ -922,7 +910,6 @@ object DatabaseInitializer {
         )
         interactionDao.insertLocations(locations)
 
-        // 9. Contrats et transactions officielles (Baux de location et actes notariés)
         val contracts = listOf(
             com.example.data.model.PropertyContract(
                 id = 1,
@@ -934,7 +921,7 @@ object DatabaseInitializer {
                 clientPhone = "+261 32 33 221 10",
                 contractType = com.example.data.model.TransactionType.RENT,
                 amount = 2800000.0,
-                depositAmount = 5600000.0, // 2 mois de caution
+                depositAmount = 5600000.0,
                 startDate = "01/12/2026",
                 endDate = "30/11/2027",
                 specialTerms = "Bail d'habitation meublé 1 an renouvelable, charges de copropriété et gardiennage incluses.",
@@ -951,7 +938,7 @@ object DatabaseInitializer {
                 clientPhone = "+261 34 12 345 67",
                 contractType = com.example.data.model.TransactionType.SALE,
                 amount = 450000000.0,
-                depositAmount = 45000000.0, // Acompte notarié 10%
+                depositAmount = 45000000.0,
                 startDate = "15/10/2026",
                 endDate = "",
                 specialTerms = "Acte authentique de vente définitif avec délivrance du certificat d'immatriculation et situation juridique nette.",
@@ -961,7 +948,6 @@ object DatabaseInitializer {
         )
         interactionDao.insertContracts(contracts)
 
-        // 10. Historique des modifications des annonces (Change Logs)
         val changeLogs = listOf(
             com.example.data.model.PropertyChangeLog(
                 id = 1,
@@ -1002,7 +988,6 @@ object DatabaseInitializer {
         )
         interactionDao.insertChangeLogs(changeLogs)
 
-        // 11. Alertes personnalisées
         val alerts = listOf(
             com.example.data.model.PropertyAlert(
                 id = 1,
@@ -1019,7 +1004,6 @@ object DatabaseInitializer {
         )
         alerts.forEach { interactionDao.insertAlert(it) }
 
-        // 12. Catégories des dossiers juridiques immobiliers (13 catégories MadaImmo)
         database.legalDocumentDao().insertCategoriesIgnore(
             com.example.data.legal.LegalDossierEngine.defaultCatalogCategories()
         )
@@ -1027,10 +1011,6 @@ object DatabaseInitializer {
         ensureExtensionSeedData(database)
     }
 
-    /**
-     * Initialisation idempotente des données métier des modules d'extension (barème MGA,
-     * contrat locatif client relié, échéancier, quittance confirmée et commission agent).
-     */
     suspend fun ensureExtensionSeedData(database: AppDatabase) = withContext(Dispatchers.IO) {
         val extensionDao = database.extensionDao()
         if (extensionDao.getCommissionConfigSync() != null) return@withContext
@@ -1052,7 +1032,6 @@ object DatabaseInitializer {
                 )
             )
 
-            // Lier le contrat de bail #10 (Ankatso) / #1 (Ivandry) au compte client #1 Jean Rakoto
             val leaseContract = com.example.data.model.PropertyContract(
                 contractReference = "CTR-MDG-2026-003",
                 propertyId = 10L,
@@ -1207,7 +1186,6 @@ object DatabaseInitializer {
                 )
             )
 
-            // Commission initiale pour l'agent Marc Andria (userId = 3)
             extensionDao.insertCommissionRecord(
                 com.example.data.model.CommissionRecord(
                     contractId = leaseContractId,

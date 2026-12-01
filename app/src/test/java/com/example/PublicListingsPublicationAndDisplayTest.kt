@@ -13,20 +13,6 @@ import org.junit.Assert.*
 import org.junit.Before
 import org.junit.Test
 
-/**
- * Tests obligatoires spécifiés par la demande utilisateur :
- * 1. Un ADMIN crée et publie une maison : elle apparaît sur l'accueil public.
- * 2. Un ADMIN publie un appartement : il apparaît dans la catégorie appartements.
- * 3. Un ADMIN publie un terrain : il apparaît dans la catégorie terrains.
- * 4. Un OWNER autorisé publie une annonce : elle apparaît sur l'accueil.
- * 5. Un AGENT autorisé publie une annonce : elle apparaît sur l'accueil.
- * 6. Un OWNER ou AGENT non autorisé ne peut pas contourner la validation administrative.
- * 7. Une annonce en attente (PENDING) ne s'affiche pas publiquement.
- * 8. Une annonce refusée (REJECTED) ne s'affiche pas publiquement.
- * 9. Une annonce vendue (SOLD) ou louée (RENTED) respecte son statut et ses règles de visibilité.
- * 10. Un visiteur sans connexion peut consulter les annonces publiées.
- * 11. Les annonces restent complètes avec photos, prix en Ariary, descriptions et localisations à Madagascar.
- */
 class PublicListingsPublicationAndDisplayTest {
 
     private lateinit var propertyDao: MockPropertyDao
@@ -83,7 +69,6 @@ class PublicListingsPublicationAndDisplayTest {
         repository = PropertyRepository(propertyDao = propertyDao, ioDispatcher = Dispatchers.Unconfined)
     }
 
-    // 1. Un ADMIN crée et publie une maison : elle apparaît sur l'accueil public
     @Test
     fun test1_AdminPublishesHouse_AppearsOnPublicHome() = runBlocking {
         val initialStatus = if (adminUser.role == UserRole.ADMIN) PropertyStatus.PUBLISHED else PropertyStatus.DRAFT
@@ -109,7 +94,6 @@ class PublicListingsPublicationAndDisplayTest {
         assertEquals(PropertyStatus.PUBLISHED, published.first { it.id == 101L }.status)
     }
 
-    // 2. Un ADMIN publie un appartement : il apparaît dans la catégorie appartements
     @Test
     fun test2_AdminPublishesApartment_AppearsInApartmentsCategory() = runBlocking {
         val apt = Property(
@@ -133,7 +117,6 @@ class PublicListingsPublicationAndDisplayTest {
         assertTrue("L'appartement doit apparaître dans la catégorie APARTMENTS", apartments.any { it.id == 102L })
     }
 
-    // 3. Un ADMIN publie un terrain : il apparaît dans la catégorie terrains
     @Test
     fun test3_AdminPublishesLand_AppearsInLandsCategory() = runBlocking {
         val land = Property(
@@ -157,7 +140,6 @@ class PublicListingsPublicationAndDisplayTest {
         assertTrue("Le terrain doit apparaître dans la catégorie LANDS", lands.any { it.id == 103L })
     }
 
-    // 4. Un OWNER autorisé publie une annonce : elle apparaît sur l'accueil
     @Test
     fun test4_ApprovedOwnerPublishes_AppearsOnPublicHome() = runBlocking {
         val initialStatus = if (approvedOwner.isApproved) PropertyStatus.PUBLISHED else PropertyStatus.PENDING
@@ -182,7 +164,6 @@ class PublicListingsPublicationAndDisplayTest {
         assertTrue("L'annonce du propriétaire approuvé doit être visible immédiatement", published.any { it.id == 104L })
     }
 
-    // 5. Un AGENT autorisé publie une annonce : elle apparaît sur l'accueil
     @Test
     fun test5_ApprovedAgentPublishes_AppearsOnPublicHome() = runBlocking {
         val initialStatus = if (approvedAgent.isApproved) PropertyStatus.PUBLISHED else PropertyStatus.PENDING
@@ -208,7 +189,6 @@ class PublicListingsPublicationAndDisplayTest {
         assertTrue("Le mandat de l'agent approuvé doit être visible sur l'accueil", published.any { it.id == 105L })
     }
 
-    // 6. Un OWNER ou AGENT non autorisé ne peut pas contourner la validation administrative
     @Test
     fun test6_UnapprovedUserCannotBypassValidation() = runBlocking {
         val ownerStatus = if (unapprovedOwner.isApproved) PropertyStatus.PUBLISHED else PropertyStatus.PENDING
@@ -221,7 +201,6 @@ class PublicListingsPublicationAndDisplayTest {
         assertFalse("Compte agent non approuvé", unapprovedAgent.isApproved)
     }
 
-    // 7. Une annonce en attente (PENDING) ne s'affiche pas publiquement
     @Test
     fun test7_PendingPropertyDoesNotShowPublicly() = runBlocking {
         val pendingProp = Property(
@@ -245,7 +224,6 @@ class PublicListingsPublicationAndDisplayTest {
         assertFalse("Une annonce PENDING ne doit JAMAIS apparaître dans le filtre des catégories", houses.any { it.id == 107L })
     }
 
-    // 8. Une annonce refusée (REJECTED) ne s'affiche pas publiquement
     @Test
     fun test8_RejectedPropertyDoesNotShowPublicly() = runBlocking {
         val rejectedProp = Property(
@@ -266,7 +244,6 @@ class PublicListingsPublicationAndDisplayTest {
         assertFalse("Une annonce REJECTED ne doit pas être visible publiquement", published.any { it.id == 108L })
     }
 
-    // 9. Une annonce vendue ou louée respecte son statut et ses règles de visibilité
     @Test
     fun test9_SoldAndRentedVisibilityRules() = runBlocking {
         val soldProp = Property(
@@ -311,7 +288,6 @@ class PublicListingsPublicationAndDisplayTest {
         assertTrue("L'historique contient le bien loué", historyList.any { it.id == 110L })
     }
 
-    // 10. Un visiteur sans connexion peut consulter les annonces publiées
     @Test
     fun test10_GuestVisitorCanBrowseAllPublishedListings() = runBlocking {
         val prop = Property(
@@ -339,7 +315,6 @@ class PublicListingsPublicationAndDisplayTest {
         assertTrue(item.price > 0)
     }
 
-    // 11. Les détails obligatoires (photos, prix en Ar, description, localisation)
     @Test
     fun test11_PropertyDetailsCompleteness() {
         val prop = Property(
@@ -366,7 +341,6 @@ class PublicListingsPublicationAndDisplayTest {
         assertEquals(46.3167, prop.longitude, 0.0001)
     }
 
-    // 12. Modération ADMIN : Approuver une annonce en attente la publie sur l'accueil
     @Test
     fun test12_AdminApprovesPendingProperty() = runBlocking {
         val pendingProp = Property(
@@ -383,19 +357,15 @@ class PublicListingsPublicationAndDisplayTest {
         )
         propertyDao.insertProperty(pendingProp)
 
-        // Avant approbation : non visible
         val beforeApproval = repository.getPublishedProperties().first()
         assertFalse(beforeApproval.any { it.id == 120L })
 
-        // L'ADMIN approuve
         repository.updatePropertyStatus(120L, PropertyStatus.PUBLISHED)
 
-        // Après approbation : immédiatement visible en ligne
         val afterApproval = repository.getPublishedProperties().first()
         assertTrue(afterApproval.any { it.id == 120L })
     }
 
-    // 13. Modération ADMIN : Refuser une annonce enregistre le motif obligatoire et retire de l'accueil
     @Test
     fun test13_AdminRejectsPropertyWithMandatoryReason() = runBlocking {
         val pendingProp = Property(
@@ -420,12 +390,10 @@ class PublicListingsPublicationAndDisplayTest {
         assertEquals(PropertyStatus.REJECTED, updated!!.status)
         assertEquals(motifRefus, updated.rejectionReason)
 
-        // Non visible en ligne
         val published = repository.getPublishedProperties().first()
         assertFalse(published.any { it.id == 121L })
     }
 
-    // 14. Déposant (OWNER/AGENT) : Modifier et resoumettre une annonce refusée repasse en PENDING
     @Test
     fun test14_ResubmitRejectedPropertyTransitionsToPending() = runBlocking {
         val rejectedProp = Property(
@@ -443,7 +411,6 @@ class PublicListingsPublicationAndDisplayTest {
         )
         propertyDao.insertProperty(rejectedProp)
 
-        // Correction et nouvelle soumission pour validation
         val resubmitStatus = PropertyStatus.PENDING
         propertyDao.updatePropertyStatus(122L, resubmitStatus, null)
 
@@ -453,7 +420,6 @@ class PublicListingsPublicationAndDisplayTest {
         assertNull("Le motif de refus doit être réinitialisé après nouvelle soumission", resubmitted.rejectionReason)
     }
 
-    // 15. Sécurité Backend : Un OWNER ou AGENT ne peut JAMAIS s'auto-approuver en PUBLISHED
     @Test
     fun test15_OwnerCannotSelfApproveOrPublishDirectly() = runBlocking {
         val pendingProp = Property(
@@ -470,12 +436,10 @@ class PublicListingsPublicationAndDisplayTest {
         )
         propertyDao.insertProperty(pendingProp)
 
-        // Règle de sécurité métier : Seul ADMIN a le droit de passer en PUBLISHED
         val canUserApprove = approvedOwner.role == UserRole.ADMIN
         assertFalse("Un propriétaire ne peut pas approuver ou publier lui-même son annonce", canUserApprove)
     }
 
-    // DAO Mock interne pour les tests de publication
     class MockPropertyDao(
         private val list: MutableList<Property>
     ) : PropertyDao {

@@ -47,12 +47,6 @@ import com.example.ui.theme.DesignColors
 import com.example.ui.theme.IconSize
 import com.example.ui.theme.Spacing
 
-/**
- * Composant SearchableTextField moderne et accessible permettant
- * de filtrer les annonces immobilières par ville ou mot-clé en temps réel.
- *
- * Relié directement au ViewModel (`searchByCityOrKeyword` / `updateSearchQuery`).
- */
 @Composable
 fun SearchableTextField(
     query: String,
@@ -74,7 +68,7 @@ fun SearchableTextField(
             .fillMaxWidth()
             .testTag("home_searchable_container")
     ) {
-        // Champ de saisie principal
+
         OutlinedTextField(
             value = query,
             onValueChange = onQueryChange,
@@ -98,7 +92,7 @@ fun SearchableTextField(
                     verticalAlignment = Alignment.CenterVertically,
                     modifier = Modifier.padding(end = 4.dp)
                 ) {
-                    // Bouton effacer visible dès qu'une requête est saisie
+
                     AnimatedVisibility(
                         visible = query.isNotBlank(),
                         enter = fadeIn(),
@@ -122,7 +116,6 @@ fun SearchableTextField(
                         }
                     }
 
-                    // Bouton d'accès aux filtres complémentaires
                     if (onFilterClick != null) {
                         IconButton(
                             onClick = onFilterClick,
@@ -156,7 +149,6 @@ fun SearchableTextField(
                 .testTag("search_text_field")
         )
 
-        // Suggestions rapides de villes et mots-clés populaires
         if (showQuickSuggestions) {
             Spacer(modifier = Modifier.height(Spacing.xs))
             Row(
@@ -166,7 +158,7 @@ fun SearchableTextField(
                 horizontalArrangement = Arrangement.spacedBy(6.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                // Villes rapides
+
                 quickCities.forEach { city ->
                     val isSelected = query.equals(city, ignoreCase = true)
                     FilterChip(
@@ -203,7 +195,6 @@ fun SearchableTextField(
                     )
                 }
 
-                // Mots-clés populaires
                 quickKeywords.forEach { keyword ->
                     val isSelected = query.contains(keyword, ignoreCase = true)
                     FilterChip(

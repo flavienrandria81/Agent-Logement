@@ -40,11 +40,6 @@ data class SecureIdentityDocumentContent(
     }
 }
 
-/**
- * Dépôt sécurisé de vérification d'identité (KYC) pour tous les rôles (USER, OWNER, AGENT).
- * Les pièces (CIN, Passeport, Carte Pro, NIF/STAT) sont validées par signatures magiques,
- * hachées en SHA-256 et stockées uniquement dans un répertoire interne privé confiné.
- */
 class IdentityVerificationRepository(
     private val context: Context,
     private val database: AppDatabase,
@@ -180,7 +175,6 @@ class IdentityVerificationRepository(
                 )
             )
 
-            // Notifier tous les administrateurs actifs
             val allUsers = userDao.getAllUsers().firstOrNull().orEmpty()
             allUsers.filter { it.role == UserRole.ADMIN && !it.isSuspended }.forEach { admin ->
                 interactionDao.insertNotification(
@@ -255,7 +249,6 @@ class IdentityVerificationRepository(
                 reviewedAt = now
             )
 
-            // Recalcul du statut global de l'utilisateur à partir de ses pièces
             val allDocs = extensionDao.getIdentityDocumentsForUserSync(doc.userId)
             val hasApproved = allDocs.any { it.id == documentId && approve || it.id != documentId && it.status == IdentityVerificationStatus.APPROVED }
             val hasPending = allDocs.any { it.id != documentId && it.status == IdentityVerificationStatus.PENDING }

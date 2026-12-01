@@ -10,7 +10,7 @@ data class MadagascarLocation(
     val province: String,
     val region: String,
     val city: String,
-    val districts: String, // ex: "Ambatobe, Ivandry, Ankorondrano, Analakely, Ilafy"
+    val districts: String,
     val activePropertyCount: Int = 0,
     val isEnabled: Boolean = true
 )

@@ -387,7 +387,7 @@ fun PropertyDetailScreen(
                                 }
                             }
                         } else if (isFinalized) {
-                            // Non disponible pour le public
+
                             Surface(
                                 shape = RoundedCornerShape(CornerRadius.md),
                                 color = if (prop.status == PropertyStatus.SOLD) Color(0xFFFEE2E2) else Color(0xFFEDE9FE),
@@ -403,7 +403,6 @@ fun PropertyDetailScreen(
                                 }
                             }
 
-                            // Bouton Message reste accessible
                             OutlinedButton(
                                 onClick = {
                                     val targetContactUser = propertyDetails.agent ?: propertyDetails.owner
@@ -422,7 +421,7 @@ fun PropertyDetailScreen(
                                 Text("Message", fontSize = 12.sp)
                             }
                         } else {
-                            // Bouton Louer / Acheter (Action principale selon type de transaction)
+
                             val isRent = prop.transactionType == TransactionType.RENT
                             Button(
                                 onClick = {
@@ -456,7 +455,6 @@ fun PropertyDetailScreen(
                                 )
                             }
 
-                            // Bouton Visite (Protégé : compte requis)
                             OutlinedButton(
                                 onClick = {
                                     if (!isAuthenticated) {
@@ -487,8 +485,6 @@ fun PropertyDetailScreen(
                                 )
                             }
 
-
-                            // Bouton Message / Contacter propriétaire (Protégé : compte requis)
                             OutlinedButton(
                                 onClick = {
                                     val targetContactUser = propertyDetails.agent ?: propertyDetails.owner
@@ -539,7 +535,7 @@ fun PropertyDetailScreen(
                     .verticalScroll(rememberScrollState())
                     .testTag("property_detail_scroll")
             ) {
-            // Immersive Image Carousel with HorizontalPager
+
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -567,7 +563,6 @@ fun PropertyDetailScreen(
                     )
                 }
 
-                // Top Gradient
                 Box(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -579,7 +574,6 @@ fun PropertyDetailScreen(
                         )
                 )
 
-                // Floating Actions Bar
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -671,7 +665,6 @@ fun PropertyDetailScreen(
                     }
                 }
 
-                // Left / Right Arrows if multiple images
                 if (images.size > 1) {
                     Row(
                         modifier = Modifier
@@ -722,7 +715,6 @@ fun PropertyDetailScreen(
                     }
                 }
 
-                // Counter Pill
                 if (images.size > 1) {
                     Surface(
                         color = Color.Black.copy(alpha = 0.7f),
@@ -742,7 +734,6 @@ fun PropertyDetailScreen(
                 }
             }
 
-            // Thumbnail Strip
             if (images.size > 1) {
                 LazyRow(
                     contentPadding = PaddingValues(horizontal = Spacing.lg, vertical = Spacing.sm),
@@ -785,7 +776,6 @@ fun PropertyDetailScreen(
                 }
             }
 
-            // Body
             Column(modifier = Modifier.padding(Spacing.lg)) {
                 Row(
                     horizontalArrangement = Arrangement.spacedBy(Spacing.sm),
@@ -926,7 +916,6 @@ fun PropertyDetailScreen(
                     }
                 }
 
-
                 Spacer(modifier = Modifier.height(Spacing.xs))
 
                 Text(
@@ -965,7 +954,6 @@ fun PropertyDetailScreen(
 
                 Spacer(modifier = Modifier.height(Spacing.xl))
 
-                // Key Specs Grid
                 Text(
                     text = "Caractéristiques clés",
                     style = MaterialTheme.typography.titleMedium,
@@ -1016,7 +1004,6 @@ fun PropertyDetailScreen(
 
                 Spacer(modifier = Modifier.height(Spacing.xl))
 
-                // Équipements et caractéristiques
                 Text(
                     text = "Équipements et caractéristiques",
                     style = MaterialTheme.typography.titleMedium,
@@ -1095,7 +1082,6 @@ fun PropertyDetailScreen(
                     }
                 }
 
-                // Section Dossier Juridique (Complète pour propriétaire/agent/admin autorisés, badge anonymisé pour visiteurs)
                 if (authorizedLegalDossier != null) {
                     Spacer(modifier = Modifier.height(Spacing.xl))
                     PropertyLegalDossierSection(
@@ -1129,7 +1115,6 @@ fun PropertyDetailScreen(
 
                 Spacer(modifier = Modifier.height(Spacing.xl))
 
-                // Section Localisation & Carte Google Maps
                 Text(
                     text = "Localisation & Carte",
                     style = MaterialTheme.typography.titleMedium,
@@ -1225,7 +1210,6 @@ fun PropertyDetailScreen(
 
                 Spacer(modifier = Modifier.height(Spacing.xxl))
 
-                // Contact Profile
                 val contactPerson = propertyDetails.agent ?: propertyDetails.owner
                 Text(
                     text = if (propertyDetails.agent != null) "Agent immobilier mandaté" else if (propertyDetails.owner != null) "Propriétaire bailleur" else "Contact officiel",
@@ -1744,4 +1728,3 @@ private fun RentalOrPurchaseDialog(
         }
     )
 }
-

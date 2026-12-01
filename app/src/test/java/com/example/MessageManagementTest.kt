@@ -19,16 +19,6 @@ import org.junit.Assert.assertTrue
 import org.junit.Assert.fail
 import org.junit.Test
 
-/**
- * Suite de tests unitaires pour la gestion complète des messages :
- * - Modification de message par son expéditeur légitime
- * - Suppression de message par son expéditeur légitime
- * - Refus de modification pour un utilisateur tiers (sécurité)
- * - Refus de suppression pour un utilisateur tiers (sécurité)
- * - Rejet des messages vides ou constitués d'espaces
- * - Synchronisation de la conversation (dernier message mis à jour après modification/suppression)
- * - Marqueur 'isEdited' vérifié après modification
- */
 class MessageManagementTest {
 
     private val user1 = User(id = 101L, email = "client@madaimmo.mg", role = UserRole.USER, firstName = "Mialy", lastName = "Raza")
@@ -63,7 +53,6 @@ class MessageManagementTest {
         assertEquals(user1.id, msg!!.senderId)
         assertFalse("Le message d'origine n'est pas encore marqué comme modifié", msg.isEdited)
 
-        // Simulation de la vérification de sécurité du repository
         if (msg.senderId != currentUserId) {
             fail("L'expéditeur légitime doit pouvoir modifier son message")
         }
@@ -81,7 +70,6 @@ class MessageManagementTest {
         val msg = Message(id = 1L, conversationId = 1L, senderId = user1.id, content = "Message privé du client")
         val attackerUserId = user2.id
 
-        // Vérification de sécurité
         var securityExceptionThrown = false
         try {
             if (msg.senderId != attackerUserId) {
@@ -155,15 +143,12 @@ class MessageManagementTest {
             Message(id = 2L, conversationId = 1L, senderId = user1.id, content = "Erreur de frappe envoyée", createdAt = 2000L)
         )
 
-        // Avant suppression : le dernier message est l'id 2
         var lastMsg = messages.maxByOrNull { it.createdAt }
         assertEquals("Erreur de frappe envoyée", lastMsg?.content)
 
-        // Suppression du message 2
         messages.removeAll { it.id == 2L }
         conversation = conversation.copy(updatedAt = 3000L)
 
-        // Après suppression : le dernier message redevient l'id 1
         lastMsg = messages.maxByOrNull { it.createdAt }
         assertEquals("Premier échange", lastMsg?.content)
         assertEquals(3000L, conversation.updatedAt)

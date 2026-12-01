@@ -76,10 +76,6 @@ import com.example.ui.theme.Spacing
 import com.example.ui.viewmodel.AdminAuthState
 import com.example.ui.viewmodel.AdminViewModel
 
-/**
- * Surcharge connectée directement au AdminViewModel qui gère l'état d'authentification
- * et la vérification du rôle ADMIN via la base de données Room.
- */
 @Composable
 fun AdminLoginScreen(
     adminViewModel: AdminViewModel,
@@ -110,10 +106,6 @@ fun AdminLoginScreen(
     )
 }
 
-/**
- * Écran d'authentification dédié exclusivement aux administrateurs de la plateforme Logement.
- * Vérifie rigoureusement les autorisations administratives sans identifiants codés en dur.
- */
 @Composable
 fun AdminLoginScreen(
     isLoading: Boolean,
@@ -177,7 +169,7 @@ fun AdminLoginScreen(
                 .fillMaxWidth(),
             horizontalAlignment = Alignment.CenterHorizontally
         ) {
-        // Bouton retour en haut
+
         Row(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.Start
@@ -199,7 +191,6 @@ fun AdminLoginScreen(
 
         Spacer(modifier = Modifier.height(Spacing.lg))
 
-        // Badge de sécurité supérieur
         Surface(
             shape = RoundedCornerShape(CornerRadius.pill),
             color = MaterialTheme.colorScheme.error.copy(alpha = 0.12f),
@@ -226,7 +217,6 @@ fun AdminLoginScreen(
             }
         }
 
-        // Logo officiel de la plateforme MadaImmo
         com.example.ui.components.MadaImmoLogo(
             size = 84.dp,
             showContainer = true,
@@ -235,7 +225,6 @@ fun AdminLoginScreen(
 
         Spacer(modifier = Modifier.height(Spacing.md))
 
-        // Titre & Sous-titre
         Text(
             text = "Administration MadaImmo",
             style = MaterialTheme.typography.headlineMedium,
@@ -253,7 +242,6 @@ fun AdminLoginScreen(
 
         Spacer(modifier = Modifier.height(Spacing.lg))
 
-        // Carte principale de connexion Admin
         Card(
             shape = RoundedCornerShape(CornerRadius.xl),
             colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
@@ -296,7 +284,6 @@ fun AdminLoginScreen(
 
                 Spacer(modifier = Modifier.height(Spacing.lg))
 
-                // Erreur d'authentification serveur / ViewModel
                 if (!errorMessage.isNullOrBlank()) {
                     Surface(
                         color = DesignColors.ErrorContainer,
@@ -328,7 +315,6 @@ fun AdminLoginScreen(
                     }
                 }
 
-                // Champ Identifiant / E-mail administrateur
                 Text(
                     text = "E-mail ou identifiant administrateur",
                     fontSize = 12.sp,
@@ -366,7 +352,6 @@ fun AdminLoginScreen(
 
                 Spacer(modifier = Modifier.height(Spacing.md))
 
-                // Champ Mot de passe avec toggle visibilité
                 Text(
                     text = "Mot de passe administrateur",
                     fontSize = 12.sp,
@@ -414,7 +399,6 @@ fun AdminLoginScreen(
 
                 Spacer(modifier = Modifier.height(Spacing.lg))
 
-                // Bouton de connexion administrateur
                 Button(
                     onClick = { validateAndSubmit() },
                     enabled = !isLoading && email.isNotBlank() && password.isNotBlank(),
@@ -449,7 +433,6 @@ fun AdminLoginScreen(
 
                 Spacer(modifier = Modifier.height(Spacing.md))
 
-                // Avertissement de sécurité
                 Surface(
                     shape = RoundedCornerShape(CornerRadius.sm),
                     color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f),
@@ -478,7 +461,6 @@ fun AdminLoginScreen(
 
         Spacer(modifier = Modifier.height(Spacing.lg))
 
-        // Encadré de test rapide pour évaluateurs / démo
         Surface(
             shape = RoundedCornerShape(CornerRadius.lg),
             color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.35f),
@@ -520,7 +502,6 @@ fun AdminLoginScreen(
 
         Spacer(modifier = Modifier.height(Spacing.md))
 
-        // Lien pour retourner à la connexion utilisateur standard
         TextButton(onClick = onBackToPublic) {
             Text(
                 text = "Accéder à la connexion utilisateur standard",

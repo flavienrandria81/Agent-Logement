@@ -73,13 +73,6 @@ import com.example.ui.theme.Elevation
 import com.example.ui.theme.IconSize
 import com.example.ui.theme.Spacing
 
-/**
- * Carte immobilière professionnelle pour MadaImmo :
- * - Image haute fidélité avec ratio harmonieux et dégradés protecteurs.
- * - Badges clairs pour le mode (Vente/Location), type de bien et statut (Disponible, Vendu, Loué).
- * - Prix proéminent en Ariary (Ar) sans tronquage ni chevauchement.
- * - Caractéristiques (m², chambres, sdb, parking) présentées de manière élégante et responsive.
- */
 import androidx.compose.material.icons.filled.CompareArrows
 import androidx.compose.material.icons.filled.Share
 
@@ -131,7 +124,7 @@ fun PropertyCard(
             .testTag("property_card_${prop.id}")
     ) {
         Column(modifier = Modifier.fillMaxWidth()) {
-            // Conteneur Image avec ratio et dégradés
+
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -155,7 +148,6 @@ fun PropertyCard(
                     modifier = Modifier.fillMaxSize()
                 )
 
-                // Dégradé supérieur pour contraster les badges
                 Box(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -167,7 +159,6 @@ fun PropertyCard(
                         )
                 )
 
-                // Dégradé inférieur pour contraster le statut et le compteur de vues
                 Box(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -180,7 +171,6 @@ fun PropertyCard(
                         )
                 )
 
-                // Ligne supérieure : Badges Vente/Location + Type & Bouton Favori
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -232,7 +222,6 @@ fun PropertyCard(
                             }
                         }
 
-                        // Bouton Favori circulaire tactile accessible
                         Surface(
                             shape = CircleShape,
                             color = Color.Black.copy(alpha = 0.45f),
@@ -255,7 +244,6 @@ fun PropertyCard(
                     }
                 }
 
-                // Ligne inférieure de l'image : Statut (Vendu, Loué...) et Vues
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -296,13 +284,12 @@ fun PropertyCard(
                 }
             }
 
-            // Corps des informations du bien
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
                     .padding(horizontal = Spacing.lg, vertical = Spacing.md)
             ) {
-                // Prix proéminent avec unité
+
                 MadaPriceTag(
                     formattedPrice = prop.formattedPrice,
                     transactionType = prop.transactionType
@@ -310,7 +297,6 @@ fun PropertyCard(
 
                 Spacer(modifier = Modifier.height(Spacing.xs))
 
-                // Titre de l'annonce
                 Text(
                     text = prop.title,
                     style = MaterialTheme.typography.titleMedium,
@@ -322,7 +308,6 @@ fun PropertyCard(
 
                 Spacer(modifier = Modifier.height(4.dp))
 
-                // Localisation 3 niveaux : Quartier › Fokontany › Commune
                 val locationLabel = listOf(
                     prop.effectiveQuartier,
                     prop.effectiveFokontany,
@@ -356,7 +341,6 @@ fun PropertyCard(
 
                 Spacer(modifier = Modifier.height(Spacing.sm))
 
-                // Séparateur subtil
                 Box(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -366,7 +350,6 @@ fun PropertyCard(
 
                 Spacer(modifier = Modifier.height(Spacing.sm))
 
-                // Caractéristiques clés du bien (défilement horizontal si débordement)
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()

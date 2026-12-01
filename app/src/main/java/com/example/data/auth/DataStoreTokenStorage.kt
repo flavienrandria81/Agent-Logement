@@ -15,7 +15,6 @@ import kotlinx.coroutines.flow.firstOrNull
 import kotlinx.coroutines.flow.map
 import java.io.IOException
 
-// Application context extension property for singleton DataStore instance
 val Context.authDataStore: DataStore<Preferences> by preferencesDataStore(name = "auth_session_preferences")
 
 data class StoredAuthSession(
@@ -26,10 +25,6 @@ data class StoredAuthSession(
     val role: String?
 )
 
-/**
- * Secure Session & Token Storage using Jetpack DataStore Preferences.
- * Ensures non-blocking, thread-safe, coroutine-based persistence of authentication tokens.
- */
 class DataStoreTokenStorage(private val context: Context) {
 
     companion object {

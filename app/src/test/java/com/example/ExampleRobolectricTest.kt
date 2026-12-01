@@ -22,7 +22,6 @@ import java.security.MessageDigest
 
 class FunctionalScenariosTest {
 
-    // Helper to simulate SHA-256 password hash without android.util.Base64 in JVM tests
     private fun sha256Hex(input: String): String {
         val digest = MessageDigest.getInstance("SHA-256")
         val bytes = digest.digest(input.toByteArray(Charsets.UTF_8))
@@ -31,7 +30,7 @@ class FunctionalScenariosTest {
 
     @Test
     fun scenario1_2_3_4_publicBrowsingAndPropertiesWithoutAccount() {
-        // Scénarios 1 à 4 : Consultation de l'accueil, recherche, filtres et détails sans compte
+
         val studio = Property(
             id = 1,
             ownerId = 10,
@@ -68,7 +67,6 @@ class FunctionalScenariosTest {
             parking = true
         )
 
-        // Consultation publique sans authentification
         assertTrue(studio.formattedPrice.contains("850"))
         assertTrue(villa.formattedPrice.contains("650") && villa.formattedPrice.contains("000"))
         assertEquals(PropertyType.STUDIO, studio.propertyType)
@@ -81,7 +79,7 @@ class FunctionalScenariosTest {
 
     @Test
     fun scenario5_6_passwordHashingAndSessionValidation() {
-        // Scénario 5 & 6 : Hachage sécurisé SHA-256 et vérification du mot de passe
+
         val rawPassword = "password123"
         val hashedPassword = sha256Hex(rawPassword)
 
@@ -96,7 +94,6 @@ class FunctionalScenariosTest {
             accountStatus = AccountStatus.ACTIVE
         )
 
-        // Vérification des identifiants (mot de passe correct vs erroné)
         val validLogin = user.passwordHash == sha256Hex("password123")
         val invalidLogin = user.passwordHash == sha256Hex("wrongpassword")
 
@@ -108,7 +105,7 @@ class FunctionalScenariosTest {
 
     @Test
     fun scenario7_8_userRegistrationImmediateAccess() {
-        // Scénario 7 & 8 : Inscription USER avec activation immédiate sans attendre l'ADMIN
+
         val registerRequest = RegisterRequest(
             firstName = "Lucas",
             lastName = "Bernard",
@@ -137,7 +134,7 @@ class FunctionalScenariosTest {
 
     @Test
     fun scenario9_10_11_ownerRegistrationPendingApproval() {
-        // Scénarios 9, 10 & 11 : Inscription OWNER -> Statut PENDING -> Accès restreint
+
         val registerRequest = RegisterRequest(
             firstName = "Claire",
             lastName = "Martin",
@@ -163,14 +160,13 @@ class FunctionalScenariosTest {
         assertEquals(AccountStatus.PENDING_APPROVAL, newOwner.accountStatus)
         assertFalse("Un OWNER en attente ne doit pas être approuvé", newOwner.isApproved)
 
-        // Test d'autorisation des fonctionnalités : bloqué tant que non approuvé
         val canAccessOwnerSpace = newOwner.isApproved && newOwner.role == UserRole.OWNER
         assertFalse("L'OWNER PENDING ne doit pas accéder à l'espace propriétaire", canAccessOwnerSpace)
     }
 
     @Test
     fun scenario12_13_14_adminApprovesOwner() {
-        // Scénarios 12, 13 & 14 : Connexion ADMIN et validation de l'OWNER PENDING -> ACTIVE
+
         val pendingOwner = User(
             id = 202,
             firstName = "Claire",
@@ -182,7 +178,6 @@ class FunctionalScenariosTest {
             accountStatus = AccountStatus.PENDING_APPROVAL
         )
 
-        // L'ADMIN autorise le compte
         val approvedOwner = pendingOwner.copy(accountStatus = AccountStatus.ACTIVE)
         assertEquals(AccountStatus.ACTIVE, approvedOwner.accountStatus)
         assertTrue("Après validation ADMIN, l'OWNER doit être approuvé", approvedOwner.isApproved)
@@ -193,7 +188,7 @@ class FunctionalScenariosTest {
 
     @Test
     fun scenario15_agentRegistrationAndApproval() {
-        // Scénario 15 : Inscription AGENT -> PENDING -> Validation ADMIN -> Accès débloqué
+
         val pendingAgent = User(
             id = 303,
             firstName = "Marc",
@@ -207,14 +202,13 @@ class FunctionalScenariosTest {
 
         assertFalse("AGENT créé doit être PENDING et non approuvé", pendingAgent.isApproved)
 
-        // L'ADMIN autorise l'agent
         val approvedAgent = pendingAgent.copy(accountStatus = AccountStatus.ACTIVE)
         assertTrue("Après validation ADMIN, l'AGENT doit être approuvé", approvedAgent.isApproved)
     }
 
     @Test
     fun scenario16_17_18_profileIsolatedAndEditable() {
-        // Scénarios 16 à 18 : Affichage du profil individuel connecté et modification persistante
+
         val currentUser = User(
             id = 55,
             firstName = "Sophie",
@@ -228,13 +222,11 @@ class FunctionalScenariosTest {
             bio = "Cherche T2 proche métro"
         )
 
-        // Le profil affiche uniquement l'utilisateur connecté
         assertEquals("Sophie Lambert", currentUser.fullName)
         assertEquals("sophie.lambert@test.fr", currentUser.email)
         assertEquals("0655443322", currentUser.phone)
         assertEquals("Cherche T2 proche métro", currentUser.bio)
 
-        // Modification du profil
         val updatedUser = currentUser.copy(
             firstName = "Sophie-Anne",
             lastName = "Lambert-Moreau",
@@ -246,7 +238,6 @@ class FunctionalScenariosTest {
         assertEquals("0699887766", updatedUser.phone)
         assertEquals("Recherche active T3 avec balcon", updatedUser.bio)
 
-        // Upload de photo persistant
         val newPhotoUrl = "file:///data/user/0/com.example/files/profile_pictures/avatar_55_123456789.jpg"
         val userWithNewPhoto = updatedUser.copy(photoUrl = newPhotoUrl)
         assertEquals(newPhotoUrl, userWithNewPhoto.photoUrl)
@@ -284,27 +275,22 @@ class FunctionalScenariosTest {
             }
         }
 
-        // Filter by city: Paris
         val parisResults = filterListings("Paris")
         assertEquals(1, parisResults.size)
         assertEquals("Paris", parisResults.first().city)
 
-        // Filter by city: Bordeaux
         val bordeauxResults = filterListings("Bordeaux")
         assertEquals(1, bordeauxResults.size)
         assertEquals("Bordeaux", bordeauxResults.first().city)
 
-        // Filter by keyword in title: "piscine"
         val piscineResults = filterListings("piscine")
         assertEquals(1, piscineResults.size)
         assertEquals(2L, piscineResults.first().id)
 
-        // Filter by keyword in description: "terrasse"
         val terrasseResults = filterListings("terrasse")
         assertEquals(1, terrasseResults.size)
         assertEquals("Lyon", terrasseResults.first().city)
 
-        // Empty query returns all properties
         val allResults = filterListings("")
         assertEquals(3, allResults.size)
     }
@@ -355,22 +341,16 @@ class FunctionalScenariosTest {
             return user != null && user.role == UserRole.ADMIN && !user.isSuspended && user.accountStatus == AccountStatus.ACTIVE
         }
 
-        // Test 1: L'administrateur a un accès complet
         assertTrue("L'utilisateur ADMIN doit pouvoir accéder à l'espace d'administration", canAccessAdminSpace(adminUser))
 
-        // Test 2: USER est formellement rejeté
         assertFalse("Le rôle USER doit être refusé sur l'espace d'administration", canAccessAdminSpace(standardUser))
 
-        // Test 3: OWNER est formellement rejeté
         assertFalse("Le rôle OWNER doit être refusé sur l'espace d'administration", canAccessAdminSpace(ownerUser))
 
-        // Test 4: AGENT est formellement rejeté
         assertFalse("Le rôle AGENT doit être refusé sur l'espace d'administration", canAccessAdminSpace(agentUser))
 
-        // Test 5: Un utilisateur non connecté (null) est formellement rejeté
         assertFalse("Un visiteur non connecté doit être refusé sur l'espace d'administration", canAccessAdminSpace(null))
 
-        // Test 6: Un administrateur suspendu est formellement révoqué
         val suspendedAdmin = adminUser.copy(isSuspended = true)
         assertFalse("Un administrateur suspendu doit voir son accès révoqué", canAccessAdminSpace(suspendedAdmin))
     }
@@ -391,31 +371,27 @@ class FunctionalScenariosTest {
         assertNotNull("Le jeton d'accès généré ne doit pas être nul", tokens.accessToken)
         assertTrue("Le jeton JWT doit comporter 3 segments séparés par un point", tokens.accessToken.split(".").size == 3)
 
-        // 1. Décodage et validation du token authentique
         val payload = JwtManager.verifyAndDecode(tokens.accessToken)
         assertNotNull("Le token valide doit être décodé avec succès", payload)
         assertEquals("10", payload?.sub)
         assertEquals("superadmin@madaimmo.mg", payload?.email)
         assertEquals(UserRole.ADMIN.name, payload?.role)
 
-        // 2. Détection de falsification de la signature
         val parts = tokens.accessToken.split(".")
         val tamperedSignatureToken = "${parts[0]}.${parts[1]}.fakesignature123"
         val tamperedPayload = JwtManager.verifyAndDecode(tamperedSignatureToken)
         assertTrue("Un token avec une signature altérée doit être rejeté", tamperedPayload == null)
 
-        // 3. Détection de token malformé
         val invalidFormatToken = "not.a.valid.jwt.token"
         val invalidFormatPayload = JwtManager.verifyAndDecode(invalidFormatToken)
         assertTrue("Un format de token invalide doit être rejeté", invalidFormatPayload == null)
 
-        // 4. Token vide ou blanc
         assertTrue("Un token vide doit être rejeté", JwtManager.verifyAndDecode("") == null)
     }
 
     @Test
     fun testPublicRegistrationAdminRoleProhibited() {
-        // Règle de sécurité : Interdiction absolue de créer un compte avec le rôle ADMIN via l'inscription publique
+
         fun validateRegistrationRole(role: UserRole): Result<Unit> {
             if (role == UserRole.ADMIN) {
                 return Result.failure(ForbiddenException("L'inscription publique avec le rôle Administrateur est strictement interdite."))
@@ -515,7 +491,6 @@ class FunctionalScenariosTest {
             bio = "Locataire potentiel"
         )
 
-        // Lors de la mise à jour du profil, l'utilisateur ne peut pas modifier son rôle
         val updatedUser = user.copy(
             firstName = "Pierre-Yves",
             lastName = "Martin-Dupont",
@@ -529,7 +504,7 @@ class FunctionalScenariosTest {
 
     @Test
     fun testPropertyRoomDatabaseSchemaAttributes() {
-        // Validation des attributs obligatoires du schéma Room : title, description, price, et coordonnées géographiques (latitude, longitude)
+
         val listing = Property(
             id = 101L,
             ownerId = 1L,
@@ -550,14 +525,12 @@ class FunctionalScenariosTest {
             parking = true
         )
 
-        // 1. Vérification des attributs clés
         assertEquals("Appartement T3 Vue Panoramique", listing.title)
         assertEquals("Superbe appartement rénové avec cuisine équipée et terrasse ensoleillée", listing.description)
         assertEquals(1200000.0, listing.price, 0.001)
         assertEquals(-18.8792, listing.latitude, 0.0001)
         assertEquals(47.5079, listing.longitude, 0.0001)
 
-        // 2. Vérification de la délimitation géographique (Bounding Box)
         val minLat = -19.0
         val maxLat = -18.5
         val minLng = 47.0
@@ -566,15 +539,14 @@ class FunctionalScenariosTest {
         val isWithinCoordinates = listing.latitude in minLat..maxLat && listing.longitude in minLng..maxLng
         assertTrue("L'annonce doit être située dans le périmètre géographique spécifié", isWithinCoordinates)
 
-        // Hors zone
-        val outsideListing = listing.copy(id = 102L, latitude = -12.27, longitude = 49.29) // Antsiranana
+        val outsideListing = listing.copy(id = 102L, latitude = -12.27, longitude = 49.29)
         val isOutside = outsideListing.latitude in minLat..maxLat && outsideListing.longitude in minLng..maxLng
         assertFalse("L'annonce distante doit être exclue du filtre de coordonnées", isOutside)
     }
 
     @Test
     fun testStartupNavigationAlwaysPublicHomeAndNoAutoRedirectToAdmin() {
-        // Scénario Démarrage 1 : Visiteur sans session -> Page d'accueil publique (HOME) et mode invité actif
+
         val guestIsAuthenticated = false
         val guestMode = true
         val startupTabUnauthenticated = com.example.ui.viewmodel.AppTab.HOME
@@ -587,8 +559,6 @@ class FunctionalScenariosTest {
             startupTabUnauthenticated
         )
 
-        // Scénario Démarrage 2 : Session existante avec le rôle ADMIN -> Page d'accueil publique (HOME)
-        // RÈGLE FORMELLE : Ne JAMAIS rediriger automatiquement vers le tableau de bord Admin au démarrage
         val adminRole = UserRole.ADMIN
         val startupTabForAdminSession = com.example.ui.viewmodel.AppTab.HOME
         assertEquals(
@@ -600,9 +570,7 @@ class FunctionalScenariosTest {
 
     @Test
     fun testPostLoginRedirectionRules() {
-        // Validation des règles de redirection après connexion réussie pour chaque rôle
 
-        // 1. ADMIN : Ne jamais rediriger automatiquement vers le Dashboard Admin, rester ou arriver sur HOME
         fun determinePostLoginTab(role: UserRole, isApproved: Boolean): com.example.ui.viewmodel.AppTab {
             return when (role) {
                 UserRole.ADMIN -> com.example.ui.viewmodel.AppTab.HOME
@@ -611,28 +579,22 @@ class FunctionalScenariosTest {
             }
         }
 
-        // Test USER
         assertEquals(com.example.ui.viewmodel.AppTab.HOME, determinePostLoginTab(UserRole.USER, true))
 
-        // Test OWNER validé -> Mes Biens
         assertEquals(com.example.ui.viewmodel.AppTab.MY_PROPERTIES, determinePostLoginTab(UserRole.OWNER, true))
 
-        // Test OWNER non validé -> Accueil avec notification
         assertEquals(com.example.ui.viewmodel.AppTab.HOME, determinePostLoginTab(UserRole.OWNER, false))
 
-        // Test AGENT validé -> Mes mandats
         assertEquals(com.example.ui.viewmodel.AppTab.MY_PROPERTIES, determinePostLoginTab(UserRole.AGENT, true))
 
-        // Test AGENT non validé -> Accueil avec notification
         assertEquals(com.example.ui.viewmodel.AppTab.HOME, determinePostLoginTab(UserRole.AGENT, false))
 
-        // Test ADMIN -> HOME (l'admin navigue ensuite volontairement vers l'Admin Dashboard)
         assertEquals(com.example.ui.viewmodel.AppTab.HOME, determinePostLoginTab(UserRole.ADMIN, true))
     }
 
     @Test
     fun testAdminDashboard6CardsAnd6ChartsVerification() {
-        // Scénario 1 à 8 : Validation des 6 cartes résumées et des 6 graphiques analytiques
+
         val users = listOf(
             User(id = 1, firstName = "Admin", lastName = "Root", email = "admin@madaimmo.mg", passwordHash = "h", role = UserRole.ADMIN),
             User(id = 2, firstName = "Proprio", lastName = "Jean", email = "jean@test.mg", passwordHash = "h", role = UserRole.OWNER, accountStatus = AccountStatus.ACTIVE),
@@ -659,7 +621,6 @@ class FunctionalScenariosTest {
             com.example.data.model.VisitRequest(id = 1, propertyId = 1, userId = 5, requestedDate = "2026-11-10", requestedTime = "14:00")
         )
 
-        // 1. Validation des 6 CARTES STATISTIQUES
         val cardTotalUsers = users.size
         val cardTotalProperties = properties.size
         val cardAvailableProperties = properties.count { it.status == PropertyStatus.PUBLISHED }
@@ -674,8 +635,6 @@ class FunctionalScenariosTest {
         assertEquals(1, cardPendingApprovals)
         assertEquals(1, cardTotalVisits)
 
-        // 2. Validation des 6 GRAPHIQUES
-        // Graphique 2 : Répartition des types de biens
         val countHouses = properties.count { it.propertyType == PropertyType.HOUSE || it.propertyType == PropertyType.VILLA }
         val countApartments = properties.count { it.propertyType == PropertyType.APARTMENT || it.propertyType == PropertyType.STUDIO }
         val countLands = properties.count { it.propertyType == PropertyType.LAND }
@@ -683,13 +642,11 @@ class FunctionalScenariosTest {
         assertEquals(2, countApartments)
         assertEquals(1, countLands)
 
-        // Graphique 3 : Comparaison des ventes et locations confirmées
         val confirmedSales = inquiries.count { it.status == com.example.data.model.InquiryStatus.ACCEPTED && it.inquiryType == com.example.data.model.InquiryType.PURCHASE }
         val confirmedRentals = inquiries.count { it.status == com.example.data.model.InquiryStatus.ACCEPTED && it.inquiryType == com.example.data.model.InquiryType.RENTAL }
         assertEquals(1, confirmedSales)
         assertEquals(1, confirmedRentals)
 
-        // Graphique 4 : Répartition des annonces par statut
         val statPublished = properties.count { it.status == PropertyStatus.PUBLISHED }
         val statSold = properties.count { it.status == PropertyStatus.SOLD }
         val statRented = properties.count { it.status == PropertyStatus.RENTED }
@@ -699,7 +656,6 @@ class FunctionalScenariosTest {
         assertEquals(1, statRented)
         assertEquals(1, statArchived)
 
-        // Graphique 5 : Répartition des rôles
         val roleUser = users.count { it.role == UserRole.USER }
         val roleOwner = users.count { it.role == UserRole.OWNER }
         val roleAgent = users.count { it.role == UserRole.AGENT }
@@ -709,7 +665,6 @@ class FunctionalScenariosTest {
         assertEquals(1, roleAgent)
         assertEquals(1, roleAdmin)
 
-        // Graphique 6 : Revenus réels des transactions confirmées (status = ACCEPTED)
         val totalRevenueConfirmed = inquiries
             .filter { it.status == com.example.data.model.InquiryStatus.ACCEPTED }
             .sumOf { it.proposedPrice ?: 0.0 }
@@ -845,13 +800,11 @@ class FunctionalScenariosTest {
             accountStatus = AccountStatus.ACTIVE
         )
 
-        // USER compte actif directement
         assertEquals(AccountStatus.ACTIVE, newUser.accountStatus)
         assertTrue("Le compte USER doit être approuvé immédiatement", newUser.isApproved)
         assertEquals(hashedPassword, newUser.passwordHash)
         assertFalse("Le hash ne doit jamais être égal au mot de passe en clair", newUser.passwordHash == rawPassword)
 
-        // Test vérification mot de passe
         val correctAttempt = newUser.passwordHash == JwtManager.hashPassword("MonSuperMotDePasse2026")
         val wrongAttempt = newUser.passwordHash == JwtManager.hashPassword("MauvaisMotDePasse")
         assertTrue("La connexion avec le mot de passe réel doit réussir", correctAttempt)
@@ -889,7 +842,6 @@ class FunctionalScenariosTest {
         assertFalse("Un OWNER en attente ne peut pas publier", canPublishListing(unapprovedOwner))
         assertFalse("Un AGENT en attente ne peut pas publier", canPublishListing(unapprovedAgent))
 
-        // Après approbation par ADMIN
         val approvedOwner = unapprovedOwner.copy(accountStatus = AccountStatus.ACTIVE)
         val approvedAgent = unapprovedAgent.copy(accountStatus = AccountStatus.ACTIVE)
         assertTrue("Un OWNER approuvé peut publier", canPublishListing(approvedOwner))
@@ -898,7 +850,7 @@ class FunctionalScenariosTest {
 
     @Test
     fun test_osmdroidGeographicZoneBoundingBoxSearch() {
-        // Validation de la recherche géographique par zone délimitée (BoundingBox osmdroid)
+
         val pTanaIvandry = Property(
             id = 1,
             ownerId = 1,
@@ -945,7 +897,6 @@ class FunctionalScenariosTest {
 
         val allProperties = listOf(pTanaIvandry, pTanaAmbatobe, pTamatave, pNosyBe)
 
-        // 1. Zone Antananarivo Bounding Box
         val tanaMinLat = -19.05
         val tanaMaxLat = -18.70
         val tanaMinLon = 47.40
@@ -972,7 +923,6 @@ class FunctionalScenariosTest {
         assertFalse(tanaResults.any { it.title == "Villa Bord de Mer" })
         assertFalse(tanaResults.any { it.title == "Bungalow Plage" })
 
-        // 2. Zone Nosy Be Bounding Box
         val nosyBeFilter = com.example.ui.viewmodel.SearchFilter(
             minLat = -13.50,
             maxLat = -13.20,
@@ -989,12 +939,7 @@ class FunctionalScenariosTest {
         assertEquals(1, nosyBeResults.size)
         assertEquals("Bungalow Plage", nosyBeResults.first().title)
 
-        // 3. Réinitialisation de la zone
         val clearedFilter = nosyBeFilter.copy(minLat = null, maxLat = null, minLon = null, maxLon = null, geoZoneLabel = null)
         assertFalse("Le filtre géographique doit être inactif après réinitialisation", clearedFilter.isGeoFilterActive)
     }
 }
-
-
-
-

@@ -63,13 +63,6 @@ data class GeoApiSyncResult(
     val message: String
 )
 
-/**
- * Client réseau pour l'API officielle de localisation de Madagascar (Unité de Gouvernance Digitale) :
- * https://localization.digital.gov.mg/swaggers
- *
- * Découvre et interroge les endpoints REST standards (`/api/v1/regions`, `/api/regions`, `/regions`, etc.),
- * puis fusionne les entités récupérées dans Room sans créer de doublons.
- */
 class LocalizationApiService(
     private val baseUrl: String = DEFAULT_BASE_URL,
     private val httpFetcher: (String) -> HttpFetchResponse = ::defaultHttpGet

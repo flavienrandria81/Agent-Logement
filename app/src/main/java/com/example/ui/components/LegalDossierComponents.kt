@@ -189,10 +189,6 @@ fun LegalStatusBadge(
     }
 }
 
-/**
- * Indicateur public strictement anonymisé : affiche uniquement le statut de vérification du dossier
- * aux visiteurs publics, sans jamais exposer aucun document confidentiel ni chemin privé.
- */
 @Composable
 fun PublicLegalVerificationBadgeCard(
     summary: LegalDossierPublicSummary,
@@ -283,10 +279,6 @@ fun PublicLegalVerificationBadgeCard(
     }
 }
 
-/**
- * Section complète "Dossier juridique" pour les utilisateurs autorisés :
- * Propriétaire du bien, Agent mandaté ou Administrateur.
- */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun PropertyLegalDossierSection(
@@ -330,7 +322,7 @@ fun PropertyLegalDossierSection(
             modifier = Modifier.padding(Spacing.lg),
             verticalArrangement = Arrangement.spacedBy(Spacing.md)
         ) {
-            // En-tête Dossier Juridique
+
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween,
@@ -368,7 +360,6 @@ fun PropertyLegalDossierSection(
                 LegalStatusBadge(status = dossier.overallStatus)
             }
 
-            // Compteurs synthèse
             FlowRow(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(Spacing.xs),
@@ -385,7 +376,6 @@ fun PropertyLegalDossierSection(
                 }
             }
 
-            // Configuration statut juridique & affichage catégories optionnelles
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(Spacing.xs),
@@ -424,7 +414,6 @@ fun PropertyLegalDossierSection(
 
             HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.12f))
 
-            // Liste des catégories du dossier
             Column(verticalArrangement = Arrangement.spacedBy(Spacing.sm)) {
                 visibleSlots.forEach { slot ->
                     LegalDocumentSlotCard(
@@ -444,7 +433,6 @@ fun PropertyLegalDossierSection(
                 }
             }
 
-            // Historique des modifications du dossier juridique
             if (dossier.history.isNotEmpty()) {
                 OutlinedButton(
                     onClick = { showHistory = !showHistory },
@@ -629,7 +617,6 @@ private fun LegalDocumentSlotCard(
                 lineHeight = 15.sp
             )
 
-            // Demande complémentaire explicite de l'administrateur
             if (!slot.adminRequestNote.isNullOrBlank()) {
                 Surface(
                     shape = RoundedCornerShape(CornerRadius.sm),
@@ -646,7 +633,6 @@ private fun LegalDocumentSlotCard(
                 }
             }
 
-            // Motif de refus si rejeté
             if (slot.effectiveStatus == DocumentVerificationStatus.REJECTED && !verif?.rejectionReason.isNullOrBlank()) {
                 Surface(
                     shape = RoundedCornerShape(CornerRadius.sm),
@@ -663,7 +649,6 @@ private fun LegalDocumentSlotCard(
                 }
             }
 
-            // Détails du fichier déposé
             if (doc != null) {
                 Surface(
                     shape = RoundedCornerShape(CornerRadius.sm),
@@ -1147,10 +1132,6 @@ fun PropertyLegalProfileDialog(
     )
 }
 
-/**
- * Visionneuse interne sécurisée pour PDF (PdfRenderer) et Images (JPG/JPEG/PNG)
- * depuis le stockage privé interne de l'application.
- */
 @Composable
 fun SecureDocumentViewerDialog(
     content: SecureDocumentContent,
@@ -1172,7 +1153,7 @@ fun SecureDocumentViewerDialog(
                 .testTag("secure_document_viewer_dialog")
         ) {
             Column(modifier = Modifier.fillMaxSize()) {
-                // Header
+
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -1202,7 +1183,6 @@ fun SecureDocumentViewerDialog(
                     }
                 }
 
-                // Body preview
                 Box(
                     modifier = Modifier
                         .weight(1f)
@@ -1235,7 +1215,6 @@ fun SecureDocumentViewerDialog(
                     }
                 }
 
-                // Metadata footer
                 Column(
                     modifier = Modifier
                         .fillMaxWidth()

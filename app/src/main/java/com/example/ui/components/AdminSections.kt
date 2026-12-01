@@ -102,9 +102,6 @@ import com.example.ui.theme.IconSize
 import com.example.ui.theme.Spacing
 import com.example.ui.viewmodel.MainViewModel
 
-/**
- * Section Gestion des Propriétaires
- */
 @Composable
 fun AdminOwnersTab(
     owners: List<User>,
@@ -231,9 +228,6 @@ fun AdminOwnersTab(
     }
 }
 
-/**
- * Section Gestion des Agents Immobiliers
- */
 @Composable
 fun AdminAgentsTab(
     agents: List<User>,
@@ -359,9 +353,6 @@ fun AdminAgentsTab(
     }
 }
 
-/**
- * Section Gestion des Demandes d'Achat et de Location (CRUD & Supervision ADMIN)
- */
 @Composable
 fun AdminInquiriesTab(
     inquiries: List<PropertyInquiryWithDetails>,
@@ -384,7 +375,7 @@ fun AdminInquiriesTab(
         verticalArrangement = Arrangement.spacedBy(Spacing.sm),
         modifier = modifier.fillMaxSize().testTag("admin_inquiries_tab")
     ) {
-        // Filter Chips Row
+
         item {
             Row(
                 modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
@@ -579,9 +570,6 @@ fun AdminInquiriesTab(
     }
 }
 
-/**
- * Section Autorisations Professionnelles (File d'attente prioritaire ADMIN)
- */
 @Composable
 fun AdminProAuthorizationsTab(
     pendingUsers: List<User>,
@@ -680,9 +668,6 @@ fun AdminProAuthorizationsTab(
     }
 }
 
-/**
- * Section Paramètres Administratifs & État Système
- */
 @Composable
 fun AdminSettingsTab(
     adminStats: AdminStats,
@@ -767,9 +752,6 @@ fun AdminSettingsTab(
     }
 }
 
-/**
- * Dialogue Modal Création d'Utilisateur par ADMIN
- */
 @Composable
 fun CreateUserDialog(
     onDismiss: () -> Unit,

@@ -20,15 +20,6 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.example.R
 
-/**
- * MadaImmoLogo: Composant dédié et harmonisé pour l'affichage moderne du logo MadaImmo.
- *
- * Caractéristiques :
- * - Proportions originales strictement préservées (ContentScale.Fit).
- * - Rendu net et contrasté sur fonds sombres et clairs via un badge circulaire blanc épuré ou sans conteneur.
- * - Aucune ombre excessive ni déformation (object-fit: contain équivalent Compose).
- * - Tailles adaptées pour barre de navigation (compacte), rail latéral, cartes de profil et en-tête.
- */
 @Composable
 fun MadaImmoLogo(
     modifier: Modifier = Modifier,

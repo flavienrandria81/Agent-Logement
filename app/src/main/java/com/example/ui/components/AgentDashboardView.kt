@@ -69,19 +69,6 @@ import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
 
-/**
- * Dashboard & Analytics pour le rôle AGENT IMMOBILIER
- * Contient :
- * A. 9 Cartes statistiques réelles
- * B. 7 Graphiques interactifs calculés sur ses propres mandats :
- *    1. Ses annonces par statut
- *    2. Ses biens par type
- *    3. Ses biens en location et en vente
- *    4. Les demandes reçues par période
- *    5. Les visites planifiées par période
- *    6. Les demandes en attente, acceptées et refusées
- *    7. Évolution du nombre d'annonces publiées
- */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun AgentDashboardAnalytics(
@@ -101,7 +88,7 @@ fun AgentDashboardAnalytics(
         modifier = modifier.fillMaxWidth(),
         verticalArrangement = Arrangement.spacedBy(Spacing.md)
     ) {
-        // Agency Card
+
         if (agency != null) {
             Card(
                 shape = RoundedCornerShape(CornerRadius.lg),
@@ -130,9 +117,6 @@ fun AgentDashboardAnalytics(
             }
         }
 
-        // =========================================================================
-        // SECTION A : 9 CARTES STATISTIQUES PERSONNELLES AGENT
-        // =========================================================================
         Text(
             text = "Indicateurs d'Activité Mandataire",
             style = MaterialTheme.typography.titleMedium,
@@ -217,9 +201,6 @@ fun AgentDashboardAnalytics(
 
         Spacer(modifier = Modifier.height(Spacing.xs))
 
-        // =========================================================================
-        // SECTION B : LES 7 GRAPHIQUES DE L'AGENT
-        // =========================================================================
         Text(
             text = "Graphiques de Pilotage de l'Agence",
             style = MaterialTheme.typography.titleMedium,
@@ -227,7 +208,6 @@ fun AgentDashboardAnalytics(
             color = MaterialTheme.colorScheme.onBackground
         )
 
-        // 1. Ses annonces par statut
         val pub = managedProperties.count { it.property.status == PropertyStatus.PUBLISHED }
         val pend = managedProperties.count { it.property.status == PropertyStatus.PENDING }
         val rej = managedProperties.count { it.property.status == PropertyStatus.REJECTED }
@@ -252,7 +232,6 @@ fun AgentDashboardAnalytics(
             InteractiveDonutChart(slices = agentStatusSlices, centerLabel = "Mandats")
         }
 
-        // 2. Ses biens par type
         val aptCount = managedProperties.count { it.property.propertyType == PropertyType.APARTMENT || it.property.propertyType == PropertyType.STUDIO }
         val houseCount = managedProperties.count { it.property.propertyType == PropertyType.HOUSE || it.property.propertyType == PropertyType.VILLA }
         val landCount = managedProperties.count { it.property.propertyType == PropertyType.LAND }
@@ -275,7 +254,6 @@ fun AgentDashboardAnalytics(
             InteractiveDonutChart(slices = agentTypeSlices, centerLabel = "Total")
         }
 
-        // 3. Ses biens en location et en vente
         val rentCount = managedProperties.count { it.property.transactionType == TransactionType.RENT }
         val saleCount = managedProperties.count { it.property.transactionType == TransactionType.SALE }
 
@@ -294,7 +272,6 @@ fun AgentDashboardAnalytics(
             InteractiveBarChart(bars = agentTxBars)
         }
 
-        // 4. Les demandes reçues par période
         val now = System.currentTimeMillis()
         val inqCutoff = now - (periodInquiries.days.toLong() * 86_400_000L)
         val filteredInqs = inquiries.filter {
@@ -319,7 +296,6 @@ fun AgentDashboardAnalytics(
             )
         }
 
-        // 5. Les visites planifiées par période
         val visitCutoff = now - (periodVisits.days.toLong() * 86_400_000L)
         val filteredVisits = visits.filter {
             periodVisits == ChartTimeFilter.ALL || it.request.createdAt >= visitCutoff
@@ -343,7 +319,6 @@ fun AgentDashboardAnalytics(
             )
         }
 
-        // 6. Les demandes en attente, acceptées et refusées
         val pendInqs = inquiries.count { it.inquiry.status == InquiryStatus.PENDING }
         val accInqs = inquiries.count { it.inquiry.status == InquiryStatus.ACCEPTED }
         val rejInqs = inquiries.count { it.inquiry.status == InquiryStatus.REJECTED }
@@ -364,7 +339,6 @@ fun AgentDashboardAnalytics(
             InteractiveBarChart(bars = agentDecisionsBars)
         }
 
-        // 7. Évolution du nombre d'annonces publiées
         val publishedProps = managedProperties.filter { it.property.status == PropertyStatus.PUBLISHED }
         val pubCutoff = now - (periodPublishes.days.toLong() * 86_400_000L)
         val filteredPubs = publishedProps.filter {

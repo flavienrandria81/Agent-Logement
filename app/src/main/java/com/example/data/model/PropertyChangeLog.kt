@@ -27,7 +27,7 @@ data class PropertyChangeLog(
     val propertyTitle: String,
     val authorName: String,
     val authorRole: String,
-    val actionType: String, // ex: "PRIX_MODIFIE", "STATUT_MIS_A_JOUR", "PUBLICATION", "CREATION", "DESCRIPTION_MAJ"
+    val actionType: String,
     val description: String,
     val oldValue: String = "",
     val newValue: String = "",

@@ -103,7 +103,7 @@ fun LoginScreen(
                 .fillMaxWidth(),
             horizontalAlignment = Alignment.CenterHorizontally
         ) {
-        // App Branding Header avec logo centré
+
         com.example.ui.components.MadaImmoLogo(
             size = 80.dp,
             showContainer = true,
@@ -127,7 +127,6 @@ fun LoginScreen(
 
         Spacer(modifier = Modifier.height(Spacing.sm))
 
-        // Bouton Visite libre sans connexion (Accès public direct)
         OutlinedButton(
             onClick = onContinueAsGuest,
             shape = RoundedCornerShape(CornerRadius.pill),
@@ -149,7 +148,6 @@ fun LoginScreen(
 
         Spacer(modifier = Modifier.height(Spacing.md))
 
-        // Formulaire de Connexion
         Card(
             shape = RoundedCornerShape(CornerRadius.xl),
             colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
@@ -172,7 +170,6 @@ fun LoginScreen(
 
                 Spacer(modifier = Modifier.height(Spacing.lg))
 
-                // Error Banner
                 if (!errorMessage.isNullOrBlank()) {
                     Surface(
                         color = DesignColors.ErrorContainer,
@@ -200,7 +197,6 @@ fun LoginScreen(
                     }
                 }
 
-                // Email field
                 Text("Adresse email", fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
                 Spacer(modifier = Modifier.height(Spacing.xs))
                 OutlinedTextField(
@@ -219,7 +215,6 @@ fun LoginScreen(
 
                 Spacer(modifier = Modifier.height(Spacing.md))
 
-                // Password field
                 Text("Mot de passe", fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
                 Spacer(modifier = Modifier.height(Spacing.xs))
                 OutlinedTextField(
@@ -246,7 +241,6 @@ fun LoginScreen(
                     colors = madaOutlinedTextFieldColors()
                 )
 
-                // Mot de passe oublié ?
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.End
@@ -266,7 +260,6 @@ fun LoginScreen(
 
                 Spacer(modifier = Modifier.height(Spacing.xs))
 
-                // Submit Login Button
                 Button(
                     onClick = { onLogin(email.trim(), password) },
                     enabled = !isLoading && email.isNotBlank() && password.isNotBlank(),
@@ -296,7 +289,6 @@ fun LoginScreen(
 
         Spacer(modifier = Modifier.height(Spacing.xl))
 
-        // Navigate to Register link
         Row(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.Center
@@ -318,7 +310,6 @@ fun LoginScreen(
 
         Spacer(modifier = Modifier.height(Spacing.md))
 
-        // Bouton discret d'accès à l'espace administration
         Surface(
             shape = RoundedCornerShape(CornerRadius.pill),
             color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f),

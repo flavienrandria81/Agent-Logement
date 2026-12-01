@@ -111,7 +111,7 @@ fun RegisterScreen(
                 .fillMaxWidth(),
             horizontalAlignment = Alignment.CenterHorizontally
         ) {
-        // Back to Login Button
+
         Row(
             modifier = Modifier.fillMaxWidth(),
             verticalAlignment = Alignment.CenterVertically
@@ -151,7 +151,6 @@ fun RegisterScreen(
 
                 Spacer(modifier = Modifier.height(Spacing.lg))
 
-                // Error Banner
                 val displayedError = localError ?: errorMessage
                 if (!displayedError.isNullOrBlank()) {
                     Surface(
@@ -180,7 +179,6 @@ fun RegisterScreen(
                     }
                 }
 
-                // Role Selector
                 Text(
                     text = "Choisissez votre profil :",
                     fontSize = 12.sp,
@@ -242,7 +240,6 @@ fun RegisterScreen(
 
                 Spacer(modifier = Modifier.height(Spacing.xs))
 
-                // Information dynamique selon le rôle sélectionné
                 Surface(
                     shape = RoundedCornerShape(CornerRadius.md),
                     color = when (selectedRole) {
@@ -278,7 +275,6 @@ fun RegisterScreen(
 
                 Spacer(modifier = Modifier.height(Spacing.md))
 
-                // Name fields in row
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.spacedBy(Spacing.sm)
@@ -314,7 +310,6 @@ fun RegisterScreen(
 
                 Spacer(modifier = Modifier.height(Spacing.sm))
 
-                // Email field
                 Text("Adresse email", fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
                 Spacer(modifier = Modifier.height(4.dp))
                 OutlinedTextField(
@@ -331,7 +326,6 @@ fun RegisterScreen(
 
                 Spacer(modifier = Modifier.height(Spacing.sm))
 
-                // Phone field
                 Text("Numéro de téléphone", fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
                 Spacer(modifier = Modifier.height(4.dp))
                 OutlinedTextField(
@@ -346,7 +340,6 @@ fun RegisterScreen(
                     modifier = Modifier.fillMaxWidth().testTag("register_phone_input")
                 )
 
-                // Champs spécifiques au profil OWNER (Propriétaire)
                 if (selectedRole == UserRole.OWNER) {
                     Spacer(modifier = Modifier.height(Spacing.sm))
                     Text("Type de gestion patrimoniale", fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
@@ -375,7 +368,6 @@ fun RegisterScreen(
                     )
                 }
 
-                // Champs spécifiques au profil AGENT (Agent immobilier)
                 if (selectedRole == UserRole.AGENT) {
                     Spacer(modifier = Modifier.height(Spacing.sm))
                     Text("Nom de l'agence immobilière", fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
@@ -406,7 +398,6 @@ fun RegisterScreen(
 
                 Spacer(modifier = Modifier.height(Spacing.sm))
 
-                // Password field
                 Text("Mot de passe", fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
                 Spacer(modifier = Modifier.height(4.dp))
                 OutlinedTextField(
@@ -433,7 +424,6 @@ fun RegisterScreen(
 
                 Spacer(modifier = Modifier.height(Spacing.sm))
 
-                // Confirm Password field
                 Text("Confirmer le mot de passe", fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
                 Spacer(modifier = Modifier.height(4.dp))
                 OutlinedTextField(
@@ -451,7 +441,6 @@ fun RegisterScreen(
 
                 Spacer(modifier = Modifier.height(Spacing.lg))
 
-                // Submit Button
                 Button(
                     onClick = {
                         val cleanFirstName = firstName.trim()

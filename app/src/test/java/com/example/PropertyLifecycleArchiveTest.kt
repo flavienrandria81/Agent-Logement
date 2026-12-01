@@ -249,7 +249,6 @@ class PropertyLifecycleArchiveTest {
         assertNotNull(soldProp.archivedAt)
         assertEquals("Acte authentique signé", soldProp.archivedReason)
 
-        // Immediately removed from public published, category filter, and search flows
         val publicPublished = propertyRepository.getPublishedProperties().first()
         assertFalse(publicPublished.any { it.id == houseProp.id })
         val housesPublic = propertyRepository.filterProperties(
@@ -258,12 +257,10 @@ class PropertyLifecycleArchiveTest {
         ).first()
         assertFalse(housesPublic.any { it.id == houseProp.id })
 
-        // Preserved in database (zero deletion), images preserved, change log created
         assertEquals(4, propertiesFlow.value.size)
         assertEquals(2, imagesFlow.value.count { it.propertyId == houseProp.id })
         assertTrue(changeLogs.any { it.propertyId == houseProp.id && it.actionType == "VENTE_FINALISEE" })
 
-        // Visible in Archives for Owner, Agent, and Admin
         assertTrue(lifecycleRepository.getArchivedPropertiesForActor(ownerA).first().any { it.property.id == houseProp.id })
         assertTrue(lifecycleRepository.getArchivedPropertiesForActor(agentA).first().any { it.property.id == houseProp.id })
         assertTrue(lifecycleRepository.getArchivedPropertiesForActor(adminUser).first().any { it.property.id == houseProp.id })
@@ -293,14 +290,12 @@ class PropertyLifecycleArchiveTest {
         assertEquals(PropertyStatus.SOLD, landRes.getOrThrow().status)
         assertEquals(TransactionType.SALE, landRes.getOrThrow().finalizedTransactionType)
 
-        // Both excluded from public listings & category tabs
         val publicIds = propertyRepository.getPublishedProperties().first().map { it.id }
         assertFalse(publicIds.contains(apartmentProp.id))
         assertFalse(publicIds.contains(landProp.id))
         assertTrue(publicIds.contains(houseProp.id))
         assertTrue(publicIds.contains(otherOwnerProp.id))
 
-        // Both visible in Owner A archives
         val ownerArchives = lifecycleRepository.getArchivedPropertiesForActor(ownerA).first()
         assertEquals(2, ownerArchives.size)
         assertTrue(ownerArchives.any { it.property.id == apartmentProp.id && it.images.size == 1 })
@@ -322,7 +317,6 @@ class PropertyLifecycleArchiveTest {
         assertFalse(propertyRepository.getPublishedProperties().first().any { it.id == houseProp.id })
         assertTrue(changeLogs.any { it.propertyId == houseProp.id && it.actionType == "ARCHIVAGE_MANUEL" })
 
-        // Reactivation without verification fails
         val blockedWithoutCheck = lifecycleRepository.reactivateProperty(
             actorUserId = ownerA.id,
             propertyId = houseProp.id,
@@ -330,7 +324,6 @@ class PropertyLifecycleArchiveTest {
         )
         assertTrue(blockedWithoutCheck.isFailure)
 
-        // Owner reactivation submits to PENDING for admin validation
         val ownerReactivate = lifecycleRepository.reactivateProperty(
             actorUserId = ownerA.id,
             propertyId = houseProp.id,
@@ -342,7 +335,6 @@ class PropertyLifecycleArchiveTest {
         assertNull(ownerReactivate.getOrThrow().archivedAt)
         assertTrue(changeLogs.any { it.propertyId == houseProp.id && it.actionType == "REACTIVATION" })
 
-        // Admin archiving & reactivating publishes directly
         lifecycleRepository.archivePropertyManually(adminUser.id, landProp.id, "Contrôle administratif").getOrThrow()
         val adminReactivate = lifecycleRepository.reactivateProperty(
             actorUserId = adminUser.id,
@@ -359,7 +351,6 @@ class PropertyLifecycleArchiveTest {
     fun `reactivating rented property requires end of lease confirmation and completes active rent contract`() = runBlocking {
         lifecycleRepository.markPropertyAsRented(agentA.id, apartmentProp.id, 3_100_000.0).getOrThrow()
 
-        // Missing end-of-lease checkbox fails
         val failWithoutEndOfRental = lifecycleRepository.reactivateProperty(
             actorUserId = adminUser.id,
             propertyId = apartmentProp.id,
@@ -368,7 +359,6 @@ class PropertyLifecycleArchiveTest {
         )
         assertTrue(failWithoutEndOfRental.isFailure)
 
-        // Valid confirmation succeeds and completes active RENT contract
         val successReactivate = lifecycleRepository.reactivateProperty(
             actorUserId = adminUser.id,
             propertyId = apartmentProp.id,
@@ -407,25 +397,20 @@ class PropertyLifecycleArchiveTest {
         lifecycleRepository.markPropertyAsSold(ownerA.id, houseProp.id, 450_000_000.0).getOrThrow()
         lifecycleRepository.markPropertyAsSold(ownerB.id, otherOwnerProp.id, 620_000_000.0).getOrThrow()
 
-        // USER & anonymous & unapproved agent receive zero archives
         assertTrue(lifecycleRepository.getArchivedPropertiesForActor(null).first().isEmpty())
         assertTrue(lifecycleRepository.getArchivedPropertiesForActor(standardUser).first().isEmpty())
         assertTrue(lifecycleRepository.getArchivedPropertiesForActor(unapprovedAgent).first().isEmpty())
 
-        // OWNER A sees only own archive, not OWNER B's archive
         val ownerAArchives = lifecycleRepository.getArchivedPropertiesForActor(ownerA).first()
         assertEquals(listOf(houseProp.id), ownerAArchives.map { it.property.id })
 
-        // AGENT A sees only assigned archive (houseProp), not landProp or otherOwnerProp
         lifecycleRepository.archivePropertyManually(ownerA.id, landProp.id, "Perso").getOrThrow()
         val agentAArchives = lifecycleRepository.getArchivedPropertiesForActor(agentA).first()
         assertEquals(listOf(houseProp.id), agentAArchives.map { it.property.id })
 
-        // ADMIN sees all 3 archives
         val adminArchives = lifecycleRepository.getArchivedPropertiesForActor(adminUser).first()
         assertEquals(3, adminArchives.size)
 
-        // Direct unauthorized mutations and reads fail with security audit trail
         val userReadAttempt = lifecycleRepository.canActorAccessArchive(standardUser.id, houseProp.id)
         assertTrue(userReadAttempt.exceptionOrNull() is ForbiddenException)
 
@@ -458,7 +443,6 @@ class PropertyLifecycleArchiveTest {
         assertEquals(1, allArchived.count { PropertyCategory.APARTMENTS.matches(it.property.propertyType) })
         assertEquals(1, allArchived.count { PropertyCategory.LANDS.matches(it.property.propertyType) })
 
-        // Public filters exclude SOLD / RENTED / HISTORY chips
         assertEquals(
             listOf(AvailabilityFilter.AVAILABLE, AvailabilityFilter.FOR_SALE, AvailabilityFilter.FOR_RENT),
             AvailabilityFilter.publicFilters

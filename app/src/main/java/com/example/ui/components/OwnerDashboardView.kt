@@ -84,19 +84,6 @@ import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
 
-/**
- * Dashboard & Analytics pour le rôle OWNER (Propriétaire)
- * Contient :
- * A. 10 Cartes statistiques réelles
- * B. 7 Graphiques interactifs calculés sur ses propres données :
- *    1. Ses annonces par statut
- *    2. Ses biens par type
- *    3. Ses biens en location et en vente
- *    4. Évolution de ses demandes reçues
- *    5. Visites demandées par période
- *    6. Distribution des prix de ses biens
- *    7. Demandes acceptées, en attente et refusées
- */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun OwnerDashboardAnalytics(
@@ -114,9 +101,7 @@ fun OwnerDashboardAnalytics(
         modifier = modifier.fillMaxWidth(),
         verticalArrangement = Arrangement.spacedBy(Spacing.md)
     ) {
-        // =========================================================================
-        // SECTION A : 10 CARTES STATISTIQUES PERSONNELLES OWNER
-        // =========================================================================
+
         Text(
             text = "Indicateurs de Performance Propriétaire",
             style = MaterialTheme.typography.titleMedium,
@@ -206,9 +191,6 @@ fun OwnerDashboardAnalytics(
 
         Spacer(modifier = Modifier.height(Spacing.xs))
 
-        // =========================================================================
-        // SECTION B : LES 7 GRAPHIQUES RÉELS DU PROPRIÉTAIRE
-        // =========================================================================
         Text(
             text = "Analyses & Graphiques Décisionnels Personnels",
             style = MaterialTheme.typography.titleMedium,
@@ -216,7 +198,6 @@ fun OwnerDashboardAnalytics(
             color = MaterialTheme.colorScheme.onBackground
         )
 
-        // 1. Ses annonces par statut
         val pub = myProperties.count { it.property.status == PropertyStatus.PUBLISHED }
         val pend = myProperties.count { it.property.status == PropertyStatus.PENDING }
         val rej = myProperties.count { it.property.status == PropertyStatus.REJECTED }
@@ -241,7 +222,6 @@ fun OwnerDashboardAnalytics(
             InteractiveDonutChart(slices = ownerStatusSlices, centerLabel = "Biens")
         }
 
-        // 2. Ses biens par type
         val aptCount = myProperties.count { it.property.propertyType == PropertyType.APARTMENT || it.property.propertyType == PropertyType.STUDIO }
         val houseCount = myProperties.count { it.property.propertyType == PropertyType.HOUSE || it.property.propertyType == PropertyType.VILLA }
         val landCount = myProperties.count { it.property.propertyType == PropertyType.LAND }
@@ -264,7 +244,6 @@ fun OwnerDashboardAnalytics(
             InteractiveDonutChart(slices = ownerTypeSlices, centerLabel = "Total")
         }
 
-        // 3. Ses biens en location et en vente
         val rentCount = myProperties.count { it.property.transactionType == TransactionType.RENT }
         val saleCount = myProperties.count { it.property.transactionType == TransactionType.SALE }
 
@@ -283,7 +262,6 @@ fun OwnerDashboardAnalytics(
             InteractiveBarChart(bars = ownerTxBars)
         }
 
-        // 4. L'évolution de ses demandes reçues
         val now = System.currentTimeMillis()
         val inqCutoff = now - (periodInquiries.days.toLong() * 86_400_000L)
         val filteredInqs = inquiries.filter {
@@ -308,7 +286,6 @@ fun OwnerDashboardAnalytics(
             )
         }
 
-        // 5. Les visites demandées par période
         val visitCutoff = now - (periodVisits.days.toLong() * 86_400_000L)
         val filteredVisits = visits.filter {
             periodVisits == ChartTimeFilter.ALL || it.request.createdAt >= visitCutoff
@@ -332,7 +309,6 @@ fun OwnerDashboardAnalytics(
             )
         }
 
-        // 6. La distribution des prix de ses biens
         val ownerPriceBrackets = computeOwnerPriceBrackets(myProperties)
 
         ChartContainer(
@@ -345,7 +321,6 @@ fun OwnerDashboardAnalytics(
             PriceDistributionChart(brackets = ownerPriceBrackets, color = DesignColors.Primary)
         }
 
-        // 7. Les demandes acceptées, en attente et refusées
         val pendInqs = inquiries.count { it.inquiry.status == InquiryStatus.PENDING }
         val accInqs = inquiries.count { it.inquiry.status == InquiryStatus.ACCEPTED }
         val rejInqs = inquiries.count { it.inquiry.status == InquiryStatus.REJECTED }

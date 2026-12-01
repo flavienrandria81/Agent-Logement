@@ -28,7 +28,7 @@ data class AuthTokens(
     val accessToken: String,
     val refreshToken: String,
     val tokenType: String = "Bearer",
-    val expiresIn: Long = 3600L // 1 hour in seconds
+    val expiresIn: Long = 3600L
 )
 
 data class AuthResult(
@@ -36,17 +36,11 @@ data class AuthResult(
     val tokens: AuthTokens
 )
 
-/**
- * Exception levée lorsqu'une requête manque d'authentification valide (HTTP 401 Unauthorized).
- */
 class UnauthorizedException(
     message: String = "Non authentifié : veuillez vous connecter.",
     val statusCode: Int = 401
 ) : SecurityException(message)
 
-/**
- * Exception levée lorsqu'un utilisateur n'a pas les permissions requises (HTTP 403 Forbidden).
- */
 class ForbiddenException(
     message: String = "Accès refusé : vous n'avez pas les autorisations nécessaires.",
     val statusCode: Int = 403,
@@ -54,25 +48,21 @@ class ForbiddenException(
 ) : SecurityException(message)
 
 data class JwtPayload(
-    val sub: String, // User ID as string
+    val sub: String,
     val email: String,
     val role: String,
     val status: String = "ACTIVE",
     val name: String,
     val exp: Long,
     val iat: Long,
-    val type: String // "access" or "refresh"
+    val type: String
 )
 
-/**
- * JWT Token Provider & Validator.
- * Generates and validates standard HMAC-SHA256 JWT tokens.
- */
 object JwtManager {
-    // Standard secure HMAC key for local cryptographically signed JWTs
+
     private const val JWT_SECRET = "logement_secure_jwt_secret_key_2026_super_safe_token"
-    private const val ACCESS_TOKEN_VALIDITY_MS = 60 * 60 * 1000L // 1 hour
-    private const val REFRESH_TOKEN_VALIDITY_MS = 30 * 24 * 60 * 60 * 1000L // 30 days
+    private const val ACCESS_TOKEN_VALIDITY_MS = 60 * 60 * 1000L
+    private const val REFRESH_TOKEN_VALIDITY_MS = 30 * 24 * 60 * 60 * 1000L
 
     fun generateTokens(user: User): AuthTokens {
         val now = System.currentTimeMillis()
@@ -130,7 +120,7 @@ object JwtManager {
         val expectedSig = base64UrlEncode(hmacSha256(contentToSign, JWT_SECRET))
 
         if (expectedSig != parts[2]) {
-            return null // Invalid signature
+            return null
         }
 
         return try {
@@ -139,7 +129,7 @@ object JwtManager {
             val nowSec = System.currentTimeMillis() / 1000
 
             if (exp > 0 && exp < nowSec) {
-                return null // Expired
+                return null
             }
 
             val sub = extractJsonString(payloadJson, "sub", "")
@@ -193,9 +183,6 @@ object JwtManager {
     }
 }
 
-/**
- * Secure Token Storage using Android Encrypted preferences/private Mode.
- */
 class TokenStorage(context: Context) {
     private val prefs = context.getSharedPreferences("logement_secure_auth_prefs", Context.MODE_PRIVATE)
 

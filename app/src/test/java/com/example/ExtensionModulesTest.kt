@@ -235,13 +235,9 @@ class ExtensionModulesTest {
         DatabaseModule.resetForTesting()
     }
 
-    // =========================================================================
-    // 1. CONTRATS : RBAC, ÉCHÉANCIER AUTO, CONFIRMATION CLIENT & CLÔTURE
-    // =========================================================================
-
     @Test
     fun testContractCreationRbacSchedulesClientConfirmationAndCancellation() = runBlocking {
-        // Utilisateur standard bloqué à la création -> ForbiddenException + log sécurité
+
         val unauthorized = financeRepo.createContractWithSchedule(
             actorUserId = userClient.id,
             propertyId = rentalProperty.id,
@@ -260,7 +256,6 @@ class ExtensionModulesTest {
         assertTrue(unauthorized.exceptionOrNull() is ForbiddenException)
         assertTrue(securityLogs.any { it.action == "UNAUTHORIZED_CONTRACT_CREATE" && it.isThreat })
 
-        // Agent mandaté crée un contrat de location actif -> 6 échéances + événement + commission base
         val contract = financeRepo.createContractWithSchedule(
             actorUserId = agentUser.id,
             propertyId = rentalProperty.id,
@@ -289,17 +284,14 @@ class ExtensionModulesTest {
         assertTrue(events.any { it.eventType == "CREATED" })
         assertTrue(events.any { it.eventType == "SCHEDULE_GENERATED" })
 
-        // Tiers ne peut pas confirmer le contrat à la place du client
         val wrongConfirm = financeRepo.confirmContractAsClient(userOther.id, contract.id)
         assertTrue(wrongConfirm.exceptionOrNull() is ForbiddenException)
 
-        // Le client confirme le contrat -> horodatage + événement CLIENT_CONFIRMED
         financeRepo.confirmContractAsClient(userClient.id, contract.id).getOrThrow()
         val updatedContract = contractsFlow.value.first { it.id == contract.id }
         assertNotNull(updatedContract.clientConfirmedAt)
         assertTrue(contractEventsFlow.value.any { it.contractId == contract.id && it.eventType == "CLIENT_CONFIRMED" })
 
-        // Résiliation sans motif interdite
         val cancelNoReason = financeRepo.updateContractStatusSecure(
             actorUserId = ownerUser.id,
             contractId = contract.id,
@@ -308,7 +300,6 @@ class ExtensionModulesTest {
         )
         assertTrue(cancelNoReason.isFailure)
 
-        // Résiliation avec motif valide -> annule les échéances impayées et la commission calculée
         financeRepo.updateContractStatusSecure(
             actorUserId = ownerUser.id,
             contractId = contract.id,
@@ -321,10 +312,6 @@ class ExtensionModulesTest {
         val baseCommission = commissionsFlow.value.first { it.contractId == contract.id }
         assertEquals(CommissionStatus.CANCELLED, baseCommission.status)
     }
-
-    // =========================================================================
-    // 2. PAIEMENTS EN 2 ÉTAPES (MGA), REJET & QUITTANCE IMMUABLE
-    // =========================================================================
 
     @Test
     fun testTwoStepPaymentFlowRejectRestoreConfirmAndImmutableReceipt() = runBlocking {
@@ -346,7 +333,6 @@ class ExtensionModulesTest {
 
         val firstSchedule = schedulesFlow.value.first { it.contractId == contract.id && it.installmentNumber == 1 }
 
-        // Référence MVola obligatoire (>= 4 caractères)
         val missingRef = financeRepo.submitPaymentDeclaration(
             payerUserId = userClient.id,
             scheduleId = firstSchedule.id,
@@ -356,7 +342,6 @@ class ExtensionModulesTest {
         )
         assertTrue(missingRef.isFailure)
 
-        // Un tiers ne peut pas déclarer un paiement
         val outsiderPay = financeRepo.submitPaymentDeclaration(
             payerUserId = userOther.id,
             scheduleId = firstSchedule.id,
@@ -366,7 +351,6 @@ class ExtensionModulesTest {
         )
         assertTrue(outsiderPay.exceptionOrNull() is ForbiddenException)
 
-        // Étape 1 : Déclaration client -> STRICTEMENT PENDING_CONFIRMATION (jamais PAID)
         val tx1 = financeRepo.submitPaymentDeclaration(
             payerUserId = userClient.id,
             scheduleId = firstSchedule.id,
@@ -380,7 +364,6 @@ class ExtensionModulesTest {
         assertEquals(RentScheduleStatus.PENDING_CONFIRMATION, schedulesFlow.value.first { it.id == firstSchedule.id }.status)
         assertTrue(receiptsFlow.value.isEmpty())
 
-        // Le client ne peut pas auto-confirmer son propre paiement
         val selfConfirm = financeRepo.confirmOrRejectPayment(
             actorUserId = userClient.id,
             transactionId = tx1.id,
@@ -388,7 +371,6 @@ class ExtensionModulesTest {
         )
         assertTrue(selfConfirm.exceptionOrNull() is ForbiddenException)
 
-        // Rejet sans motif refusé
         val emptyReject = financeRepo.confirmOrRejectPayment(
             actorUserId = agentUser.id,
             transactionId = tx1.id,
@@ -397,7 +379,6 @@ class ExtensionModulesTest {
         )
         assertTrue(emptyReject.isFailure)
 
-        // Rejet avec motif valide -> transaction REJECTED, échéance restaurée (DUE ou LATE), pas de quittance
         val rejectedReceipt = financeRepo.confirmOrRejectPayment(
             actorUserId = agentUser.id,
             transactionId = tx1.id,
@@ -409,7 +390,6 @@ class ExtensionModulesTest {
         val restoredStatus = schedulesFlow.value.first { it.id == firstSchedule.id }.status
         assertTrue(restoredStatus == RentScheduleStatus.DUE || restoredStatus == RentScheduleStatus.LATE)
 
-        // Nouvelle soumission valide + Étape 2 confirmation par le propriétaire -> PAID + Quittance + Commission loyer
         val tx2 = financeRepo.submitPaymentDeclaration(
             payerUserId = userClient.id,
             scheduleId = firstSchedule.id,
@@ -429,7 +409,7 @@ class ExtensionModulesTest {
         assertEquals(RentScheduleStatus.PAID, schedulesFlow.value.first { it.id == firstSchedule.id }.status)
         assertEquals(PaymentTransactionStatus.CONFIRMED, transactionsFlow.value.first { it.id == tx2.id }.status)
         assertTrue(auditLogsFlow.value.any { it.action == "PAYMENT_CONFIRMED" && it.transactionId == tx2.id })
-        // Commission générée sur ce loyer encaissé (10% de 2_000_000 = 200_000 MGA, 70% agent = 140_000)
+
         val rentComm = commissionsFlow.value.firstOrNull { it.paymentTransactionId == tx2.id }
         assertNotNull(rentComm)
         assertEquals(200_000.0, rentComm!!.totalCommissionMga, 0.01)
@@ -437,13 +417,9 @@ class ExtensionModulesTest {
         assertEquals(60_000.0, rentComm.platformAmountMga, 0.01)
     }
 
-    // =========================================================================
-    // 3. COMMISSIONS (MGA) : CONFIGURATION ADMIN, CALCUL AUTO & VERSEMENT
-    // =========================================================================
-
     @Test
     fun testCommissionConfigurationCalculationAndAdminValidationPayout() = runBlocking {
-        // Seul l'administrateur peut modifier les taux de commission
+
         val nonAdminUpdate = financeRepo.updateCommissionConfig(
             adminUserId = agentUser.id,
             saleRatePercent = 8.0,
@@ -461,7 +437,6 @@ class ExtensionModulesTest {
         assertEquals(4.0, updatedCfg.saleRatePercent, 0.001)
         assertEquals(25.0, updatedCfg.platformSharePercent, 0.001)
 
-        // Contrat de vente avec acompte -> 2 échéances (acompte + solde) + commission 4% sur 450M = 18M (75% agent = 13,5M)
         val saleContract = financeRepo.createContractWithSchedule(
             actorUserId = agentUser.id,
             propertyId = saleProperty.id,
@@ -488,11 +463,9 @@ class ExtensionModulesTest {
         assertEquals(4_500_000.0, comm.platformAmountMga, 0.01)
         assertEquals(CommissionStatus.CALCULATED, comm.status)
 
-        // L'agent ne peut pas s'auto-valider ni se marquer payé
         assertTrue(financeRepo.validateCommission(agentUser.id, comm.id).exceptionOrNull() is ForbiddenException)
         assertTrue(financeRepo.markCommissionPaid(agentUser.id, comm.id, "VIR-001").exceptionOrNull() is ForbiddenException)
 
-        // Admin valide puis verse avec référence obligatoire
         financeRepo.validateCommission(adminUser.id, comm.id, "Dossier complet").getOrThrow()
         assertEquals(CommissionStatus.VALIDATED, commissionsFlow.value.first { it.id == comm.id }.status)
 
@@ -504,13 +477,9 @@ class ExtensionModulesTest {
         assertEquals("BNI-VIR-2026-881", paidComm.payoutReference)
     }
 
-    // =========================================================================
-    // 4. VÉRIFICATION D'IDENTITÉ (KYC PRIVÉ TOUS RÔLES)
-    // =========================================================================
-
     @Test
     fun testIdentityVerificationAllRolesPrivateVaultSecurityAndAdminDecision() = runBlocking {
-        // 1. Un simple USER (locataire/acheteur) peut soumettre sa CIN en stockage privé
+
         val userDoc = identityRepo.submitIdentityDocument(
             actorUserId = userClient.id,
             documentType = IdentityDocType.CIN,
@@ -526,7 +495,6 @@ class ExtensionModulesTest {
         assertTrue(userDoc.storedFilePath.startsWith(privateKycDir.canonicalPath))
         assertTrue(File(userDoc.storedFilePath).exists())
 
-        // 2. Fichier falsifié rejeté
         val spoofed = identityRepo.submitIdentityDocument(
             actorUserId = ownerUser.id,
             documentType = IdentityDocType.PASSPORT,
@@ -538,16 +506,13 @@ class ExtensionModulesTest {
         )
         assertTrue(spoofed.exceptionOrNull() is LegalFileValidationException)
 
-        // 3. Un tiers ne peut pas ouvrir la pièce d'identité privée (Forbidden + audit menace)
         val intruderRead = identityRepo.openPrivateIdentityDocument(userOther.id, userDoc.id)
         assertTrue(intruderRead.exceptionOrNull() is ForbiddenException)
         assertTrue(securityLogs.any { it.action == "UNAUTHORIZED_KYC_DOCUMENT_ACCESS" && it.isThreat })
 
-        // Le titulaire et l'administrateur peuvent lire le contenu exact
         assertArrayEquals(validPngBytes, identityRepo.openPrivateIdentityDocument(userClient.id, userDoc.id).getOrThrow().bytes)
         assertArrayEquals(validPngBytes, identityRepo.openPrivateIdentityDocument(adminUser.id, userDoc.id).getOrThrow().bytes)
 
-        // 4. Un AGENT en attente soumet sa carte pro -> Admin approuve -> passe ACTIVE & VERIFIE
         val agentDoc = identityRepo.submitIdentityDocument(
             actorUserId = pendingAgentUser.id,
             documentType = IdentityDocType.PRO_CARD,
@@ -558,12 +523,10 @@ class ExtensionModulesTest {
             fileBytes = validPdfBytes
         ).getOrThrow()
 
-        // Non-admin ne peut pas valider
         assertTrue(identityRepo.reviewIdentityDocument(ownerUser.id, agentDoc.id, true, "OK").exceptionOrNull() is ForbiddenException)
-        // Rejet sans motif refusé
+
         assertTrue(identityRepo.reviewIdentityDocument(adminUser.id, agentDoc.id, false, "   ").isFailure)
 
-        // Approbation Admin
         identityRepo.reviewIdentityDocument(adminUser.id, agentDoc.id, true, "Carte professionnelle conforme").getOrThrow()
         val updatedAgent = usersFlow.value.first { it.id == pendingAgentUser.id }
         assertEquals(AccountStatus.ACTIVE, updatedAgent.accountStatus)
@@ -571,13 +534,9 @@ class ExtensionModulesTest {
         assertTrue(identityLogsFlow.value.any { it.documentId == agentDoc.id && it.action == "APPROVED" })
     }
 
-    // =========================================================================
-    // 5. VISITES IMMOBILIÈRES : ANTI-DOUBLON, REPORT & COMPTE-RENDU
-    // =========================================================================
-
     @Test
     fun testVisitConflictPreventionRescheduleAndCompletionNotes() = runBlocking {
-        // Visite impossible sur bien non publié
+
         val draftVisit = realEstateRepo.requestVisit(
             userId = userClient.id,
             propertyId = draftProperty.id,
@@ -587,7 +546,6 @@ class ExtensionModulesTest {
         )
         assertTrue(draftVisit.isFailure)
 
-        // Propriétaire ne peut pas demander visite sur son propre bien
         val selfVisit = realEstateRepo.requestVisit(
             userId = ownerUser.id,
             propertyId = rentalProperty.id,
@@ -597,7 +555,6 @@ class ExtensionModulesTest {
         )
         assertTrue(selfVisit.isFailure)
 
-        // Demande valide sur créneau libre
         val visitId = realEstateRepo.requestVisit(
             userId = userClient.id,
             propertyId = rentalProperty.id,
@@ -606,7 +563,6 @@ class ExtensionModulesTest {
             message = "Disponible le matin"
         ).getOrThrow()
 
-        // Conflit de créneau bloqué pour un second utilisateur
         val conflict = realEstateRepo.requestVisit(
             userId = userOther.id,
             propertyId = rentalProperty.id,
@@ -616,7 +572,6 @@ class ExtensionModulesTest {
         )
         assertTrue(conflict.isFailure)
 
-        // Marquer effectuée impossible tant que la visite n'est pas ACCEPTED
         val prematureComplete = realEstateRepo.updateVisitStatus(
             userId = agentUser.id,
             requestId = visitId,
@@ -625,7 +580,6 @@ class ExtensionModulesTest {
         )
         assertTrue(prematureComplete.isFailure)
 
-        // Report de visite sur nouveau créneau libre puis acceptation et clôture avec notes
         realEstateRepo.rescheduleVisit(userClient.id, visitId, "16/09/2026", "14:30").getOrThrow()
         realEstateRepo.updateVisitStatus(agentUser.id, visitId, VisitStatus.ACCEPTED).getOrThrow()
         realEstateRepo.updateVisitStatus(
@@ -642,10 +596,6 @@ class ExtensionModulesTest {
         assertEquals("Client très intéressé par le T3", finalVisit.completedNotes)
         assertNotNull(finalVisit.completedAt)
     }
-
-    // =========================================================================
-    // FAKE DAOS EN MÉMOIRE
-    // =========================================================================
 
     private fun createFakeUserDao(): UserDao {
         return Proxy.newProxyInstance(

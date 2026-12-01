@@ -86,19 +86,6 @@ import java.util.Calendar
 import java.util.Date
 import java.util.Locale
 
-/**
- * Dashboard Analytique Administrateur MadaImmo
- * Intègre strictement :
- * - 6 Cartes Statistiques Réelles
- * - Filtres de période interactifs (7 jours, 30 jours, 3 mois, 6 mois, 1 an)
- * - 6 Graphiques Métier branchés en temps réel sur la base de données Room SQLite :
- *   1. Évolution des inscriptions (Courbe temporelle)
- *   2. Répartition des biens immobiliers (Maisons, Appartements, Terrains - Graphique circulaire)
- *   3. Comparaison des ventes et locations (Barres par mois / période)
- *   4. Répartition des annonces (Disponibles, Vendues, Louées, Archivées - Graphique circulaire)
- *   5. Répartition des utilisateurs par rôle (USER, OWNER, AGENT, ADMIN - Graphique en barres)
- *   6. Évolution des revenus confirmés (Transactions réellement confirmées avec montants réels - Courbe)
- */
 @Composable
 fun AdminAnalyticsDashboard(
     adminStats: AdminStats,
@@ -109,7 +96,7 @@ fun AdminAnalyticsDashboard(
     reports: List<ReportWithDetails> = emptyList(),
     modifier: Modifier = Modifier
 ) {
-    // Les 5 filtres de période interactifs requis
+
     val globalPeriods = listOf(
         ChartTimeFilter.SEVEN_DAYS,
         ChartTimeFilter.THIRTY_DAYS,
@@ -123,7 +110,6 @@ fun AdminAnalyticsDashboard(
     val now = System.currentTimeMillis()
     val periodCutoff = now - (selectedGlobalPeriod.days.toLong() * 86_400_000L)
 
-    // Filtrage dynamique selon la période sélectionnée
     val periodUsers = remember(allUsers, selectedGlobalPeriod) {
         allUsers.filter { it.createdAt >= periodCutoff }
     }
@@ -132,12 +118,10 @@ fun AdminAnalyticsDashboard(
         allInquiries.filter { it.createdAt >= periodCutoff }
     }
 
-    // Transactions réellement confirmées dans la période (Demandes de location / achat avec statut ACCEPTED)
     val periodConfirmedInquiries = remember(periodInquiries) {
         periodInquiries.filter { it.status == InquiryStatus.ACCEPTED }
     }
 
-    // Biens avec statut Vendu / Loué dans la période
     val periodConfirmedSales = remember(periodConfirmedInquiries, allProperties) {
         periodConfirmedInquiries.filter { inq ->
             inq.inquiryType == InquiryType.PURCHASE ||
@@ -158,9 +142,7 @@ fun AdminAnalyticsDashboard(
             .testTag("admin_analytics_dashboard"),
         verticalArrangement = Arrangement.spacedBy(Spacing.lg)
     ) {
-        // =========================================================================
-        // SECTION 1 : LES 6 CARTES STATISTIQUES RÉSUMÉES
-        // =========================================================================
+
         Column(verticalArrangement = Arrangement.spacedBy(Spacing.xs)) {
             Text(
                 text = "Synthèse Générale de la Plateforme",
@@ -177,24 +159,22 @@ fun AdminAnalyticsDashboard(
 
             Spacer(modifier = Modifier.height(Spacing.xxs))
 
-            // Cartes en grille responsive (2 lignes de 3 ou défilement harmonieux)
             BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
                 val isWide = maxWidth >= 600.dp
 
-                // 1. Total Utilisateurs
                 val totalUsers = allUsers.size
-                // 2. Total Biens Immobiliers
+
                 val totalProperties = allProperties.size
-                // 3. Annonces Disponibles (Statut PUBLISHED)
+
                 val availableProperties = allProperties.count { it.property.status == PropertyStatus.PUBLISHED }
-                // 4. Transactions Confirmées (Demandes ACCEPTED ou Biens VENDUS/LOUÉS)
+
                 val confirmedTransactions = allInquiries.count { it.status == InquiryStatus.ACCEPTED }
                     .coerceAtLeast(allProperties.count { it.property.status == PropertyStatus.SOLD || it.property.status == PropertyStatus.RENTED })
-                // 5. Demandes d'approbation Pro (OWNER et AGENT en attente)
+
                 val pendingProApprovals = allUsers.count {
                     it.accountStatus == AccountStatus.PENDING_APPROVAL || (!it.isApproved && (it.role == UserRole.OWNER || it.role == UserRole.AGENT))
                 }
-                // 6. Demandes de visite
+
                 val totalVisitRequests = allVisits.size
 
                 if (isWide) {
@@ -228,9 +208,6 @@ fun AdminAnalyticsDashboard(
             }
         }
 
-        // =========================================================================
-        // SECTION 2 : BARRE DE FILTRE DE PÉRIODE GLOBALE POUR LES GRAPHIQUES
-        // =========================================================================
         Card(
             shape = RoundedCornerShape(CornerRadius.lg),
             colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
@@ -287,10 +264,6 @@ fun AdminAnalyticsDashboard(
             }
         }
 
-        // =========================================================================
-        // GRAPHIQUE 1 : ÉVOLUTION DES INSCRIPTIONS (Courbe chronologique)
-        // Table : users | Date : createdAt
-        // =========================================================================
         val userRegistrationsTimePoints = remember(allUsers, selectedGlobalPeriod) {
             computeRegistrationTimePoints(allUsers.map { it.createdAt }, selectedGlobalPeriod)
         }
@@ -309,11 +282,6 @@ fun AdminAnalyticsDashboard(
             )
         }
 
-        // =========================================================================
-        // GRAPHIQUE 2 : RÉPARTITION DES BIENS IMMOBILIERS (Graphique circulaire)
-        // Table : properties | Colonne : propertyType
-        // Catégories : Maisons, Appartements, Terrains
-        // =========================================================================
         val housesCount = allProperties.count {
             it.property.propertyType == PropertyType.HOUSE || it.property.propertyType == PropertyType.VILLA
         }
@@ -349,10 +317,6 @@ fun AdminAnalyticsDashboard(
             )
         }
 
-        // =========================================================================
-        // GRAPHIQUE 3 : COMPARAISON DES VENTES ET LOCATIONS (Graphique en barres)
-        // Transactions réellement confirmées par type (Vente vs Location)
-        // =========================================================================
         val confirmedSalesCount = periodConfirmedSales.size
         val confirmedRentalsCount = periodConfirmedRentals.size
 
@@ -383,10 +347,6 @@ fun AdminAnalyticsDashboard(
             InteractiveBarChart(bars = salesVsRentalsBars)
         }
 
-        // =========================================================================
-        // GRAPHIQUE 4 : RÉPARTITION DES ANNONCES (Graphique circulaire)
-        // Table : properties | Statuts réels : Disponibles, Vendues, Louées, Archivées
-        // =========================================================================
         val availableCount = allProperties.count { it.property.status == PropertyStatus.PUBLISHED }
         val soldPropertiesCount = allProperties.count { it.property.status == PropertyStatus.SOLD }
         val rentedPropertiesCount = allProperties.count { it.property.status == PropertyStatus.RENTED }
@@ -418,10 +378,6 @@ fun AdminAnalyticsDashboard(
             )
         }
 
-        // =========================================================================
-        // GRAPHIQUE 5 : RÉPARTITION DES UTILISATEURS PAR RÔLE (Graphique en barres)
-        // Table : users | Rôles : USER, OWNER, AGENT, ADMIN
-        // =========================================================================
         val usersRoleUser = allUsers.count { it.role == UserRole.USER }
         val usersRoleOwner = allUsers.count { it.role == UserRole.OWNER }
         val usersRoleAgent = allUsers.count { it.role == UserRole.AGENT }
@@ -446,11 +402,6 @@ fun AdminAnalyticsDashboard(
             InteractiveBarChart(bars = userRolesBars)
         }
 
-        // =========================================================================
-        // GRAPHIQUE 6 : ÉVOLUTION DES REVENUS CONFIRMÉS (Courbe chronologique)
-        // Calculé EXCLUSIVEMENT à partir des transactions financières réellement
-        // confirmées (status = ACCEPTED) avec montants réels en Ariary (Ar)
-        // =========================================================================
         val revenueTimePoints = remember(periodConfirmedInquiries, allProperties, selectedGlobalPeriod) {
             computeConfirmedRevenueTimePoints(periodConfirmedInquiries, allProperties, selectedGlobalPeriod)
         }
@@ -481,9 +432,6 @@ fun AdminAnalyticsDashboard(
     }
 }
 
-/**
- * Carte statistique standardisée et élégante pour les 6 cartes de résumé
- */
 @Composable
 private fun StatCard(
     title: String,
@@ -544,9 +492,6 @@ private fun StatCard(
     }
 }
 
-/**
- * Calcul dynamique des points temporels pour les inscriptions selon la période demandée.
- */
 private fun computeRegistrationTimePoints(timestamps: List<Long>, filter: ChartTimeFilter): List<TimePoint> {
     if (timestamps.isEmpty()) {
         return emptyList()
@@ -589,9 +534,6 @@ private fun computeRegistrationTimePoints(timestamps: List<Long>, filter: ChartT
     return result
 }
 
-/**
- * Calcul dynamique des revenus issus des transactions RÉELLEMENT confirmées.
- */
 private fun computeConfirmedRevenueTimePoints(
     confirmedInquiries: List<PropertyInquiry>,
     allProperties: List<PropertyWithDetails>,

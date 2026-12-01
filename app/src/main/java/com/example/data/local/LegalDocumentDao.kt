@@ -16,7 +16,6 @@ import kotlinx.coroutines.flow.Flow
 @Dao
 interface LegalDocumentDao {
 
-    // Document Categories
     @Query("SELECT * FROM document_categories ORDER BY displayOrder ASC")
     fun getAllCategories(): Flow<List<DocumentCategory>>
 
@@ -32,7 +31,6 @@ interface LegalDocumentDao {
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun insertCategories(categories: List<DocumentCategory>)
 
-    // Property Legal Profiles
     @Query("SELECT * FROM property_legal_profiles")
     fun getAllLegalProfiles(): Flow<List<PropertyLegalProfile>>
 
@@ -42,7 +40,6 @@ interface LegalDocumentDao {
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun upsertLegalProfile(profile: PropertyLegalProfile)
 
-    // Property Legal Requirements (applicability per property & category)
     @Query("SELECT * FROM property_legal_configs")
     fun getAllRequirements(): Flow<List<PropertyLegalRequirement>>
 
@@ -61,7 +58,6 @@ interface LegalDocumentDao {
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun upsertRequirements(requirements: List<PropertyLegalRequirement>)
 
-    // Property Documents
     @Query("SELECT * FROM property_documents WHERE isActive = 1 ORDER BY updatedAt DESC")
     fun getAllActiveDocuments(): Flow<List<PropertyDocument>>
 
@@ -95,7 +91,6 @@ interface LegalDocumentDao {
     @Query("DELETE FROM property_documents WHERE id = :documentId")
     suspend fun deleteDocumentById(documentId: Long)
 
-    // Document Verifications
     @Query("SELECT * FROM document_verifications ORDER BY updatedAt DESC")
     fun getAllVerifications(): Flow<List<DocumentVerification>>
 
@@ -124,7 +119,6 @@ interface LegalDocumentDao {
         updatedAt: Long = System.currentTimeMillis()
     )
 
-    // History
     @Query("SELECT * FROM document_verification_history WHERE propertyId = :propertyId ORDER BY timestamp DESC")
     fun getHistoryForProperty(propertyId: Long): Flow<List<DocumentVerificationHistory>>
 

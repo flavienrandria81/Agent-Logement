@@ -22,10 +22,6 @@ import kotlinx.coroutines.flow.Flow
 @Dao
 interface ExtensionDao {
 
-    // =========================================================================
-    // 1. CONTRATS : HISTORIQUE IMMUABLE
-    // =========================================================================
-
     @Query("SELECT * FROM contract_events WHERE contractId = :contractId ORDER BY timestamp DESC")
     fun getEventsForContract(contractId: Long): Flow<List<ContractEvent>>
 
@@ -34,10 +30,6 @@ interface ExtensionDao {
 
     @Insert(onConflict = OnConflictStrategy.ABORT)
     suspend fun insertContractEvent(event: ContractEvent): Long
-
-    // =========================================================================
-    // 2. PAIEMENTS, ÉCHÉANCIERS DE LOYER & QUITTANCES (MGA)
-    // =========================================================================
 
     @Query("SELECT * FROM rent_schedules ORDER BY dueDateMillis ASC, installmentNumber ASC")
     fun getAllRentSchedules(): Flow<List<RentSchedule>>
@@ -136,10 +128,6 @@ interface ExtensionDao {
     @Insert(onConflict = OnConflictStrategy.ABORT)
     suspend fun insertFinancialAuditLog(log: FinancialAuditLog): Long
 
-    // =========================================================================
-    // 6. VÉRIFICATION DES IDENTITÉS (KYC PRIVÉ TOUS RÔLES)
-    // =========================================================================
-
     @Query("SELECT * FROM identity_documents WHERE userId = :userId ORDER BY submittedAt DESC")
     fun getIdentityDocumentsForUser(userId: Long): Flow<List<IdentityDocument>>
 
@@ -179,10 +167,6 @@ interface ExtensionDao {
 
     @Insert(onConflict = OnConflictStrategy.ABORT)
     suspend fun insertIdentityReviewLog(log: IdentityReviewLog): Long
-
-    // =========================================================================
-    // 7. COMMISSIONS EN ARIARY (MGA)
-    // =========================================================================
 
     @Query("SELECT * FROM commission_config WHERE id = 1 LIMIT 1")
     fun getCommissionConfig(): Flow<CommissionConfig?>

@@ -10,16 +10,6 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.withContext
 
-/**
- * Real Authentication Repository.
- * Handles:
- * - Endpoints: /api/auth/login, /api/auth/register, /api/auth/refresh, /api/auth/me
- * - Secure JWT issuance, signature verification and decoding
- * - Secure Token Storage via Jetpack DataStore Preferences
- * - Automatic Session Restoration & Token Refresh Logic
- * - Role-based session management and routing
- * - Logout & Session Clearance
- */
 class AuthRepository(context: Context) {
     private val database = AppDatabase.getDatabase(context)
     private val userDao = database.userDao()
@@ -33,18 +23,13 @@ class AuthRepository(context: Context) {
     private val _isSessionInitialized = MutableStateFlow(false)
     val isSessionInitialized: Flow<Boolean> = _isSessionInitialized.asStateFlow()
 
-    /**
-     * Session Initialization & Token Refresh on Application Startup.
-     * Verifies stored tokens in DataStore, automatically refreshes expired Access Tokens using Refresh Token,
-     * and restores the active user session.
-     */
     suspend fun initializeSession(): User? = withContext(Dispatchers.IO) {
         val accessToken = dataStoreStorage.getAccessToken()
         val refreshToken = dataStoreStorage.getRefreshToken()
         val savedUserId = dataStoreStorage.getSavedUserId()
 
         if (savedUserId != null) {
-            // 1. Try with current Access Token
+
             if (!accessToken.isNullOrBlank()) {
                 val accessPayload = JwtManager.verifyAndDecode(accessToken)
                 if (accessPayload != null) {
@@ -57,7 +42,6 @@ class AuthRepository(context: Context) {
                 }
             }
 
-            // 2. Access Token is expired or missing: Execute Token Refresh Logic using Refresh Token
             if (!refreshToken.isNullOrBlank()) {
                 val refreshResult = refreshToken(refreshToken)
                 if (refreshResult.isSuccess) {
@@ -71,18 +55,12 @@ class AuthRepository(context: Context) {
             }
         }
 
-        // 3. No valid session or refresh failed
         dataStoreStorage.clearSession()
         _authenticatedUser.value = null
         _isSessionInitialized.value = true
         null
     }
 
-    /**
-     * Endpoint: /api/auth/login
-     * Authenticates user against backend database, verifies password hash,
-     * generates HMAC-SHA256 JWT tokens, and saves them to DataStore.
-     */
     suspend fun login(request: LoginRequest): Result<AuthResult> = withContext(Dispatchers.IO) {
         val cleanEmail = request.email.trim().lowercase()
         if (cleanEmail.isBlank() || request.password.isBlank()) {
@@ -96,7 +74,6 @@ class AuthRepository(context: Context) {
             return@withContext Result.failure(IllegalStateException("Ce compte a été suspendu par un administrateur."))
         }
 
-        // Verify password
         val inputHash = JwtManager.hashPassword(request.password)
         val passwordMatches = user.passwordHash == inputHash
 
@@ -104,7 +81,6 @@ class AuthRepository(context: Context) {
             return@withContext Result.failure(IllegalArgumentException("Mot de passe incorrect."))
         }
 
-        // Generate JWT Access and Refresh Tokens
         val tokens = JwtManager.generateTokens(user)
         dataStoreStorage.saveTokens(tokens, user)
         _authenticatedUser.value = user
@@ -112,11 +88,6 @@ class AuthRepository(context: Context) {
         Result.success(AuthResult(user = user, tokens = tokens))
     }
 
-    /**
-     * Endpoint: /api/auth/register
-     * Creates new user account, enforces role permissions (ADMIN cannot be registered publicly),
-     * persists to database, generates JWT tokens, and stores them in DataStore.
-     */
     suspend fun register(request: RegisterRequest): Result<User> = withContext(Dispatchers.IO) {
         val cleanEmail = request.email.trim().lowercase()
 
@@ -168,13 +139,12 @@ class AuthRepository(context: Context) {
             },
             emailVerified = true,
             isSuspended = false,
-            agencyId = if (request.role == UserRole.AGENT) 1L else null // default agency Horizon if agent
+            agencyId = if (request.role == UserRole.AGENT) 1L else null
         )
 
         val newId = userDao.insertUser(newUser)
         val persistedUser = newUser.copy(id = newId)
 
-        // L'utilisateur est enregistré en base, mais ne doit pas être connecté automatiquement
         Result.success(persistedUser)
     }
 
@@ -249,10 +219,6 @@ class AuthRepository(context: Context) {
         Result.success(Unit)
     }
 
-    /**
-     * Endpoint: /api/auth/refresh
-     * Validates the provided refresh token and generates a new Access Token.
-     */
     suspend fun refreshToken(refreshToken: String): Result<AuthResult> = withContext(Dispatchers.IO) {
         val payload = JwtManager.verifyAndDecode(refreshToken)
             ?: return@withContext Result.failure(IllegalArgumentException("Refresh token invalide ou expiré."))
@@ -278,10 +244,6 @@ class AuthRepository(context: Context) {
         Result.success(AuthResult(user = user, tokens = newTokens))
     }
 
-    /**
-     * Endpoint: /api/auth/me
-     * Resolves the authenticated user from the current valid Access Token stored in DataStore.
-     */
     suspend fun getCurrentUser(): User? = withContext(Dispatchers.IO) {
         val token = dataStoreStorage.getAccessToken() ?: return@withContext null
         val payload = JwtManager.verifyAndDecode(token) ?: return@withContext null
@@ -289,10 +251,6 @@ class AuthRepository(context: Context) {
         userDao.getUserByIdSync(userId)
     }
 
-    /**
-     * Endpoint: /api/auth/logout
-     * Clears all session tokens from DataStore and invalidates the active in-memory session.
-     */
     suspend fun logout() = withContext(Dispatchers.IO) {
         dataStoreStorage.clearSession()
         _authenticatedUser.value = null
@@ -300,10 +258,6 @@ class AuthRepository(context: Context) {
 
     suspend fun getAccessToken(): String? = dataStoreStorage.getAccessToken()
 
-    /**
-     * Endpoint: /api/auth/forgot-password
-     * Simulates password reset request: verifies user existence and generates a recovery token.
-     */
     suspend fun requestPasswordReset(email: String): Result<String> = withContext(Dispatchers.IO) {
         val cleanEmail = email.trim().lowercase()
         if (cleanEmail.isBlank()) {
@@ -319,10 +273,6 @@ class AuthRepository(context: Context) {
         Result.success("Un code de réinitialisation sécurisé a été généré pour $cleanEmail.")
     }
 
-    /**
-     * Endpoint: /api/auth/reset-password
-     * Verifies user email and sets a new securely hashed password.
-     */
     suspend fun resetPassword(email: String, newPassword: String): Result<Unit> = withContext(Dispatchers.IO) {
         val cleanEmail = email.trim().lowercase()
         if (newPassword.length < 6) {

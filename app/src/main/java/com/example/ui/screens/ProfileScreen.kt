@@ -142,7 +142,6 @@ fun ProfileScreen(
     var scheduleToPay by remember { mutableStateOf<RentSchedule?>(null) }
     var receiptToView by remember { mutableStateOf<PaymentReceipt?>(null) }
 
-    // Si utilisateur non connecté : invite à se connecter
     if (!isAuthenticated || currentUser == null) {
         Column(
             modifier = modifier
@@ -227,7 +226,7 @@ fun ProfileScreen(
         contentPadding = PaddingValues(Spacing.lg),
         verticalArrangement = Arrangement.spacedBy(Spacing.lg)
     ) {
-        // En-tête Mon Profil
+
         item {
             Row(
                 modifier = Modifier.fillMaxWidth(),
@@ -272,7 +271,6 @@ fun ProfileScreen(
             }
         }
 
-        // Avertissement compte PENDING_APPROVAL
         if (user.accountStatus == AccountStatus.PENDING_APPROVAL) {
             item {
                 Card(
@@ -320,7 +318,6 @@ fun ProfileScreen(
             }
         }
 
-        // Carte Principale : Mon Profil
         item {
             Card(
                 shape = RoundedCornerShape(CornerRadius.xl),
@@ -330,7 +327,7 @@ fun ProfileScreen(
                 modifier = Modifier.fillMaxWidth().testTag("my_profile_card")
             ) {
                 Column(modifier = Modifier.padding(Spacing.xl)) {
-                    // Photo de profil et Rôle
+
                     Row(
                         verticalAlignment = Alignment.CenterVertically,
                         modifier = Modifier.fillMaxWidth()
@@ -342,7 +339,7 @@ fun ProfileScreen(
                                 isVerified = user.emailVerified,
                                 size = 80.dp
                             )
-                            // Bouton caméra pour modifier la photo
+
                             Surface(
                                 shape = CircleShape,
                                 color = MaterialTheme.colorScheme.primary,
@@ -376,7 +373,6 @@ fun ProfileScreen(
 
                             Spacer(modifier = Modifier.height(4.dp))
 
-                            // Badges Rôle et Statut
                             Row(
                                 horizontalArrangement = Arrangement.spacedBy(Spacing.xs),
                                 verticalAlignment = Alignment.CenterVertically
@@ -430,7 +426,6 @@ fun ProfileScreen(
 
                     Spacer(modifier = Modifier.height(Spacing.lg))
 
-                    // Coordonnées et détails personnels
                     Surface(
                         shape = RoundedCornerShape(CornerRadius.md),
                         color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.4f),
@@ -440,7 +435,7 @@ fun ProfileScreen(
                             modifier = Modifier.padding(Spacing.md),
                             verticalArrangement = Arrangement.spacedBy(Spacing.sm)
                         ) {
-                            // Email
+
                             Row(verticalAlignment = Alignment.CenterVertically) {
                                 Icon(
                                     Icons.Default.Email,
@@ -455,7 +450,6 @@ fun ProfileScreen(
                                 }
                             }
 
-                            // Téléphone
                             Row(verticalAlignment = Alignment.CenterVertically) {
                                 Icon(
                                     Icons.Default.Phone,
@@ -474,7 +468,6 @@ fun ProfileScreen(
                                 }
                             }
 
-                            // Bio / Présentation si renseignée
                             if (user.bio.isNotBlank()) {
                                 Row(verticalAlignment = Alignment.Top) {
                                     Icon(
@@ -491,7 +484,6 @@ fun ProfileScreen(
                                 }
                             }
 
-                            // Agence si rôle AGENT
                             if (user.role == UserRole.AGENT && agency != null) {
                                 Row(verticalAlignment = Alignment.CenterVertically) {
                                     Icon(
@@ -512,7 +504,6 @@ fun ProfileScreen(
 
                     Spacer(modifier = Modifier.height(Spacing.md))
 
-                    // Bouton Modifier mon profil
                     Button(
                         onClick = { showEditProfileDialog = true },
                         shape = RoundedCornerShape(CornerRadius.md),
@@ -530,7 +521,6 @@ fun ProfileScreen(
             }
         }
 
-        // Raccourcis rapides selon le rôle connecté
         item {
             Row(
                 modifier = Modifier.fillMaxWidth(),
@@ -590,7 +580,6 @@ fun ProfileScreen(
             }
         }
 
-        // Section Vérification d'identité (KYC sécurisée pour USER, OWNER et AGENT)
         if (user.role != UserRole.ADMIN) {
             item {
                 UserIdentityVerificationCard(
@@ -608,7 +597,6 @@ fun ProfileScreen(
             }
         }
 
-        // Onglets : Mes Favoris, Mes Alertes de Recherche, Notifications, Contrats, Loyers MGA
         item {
             ScrollableTabRow(
                 selectedTabIndex = selectedSectionTab,
@@ -683,7 +671,6 @@ fun ProfileScreen(
             }
         }
 
-        // Contenu Favoris / Alertes / Notifications
         when (selectedSectionTab) {
             0 -> {
                 if (myFavorites.isEmpty()) {
@@ -706,7 +693,7 @@ fun ProfileScreen(
                 }
             }
             1 -> {
-                // Gestion des alertes personnalisées de recherche
+
                 item {
                     Row(
                         modifier = Modifier.fillMaxWidth(),
@@ -809,7 +796,6 @@ fun ProfileScreen(
                         }
                     }
                 }
-
 
             }
             2 -> {
@@ -949,7 +935,6 @@ fun ProfileScreen(
             }
         }
 
-        // Section Déconnexion
         item {
             Card(
                 shape = RoundedCornerShape(CornerRadius.lg),
@@ -997,7 +982,6 @@ fun ProfileScreen(
         }
     }
 
-    // Dialogue : Modifier mon profil
     if (showEditProfileDialog) {
         var editFirstName by remember { mutableStateOf(user.firstName) }
         var editLastName by remember { mutableStateOf(user.lastName) }
@@ -1089,7 +1073,6 @@ fun ProfileScreen(
         )
     }
 
-    // Dialogue : Upload Photo de profil (Sélection d'image ou URL)
     if (showPhotoUploadDialog) {
         var selectedImageUri by remember { mutableStateOf<Uri?>(null) }
         val photoPickerLauncher = rememberLauncherForActivityResult(
@@ -1114,7 +1097,7 @@ fun ProfileScreen(
                     verticalArrangement = Arrangement.spacedBy(Spacing.md),
                     modifier = Modifier.fillMaxWidth()
                 ) {
-                    // Prévisualisation de l'image
+
                     Box(
                         modifier = Modifier
                             .size(110.dp)
@@ -1150,7 +1133,6 @@ fun ProfileScreen(
                         Text(photoUploadError!!, color = DesignColors.Error, fontSize = 12.sp)
                     }
 
-                    // Bouton Sélectionner depuis l'appareil via Photo Picker standard
                     OutlinedButton(
                         onClick = {
                             photoPickerLauncher.launch(
@@ -1169,7 +1151,6 @@ fun ProfileScreen(
                         )
                     }
 
-                    // Bouton Supprimer la photo existante
                     if (user.photoUrl.isNotBlank() && selectedImageUri == null) {
                         TextButton(
                             onClick = {

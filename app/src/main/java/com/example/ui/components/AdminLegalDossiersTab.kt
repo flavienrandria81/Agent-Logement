@@ -378,7 +378,6 @@ private fun AdminLegalDossierReviewDetail(
             }
         }
 
-        // Vérification d'identité et des autorisations du déposant
         item {
             DepositorAuthorizationCard(
                 owner = dossier.owner,
@@ -386,7 +385,6 @@ private fun AdminLegalDossierReviewDetail(
             )
         }
 
-        // Bouton demander pièce complémentaire
         item {
             Button(
                 onClick = {
@@ -538,7 +536,6 @@ private fun AdminLegalDossierReviewDetail(
         }
     }
 
-    // Dialog Refus obligatoire avec motif
     if (slotToReject != null) {
         val target = slotToReject!!
         AlertDialog(
@@ -598,7 +595,6 @@ private fun AdminLegalDossierReviewDetail(
         )
     }
 
-    // Dialog Demande de document supplémentaire
     if (showRequestDialog) {
         var chosenCategory by remember {
             mutableStateOf(preselectedRequestCategory ?: dossier.slots.first().category)

@@ -75,7 +75,6 @@ fun InteractiveMapCanvas(
             val w = size.width
             val h = size.height
 
-            // Stylized Road Grid Network
             val roadColor = Color(0xFFCBD5E1)
             val strokeRoad = Stroke(width = 8f)
 
@@ -84,7 +83,6 @@ fun InteractiveMapCanvas(
             drawLine(roadColor, Offset(w * 0.3f, 0f), Offset(w * 0.3f, h), strokeWidth = 12f)
             drawLine(roadColor, Offset(w * 0.7f, 0f), Offset(w * 0.7f, h), strokeWidth = 14f)
 
-            // Stylized River / Seine Curve
             val riverColor = Color(0xFFBAE6FD)
             val riverPath = Path().apply {
                 moveTo(0f, h * 0.5f)
@@ -92,7 +90,6 @@ fun InteractiveMapCanvas(
             }
             drawPath(riverPath, riverColor, style = Stroke(width = 24f))
 
-            // Pins for each property
             properties.forEachIndexed { index, item ->
                 val isSelected = item.property.id == selectedPropertyId
                 val x = when (index % 4) {
@@ -108,7 +105,6 @@ fun InteractiveMapCanvas(
                     else -> h * 0.22f
                 }
 
-                // Outer halo if selected
                 if (isSelected) {
                     drawCircle(
                         color = DesignColors.Primary.copy(alpha = 0.3f),
@@ -117,7 +113,6 @@ fun InteractiveMapCanvas(
                     )
                 }
 
-                // Pin circle
                 drawCircle(
                     color = if (isSelected) DesignColors.Primary else DesignColors.Secondary,
                     radius = if (isSelected) 20f else 16f,
@@ -132,7 +127,6 @@ fun InteractiveMapCanvas(
             }
         }
 
-        // Map Legend Pill
         Surface(
             shape = RoundedCornerShape(CornerRadius.pill),
             color = MaterialTheme.colorScheme.surface.copy(alpha = 0.92f),

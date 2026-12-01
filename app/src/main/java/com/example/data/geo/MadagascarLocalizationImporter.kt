@@ -29,12 +29,6 @@ data class GeoImportSummary(
     val source: String = "SEED"
 )
 
-/**
- * Importateur idempotent du référentiel géographique complet de Madagascar.
- * - Garantit l'absence totale de doublons (vérification insensible à la casse + contraintes UNIQUE SQL).
- * - Préserve la hiérarchie relationnelle : Région -> District -> Commune -> Fokontany -> Quartier.
- * - Synchronise également les synthèses dans `madagascar_locations` pour la vue historique Admin.
- */
 object MadagascarLocalizationImporter {
 
     const val ASSET_FILE_NAME = "madagascar_geography.json"
@@ -47,7 +41,7 @@ object MadagascarLocalizationImporter {
         val geoDao = database.geoDao()
         val existingRegions = geoDao.countRegionsSync()
         val existingDistricts = geoDao.countDistrictsSync()
-        // Réimporter si la base est vide ou incomplète (< 24 régions ou < 119 districts)
+
         if (!forceRefresh && existingRegions >= 24 && existingDistricts >= 119) {
             return buildCurrentSummary(geoDao, source = geoDao.getSyncMetadataSync()?.source ?: "Référentiel local")
         }
@@ -63,10 +57,6 @@ object MadagascarLocalizationImporter {
         }
     }
 
-    /**
-     * Importe et fusionne le JSON hiérarchique dans [geoDao] sans aucun doublon.
-     * Utilisable directement en production (dans une transaction Room) et dans les tests JVM.
-     */
     suspend fun importFromJson(
         jsonText: String,
         geoDao: GeoDao,
@@ -263,7 +253,6 @@ object MadagascarLocalizationImporter {
                 }
             }
 
-            // Synchroniser également la table historique `madagascar_locations` pour chaque région
             if (interactionDao != null && regionChefLieu.isNotBlank()) {
                 val existingSummary = interactionDao.findLocationByCityAndRegion(regionChefLieu, regionName)
                 if (existingSummary == null) {

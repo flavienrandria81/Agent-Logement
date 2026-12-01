@@ -124,11 +124,6 @@ val OSM_MADAGASCAR_CITIES = listOf(
     OsmMadagascarCity("Antsiranana", GeoPoint(-12.2800, 49.2917), 12.5, "⛵")
 )
 
-/**
- * Vue cartographique interactive basée sur OpenStreetMap (OSM)
- * 100% libre et gratuite, sans clé API Google Maps ni carte bancaire.
- * Intègre la recherche par zone géographique visible ou sélectionnée via osmdroid BoundingBox et Polygon.
- */
 @Composable
 fun OsmPropertyMapView(
     properties: List<PropertyWithDetails>,
@@ -142,7 +137,6 @@ fun OsmPropertyMapView(
 ) {
     val context = LocalContext.current
 
-    // Initialisation de la configuration OSM avec User-Agent respectueux de la politique OpenStreetMap
     remember {
         val sharedPrefs = context.getSharedPreferences("madaimmo_osm_prefs", Context.MODE_PRIVATE)
         Configuration.getInstance().load(context, sharedPrefs)
@@ -157,11 +151,9 @@ fun OsmPropertyMapView(
     var isLocating by remember { mutableStateOf(false) }
     var locationBannerMessage by remember { mutableStateOf<String?>(null) }
 
-    // Zone géographique active délimitée
     var activeBoundingBox by remember { mutableStateOf<BoundingBox?>(null) }
     var zonePolygonOverlay by remember { mutableStateOf<Polygon?>(null) }
 
-    // Demande d'autorisation de localisation à l'exécution (Runtime Permission)
     val locationPermissionLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.RequestMultiplePermissions()
     ) { permissions ->
@@ -187,7 +179,6 @@ fun OsmPropertyMapView(
         }
     }
 
-    // Activer l'overlay de position au démarrage si l'autorisation est déjà accordée
     LaunchedEffect(locationOverlayInstance) {
         val hasFine = ContextCompat.checkSelfPermission(context, Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED
         val hasCoarse = ContextCompat.checkSelfPermission(context, Manifest.permission.ACCESS_COARSE_LOCATION) == PackageManager.PERMISSION_GRANTED
@@ -196,7 +187,6 @@ fun OsmPropertyMapView(
         }
     }
 
-    // Disparition automatique du message d'état après 3.5 secondes
     LaunchedEffect(locationBannerMessage) {
         if (locationBannerMessage != null && !isLocating) {
             delay(3500)
@@ -204,7 +194,6 @@ fun OsmPropertyMapView(
         }
     }
 
-    // Déclencher la recherche dans la zone visible actuelle de la carte
     val triggerSearchInCurrentZone: () -> Unit = {
         val mapView = mapViewInstance
         if (mapView != null) {
@@ -222,7 +211,6 @@ fun OsmPropertyMapView(
                     "Zone cartographique visible"
                 }
 
-                // Mettre à jour le polygone de contour de zone
                 updateZonePolygon(mapView, bb)
                 locationBannerMessage = "Recherche appliquée à la zone visible (${properties.size} bien(s))"
                 onSearchInZone?.invoke(minLat, maxLat, minLon, maxLon, label)
@@ -230,7 +218,6 @@ fun OsmPropertyMapView(
         }
     }
 
-    // Réinitialiser la zone géographique
     val resetZoneSearch: () -> Unit = {
         activeBoundingBox = null
         val mapView = mapViewInstance
@@ -242,7 +229,6 @@ fun OsmPropertyMapView(
         onClearZone?.invoke()
     }
 
-    // Action déclenchée par le bouton 'Ma position'
     val onMyLocationClicked: () -> Unit = {
         val hasFine = ContextCompat.checkSelfPermission(context, Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED
         val hasCoarse = ContextCompat.checkSelfPermission(context, Manifest.permission.ACCESS_COARSE_LOCATION) == PackageManager.PERMISSION_GRANTED
@@ -279,7 +265,6 @@ fun OsmPropertyMapView(
         }
     }
 
-    // Synchronisation avec une sélection externe
     LaunchedEffect(selectedPropertyId) {
         if (selectedPropertyId != null) {
             focusedPropertyId = selectedPropertyId
@@ -301,7 +286,7 @@ fun OsmPropertyMapView(
             .clip(RoundedCornerShape(CornerRadius.lg))
             .testTag("osm_map_container")
     ) {
-        // Vue cartographique OpenStreetMap
+
         AndroidView(
             factory = { ctx ->
                 MapView(ctx).apply {
@@ -309,16 +294,14 @@ fun OsmPropertyMapView(
                     setMultiTouchControls(true)
                     zoomController.setVisibility(CustomZoomButtonsController.Visibility.NEVER)
                     controller.setZoom(6.8)
-                    controller.setCenter(GeoPoint(-18.8792, 47.5079)) // Madagascar / Antananarivo
+                    controller.setCenter(GeoPoint(-18.8792, 47.5079))
 
-                    // Intégration de MyLocationNewOverlay pour afficher la position de l'utilisateur
                     val myLocOverlay = MyLocationNewOverlay(GpsMyLocationProvider(ctx), this).apply {
                         setDrawAccuracyEnabled(true)
                     }
                     overlays.add(myLocOverlay)
                     locationOverlayInstance = myLocOverlay
 
-                    // Marqueurs initiaux
                     updateOsmMarkers(this, properties, focusedPropertyId) { clickedId ->
                         focusedPropertyId = clickedId
                     }
@@ -342,9 +325,6 @@ fun OsmPropertyMapView(
             }
         }
 
-        // =========================================================================
-        // BANDEAU SUPÉRIEUR : SÉLECTEUR DE VILLES MALGACHES
-        // =========================================================================
         Surface(
             shape = RoundedCornerShape(CornerRadius.pill),
             color = MaterialTheme.colorScheme.surface.copy(alpha = 0.94f),
@@ -389,9 +369,6 @@ fun OsmPropertyMapView(
             }
         }
 
-        // =========================================================================
-        // BANNIÈRE D'ÉTAT DU SIGNAL GPS / MA POSITION
-        // =========================================================================
         AnimatedVisibility(
             visible = locationBannerMessage != null,
             enter = fadeIn() + slideInVertically { -it },
@@ -430,9 +407,6 @@ fun OsmPropertyMapView(
             }
         }
 
-        // =========================================================================
-        // CONTRÔLES FLOTTANTS : MA POSITION, ZOOM (+/-) ET RECENTRAGE
-        // =========================================================================
         Column(
             modifier = Modifier
                 .align(Alignment.CenterEnd)
@@ -440,7 +414,7 @@ fun OsmPropertyMapView(
             verticalArrangement = Arrangement.spacedBy(Spacing.xs),
             horizontalAlignment = Alignment.End
         ) {
-            // Bouton 'Ma position' avec MyLocationNewOverlay
+
             Surface(
                 shape = CircleShape,
                 color = MaterialTheme.colorScheme.primary,
@@ -473,7 +447,6 @@ fun OsmPropertyMapView(
 
             Spacer(modifier = Modifier.height(2.dp))
 
-            // Zoom Avant (+)
             Surface(
                 shape = CircleShape,
                 color = MaterialTheme.colorScheme.surface.copy(alpha = 0.95f),
@@ -494,7 +467,6 @@ fun OsmPropertyMapView(
                 }
             }
 
-            // Zoom Arrière (-)
             Surface(
                 shape = CircleShape,
                 color = MaterialTheme.colorScheme.surface.copy(alpha = 0.95f),
@@ -515,7 +487,6 @@ fun OsmPropertyMapView(
                 }
             }
 
-            // Recentrer sur Antananarivo
             Surface(
                 shape = CircleShape,
                 color = MaterialTheme.colorScheme.surface.copy(alpha = 0.95f),
@@ -541,9 +512,6 @@ fun OsmPropertyMapView(
             }
         }
 
-        // =========================================================================
-        // BOUTON FLOTTANT CENTRAL : RECHERCHER DANS CETTE ZONE
-        // =========================================================================
         Column(
             modifier = Modifier
                 .align(Alignment.TopCenter)
@@ -609,9 +577,6 @@ fun OsmPropertyMapView(
             }
         }
 
-        // =========================================================================
-        // ATTRIBUTION OFFICIELLE OPENSTREETMAP (Obligation légale & transparence)
-        // =========================================================================
         Surface(
             shape = RoundedCornerShape(CornerRadius.pill),
             color = MaterialTheme.colorScheme.surface.copy(alpha = 0.88f),
@@ -640,9 +605,6 @@ fun OsmPropertyMapView(
             }
         }
 
-        // =========================================================================
-        // CARTE D'APERÇU DU BIEN SÉLECTIONNÉ (Bas de l'écran)
-        // =========================================================================
         AnimatedVisibility(
             visible = focusedProperty != null,
             enter = slideInVertically(initialOffsetY = { it }) + fadeIn(),
@@ -662,42 +624,35 @@ fun OsmPropertyMapView(
     }
 }
 
-/**
- * Dessine ou met à jour le polygone de la zone délimitée sur la carte osmdroid
- */
 private fun updateZonePolygon(mapView: MapView, boundingBox: BoundingBox) {
-    // Supprimer les anciens polygones de zone
+
     mapView.overlays.removeAll { it is Polygon }
 
     val polygon = Polygon(mapView).apply {
-        // Points du rectangle délimitant la zone
+
         val p1 = GeoPoint(boundingBox.latNorth, boundingBox.lonWest)
         val p2 = GeoPoint(boundingBox.latNorth, boundingBox.lonEast)
         val p3 = GeoPoint(boundingBox.latSouth, boundingBox.lonEast)
         val p4 = GeoPoint(boundingBox.latSouth, boundingBox.lonWest)
         setPoints(listOf(p1, p2, p3, p4, p1))
 
-        // Style moderne : Bleu semi-transparent avec bordure contrastée
-        fillColor = 0x222563EB // Bleu primaire avec ~14% d'opacité
-        strokeColor = 0xFF2563EB.toInt() // Bordure bleu vive
+        fillColor = 0x222563EB
+        strokeColor = 0xFF2563EB.toInt()
         strokeWidth = 3.5f
         title = "Périmètre de recherche"
     }
 
-    mapView.overlays.add(0, polygon) // Ajouter en arrière-plan sous les marqueurs
+    mapView.overlays.add(0, polygon)
     mapView.invalidate()
 }
 
-/**
- * Met à jour les repères sur la MapView OpenStreetMap
- */
 private fun updateOsmMarkers(
     mapView: MapView,
     properties: List<PropertyWithDetails>,
     focusedPropertyId: Long?,
     onMarkerClick: (Long) -> Unit
 ) {
-    // Supprimer les anciens marqueurs de biens
+
     mapView.overlays.removeAll { it is Marker }
 
     val context = mapView.context
@@ -722,9 +677,6 @@ private fun updateOsmMarkers(
     mapView.invalidate()
 }
 
-/**
- * Génère un repère visuel dynamique et esthétique pour OpenStreetMap
- */
 private fun createOsmMarkerDrawable(
     context: Context,
     property: Property,
@@ -739,7 +691,6 @@ private fun createOsmMarkerDrawable(
 
     val paint = Paint(Paint.ANTI_ALIAS_FLAG)
 
-    // Couleur selon le type de transaction (Bleu = Location, Ambre = Vente)
     val baseColor = when (property.transactionType) {
         TransactionType.RENT -> 0xFF2563EB.toInt()
         TransactionType.SALE -> 0xFFD97706.toInt()
@@ -749,11 +700,9 @@ private fun createOsmMarkerDrawable(
     val radius = width * 0.40f
     val centerY = radius + (4 * density)
 
-    // Ombre sous le marqueur
     paint.color = 0x40000000
     canvas.drawCircle(centerX, height - (4 * density), 6 * density, paint)
 
-    // Pointe inférieure du repère
     val path = Path().apply {
         moveTo(centerX - (radius * 0.70f), centerY + (radius * 0.20f))
         lineTo(centerX, height - (6 * density))
@@ -764,29 +713,24 @@ private fun createOsmMarkerDrawable(
     paint.style = Paint.Style.FILL
     canvas.drawPath(path, paint)
 
-    // Corps circulaire du repère
     canvas.drawCircle(centerX, centerY, radius, paint)
 
-    // Bordure blanche extérieure
     paint.color = android.graphics.Color.WHITE
     paint.style = Paint.Style.STROKE
     paint.strokeWidth = if (isSelected) 3f * density else 2f * density
     canvas.drawCircle(centerX, centerY, radius, paint)
     canvas.drawPath(path, paint)
 
-    // Halo doré si sélectionné
     if (isSelected) {
         paint.color = 0xFFF59E0B.toInt()
         paint.strokeWidth = 2f * density
         canvas.drawCircle(centerX, centerY, radius + (3 * density), paint)
     }
 
-    // Pastille blanche intérieure
     paint.style = Paint.Style.FILL
     paint.color = android.graphics.Color.WHITE
     canvas.drawCircle(centerX, centerY, radius * 0.55f, paint)
 
-    // Symbole distinctif selon le type de bien
     paint.color = baseColor
     paint.textSize = 11f * density
     paint.textAlign = Paint.Align.CENTER
@@ -803,9 +747,6 @@ private fun createOsmMarkerDrawable(
     return BitmapDrawable(context.resources, bitmap)
 }
 
-/**
- * Carte d'aperçu dynamique du bien affichée en bas de l'écran cartographique OSM
- */
 @Composable
 fun OsmPropertyPreviewCard(
     propertyWithDetails: PropertyWithDetails,
@@ -832,7 +773,7 @@ fun OsmPropertyPreviewCard(
                 .padding(Spacing.sm),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            // Vignette Photo
+
             Box(
                 modifier = Modifier
                     .size(90.dp)
@@ -853,7 +794,6 @@ fun OsmPropertyPreviewCard(
                     modifier = Modifier.fillMaxSize()
                 )
 
-                // Badge Transaction
                 Surface(
                     color = if (prop.transactionType == TransactionType.RENT) DesignColors.PrimaryLight else DesignColors.Secondary,
                     shape = RoundedCornerShape(bottomEnd = CornerRadius.sm),
@@ -871,7 +811,6 @@ fun OsmPropertyPreviewCard(
 
             Spacer(modifier = Modifier.width(Spacing.sm))
 
-            // Infos du bien
             Column(modifier = Modifier.weight(1f)) {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
@@ -931,7 +870,7 @@ fun OsmPropertyPreviewCard(
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    // Caractéristiques
+
                     Row(
                         horizontalArrangement = Arrangement.spacedBy(Spacing.xs),
                         verticalAlignment = Alignment.CenterVertically
@@ -970,7 +909,6 @@ fun OsmPropertyPreviewCard(
                         }
                     }
 
-                    // Bouton Consulter
                     Button(
                         onClick = onOpenDetail,
                         shape = RoundedCornerShape(CornerRadius.md),
@@ -994,9 +932,6 @@ fun OsmPropertyPreviewCard(
     }
 }
 
-/**
- * Mini-carte OpenStreetMap pour l'écran de détail d'un bien
- */
 @Composable
 fun OsmMiniMapView(
     latitude: Double,

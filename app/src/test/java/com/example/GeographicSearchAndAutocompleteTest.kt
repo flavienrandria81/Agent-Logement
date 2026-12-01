@@ -22,15 +22,6 @@ import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
 
-/**
- * Tests unitaires complets pour le système de recherche géographique avancée à 3 niveaux :
- * 1. Commune
- * 2. Fokontany
- * 3. Quartier
- *
- * Vérifie que les suggestions d'autocomplétion proviennent dynamiquement de la base de données,
- * fonctionnent en cascade (Commune -> Fokontany -> Quartier), et se combinent avec les autres filtres.
- */
 class GeographicSearchAndAutocompleteTest {
 
     private lateinit var dao: InMemoryLocationPropertyDao
@@ -147,7 +138,7 @@ class GeographicSearchAndAutocompleteTest {
                 bedrooms = 4,
                 parking = true
             ),
-            // Annonce en attente : ne doit PAS apparaître dans les suggestions publiques
+
             Property(
                 id = 7L,
                 ownerId = 2L,
@@ -195,13 +186,11 @@ class GeographicSearchAndAutocompleteTest {
             suggestions.any { it.level == LocationLevel.QUARTIER && it.value == "Ambodivoanjo Ivandry" }
         )
 
-        // Vérifier que les plus populaires sont en tête sur les 6 premières suggestions visibles
         val topSixLevels = suggestions.take(6).map { it.level }.toSet()
         assertTrue(topSixLevels.contains(LocationLevel.COMMUNE))
         assertTrue(topSixLevels.contains(LocationLevel.FOKONTANY))
         assertTrue(topSixLevels.contains(LocationLevel.QUARTIER))
 
-        // Vérifier le tri par pertinence (nombre de biens) pour les communes et fokontany
         val firstCommune = suggestions.first { it.level == LocationLevel.COMMUNE }
         assertEquals("Antananarivo Renivohitra", firstCommune.value)
         assertEquals(3, firstCommune.propertyCount)
@@ -210,7 +199,6 @@ class GeographicSearchAndAutocompleteTest {
         assertEquals("Ivandry", firstFokontany.value)
         assertEquals(2, firstFokontany.propertyCount)
 
-        // Aucune annonce PENDING ne doit apparaître
         assertFalse(suggestions.any { it.value.contains("Mahajanga", ignoreCase = true) || it.value.contains("Mahabibo", ignoreCase = true) })
     }
 
@@ -310,7 +298,7 @@ class GeographicSearchAndAutocompleteTest {
 
     @Test
     fun combineLocationWithTypePriceAndTransactionFilters() = runBlocking {
-        // Commune Antananarivo Renivohitra + Location + Appartement + Prix max 3M Ar -> 1 seul bien
+
         val result = repository.filterProperties(
             commune = "Antananarivo Renivohitra",
             fokontany = "Ivandry",
@@ -321,7 +309,6 @@ class GeographicSearchAndAutocompleteTest {
         assertEquals(1, result.size)
         assertEquals(2L, result.first().id)
 
-        // Même localisation mais Vente de Maisons -> Ambatobe uniquement (450M Ar)
         val housesForSale = repository.filterProperties(
             commune = "Antananarivo Renivohitra",
             category = "HOUSES",
@@ -334,7 +321,7 @@ class GeographicSearchAndAutocompleteTest {
 
     @Test
     fun newPublishedPropertyAppearsDynamicallyInAutocompleteSuggestions() = runBlocking {
-        // Insérer dynamiquement une nouvelle annonce dans une nouvelle commune/fokontany/quartier
+
         val newProp = Property(
             id = 99L,
             ownerId = 2L,

@@ -201,25 +201,20 @@ fun AdminScreen(
     var showEditCommissionConfig by remember { mutableStateOf(false) }
     var commissionToMarkPaid by remember { mutableStateOf<CommissionRecord?>(null) }
 
-    // Search and filters for properties tab
     var propertySearchQuery by remember { mutableStateOf("") }
     var propertyStatusFilter by remember { mutableStateOf<PropertyStatus?>(null) }
     var propertyTypeFilter by remember { mutableStateOf<PropertyType?>(null) }
 
-    // Search and filters for users tab
     var userSearchQuery by remember { mutableStateOf("") }
     var userRoleFilter by remember { mutableStateOf<String>("TOUS") }
 
-    // Search and filters for visits tab
     var visitsStatusFilter by remember { mutableStateOf<VisitStatus?>(null) }
     var visitsSubTab by remember { mutableIntStateOf(0) }
 
-    // Search and filters for security logs tab
     var securityThreatFilterOnly by remember { mutableStateOf(false) }
 
-    // Règle stricte d'accès : Seul le rôle ADMIN authentifié peut accéder à cet écran
     if (currentUser?.role != UserRole.ADMIN) {
-        // Enregistrement automatique de la tentative d'accès interdite
+
         LaunchedEffect(currentUser) {
             viewModel.recordUnauthorizedAccessAttempt("/admin", currentUser?.role?.name ?: "ANONYMOUS")
         }
@@ -288,7 +283,7 @@ fun AdminScreen(
             .fillMaxSize()
             .background(MaterialTheme.colorScheme.background)
     ) {
-        // En-tête fixe du Dashboard Administrateur
+
         Surface(
             color = MaterialTheme.colorScheme.surface,
             shadowElevation = Elevation.none,
@@ -366,7 +361,6 @@ fun AdminScreen(
             }
         }
 
-        // Barre d'onglets de gestion scrollable
         ScrollableTabRow(
             selectedTabIndex = selectedAdminTab,
             containerColor = MaterialTheme.colorScheme.surface,
@@ -512,11 +506,8 @@ fun AdminScreen(
             )
         }
 
-        // Contenu des onglets
         when (selectedAdminTab) {
-            // =========================================================================
-            // TAB 0 : TABLEAU DE BORD (KPIS RÉELS & GRAPHIQUES INTERACTIFS)
-            // =========================================================================
+
             0 -> {
                 Column(
                     modifier = Modifier
@@ -539,9 +530,6 @@ fun AdminScreen(
                 }
             }
 
-            // =========================================================================
-            // TAB 1 : GESTION DES ANNONCES (CRUD COMPLET AVEC RECHERCHE ET ACTIONS)
-            // =========================================================================
             1 -> {
                 val filteredProps = remember(allProperties, propertySearchQuery, propertyStatusFilter, propertyTypeFilter) {
                     allProperties.filter { item ->
@@ -561,7 +549,7 @@ fun AdminScreen(
                     verticalArrangement = Arrangement.spacedBy(Spacing.md),
                     modifier = Modifier.fillMaxSize().testTag("admin_properties_management_list")
                 ) {
-                    // Barre de recherche
+
                     item {
                         OutlinedTextField(
                             value = propertySearchQuery,
@@ -582,7 +570,6 @@ fun AdminScreen(
                         )
                     }
 
-                    // Filtres par statut
                     item {
                         LazyRow(
                             horizontalArrangement = Arrangement.spacedBy(Spacing.xs),
@@ -620,7 +607,6 @@ fun AdminScreen(
                         }
                     }
 
-                    // Filtres par type de bien
                     item {
                         LazyRow(
                             horizontalArrangement = Arrangement.spacedBy(Spacing.xs),
@@ -725,7 +711,6 @@ fun AdminScreen(
                                         )
                                     }
 
-                                    // Affichage du motif de refus si l'annonce est actuellement rejetée
                                     if (prop.status == PropertyStatus.REJECTED && !prop.rejectionReason.isNullOrBlank()) {
                                         Spacer(modifier = Modifier.height(Spacing.xs))
                                         Surface(
@@ -752,13 +737,12 @@ fun AdminScreen(
 
                                     Spacer(modifier = Modifier.height(Spacing.sm))
 
-                                    // Ligne d'actions de modération et CRUD pour l'Admin
                                     Row(
                                         modifier = Modifier.fillMaxWidth(),
                                         horizontalArrangement = Arrangement.spacedBy(Spacing.xs),
                                         verticalAlignment = Alignment.CenterVertically
                                     ) {
-                                        // 1. Examiner (Modal complet avec galerie, propriétaire/agent, prix, description et localisation)
+
                                         OutlinedButton(
                                             onClick = { propertyToReview = item },
                                             shape = RoundedCornerShape(CornerRadius.md),
@@ -771,7 +755,6 @@ fun AdminScreen(
                                             Text(if (prop.status == PropertyStatus.PENDING) "Examiner" else "Détails", fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
                                         }
 
-                                        // 2. Bouton APPROUVER
                                         if (prop.status != PropertyStatus.PUBLISHED && !prop.isArchivedLifecycle) {
                                             Button(
                                                 onClick = { viewModel.updatePropertyStatus(prop.id, PropertyStatus.PUBLISHED) },
@@ -786,7 +769,6 @@ fun AdminScreen(
                                             }
                                         }
 
-                                        // 3. Bouton REFUSER (Ouvre dialogue avec champ obligatoire d'explication)
                                         if (prop.status != PropertyStatus.REJECTED && !prop.isArchivedLifecycle) {
                                             OutlinedButton(
                                                 onClick = { propertyToReject = prop },
@@ -802,7 +784,6 @@ fun AdminScreen(
                                             }
                                         }
 
-                                        // 4. Modifier
                                         IconButton(
                                             onClick = { viewModel.startEditingProperty(prop) },
                                             modifier = Modifier.size(ButtonHeight.compact).testTag("admin_edit_prop_${prop.id}")
@@ -810,7 +791,6 @@ fun AdminScreen(
                                             Icon(Icons.Default.Edit, contentDescription = "Modifier", tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(IconSize.sm))
                                         }
 
-                                        // 5. Supprimer (avec dialogue de confirmation)
                                         IconButton(
                                             onClick = { propertyToDelete = prop },
                                             modifier = Modifier.size(ButtonHeight.compact).testTag("admin_delete_prop_${prop.id}")
@@ -821,7 +801,6 @@ fun AdminScreen(
 
                                     Spacer(modifier = Modifier.height(Spacing.xs))
 
-                                    // Ligne d'actions cycle de vie (Vendu, Loué, Archiver, Réactiver, Historique)
                                     Row(
                                         modifier = Modifier.fillMaxWidth(),
                                         horizontalArrangement = Arrangement.spacedBy(Spacing.xs),
@@ -904,9 +883,6 @@ fun AdminScreen(
                 }
             }
 
-            // =========================================================================
-            // TAB 2 : GESTION DES UTILISATEURS (AUTORISATION, SUSPENSION, SUPPRESSION)
-            // =========================================================================
             2 -> {
                 val filteredUsers = remember(allUsers, userSearchQuery, userRoleFilter) {
                     allUsers.filter { u ->
@@ -934,7 +910,7 @@ fun AdminScreen(
                     verticalArrangement = Arrangement.spacedBy(Spacing.md),
                     modifier = Modifier.fillMaxSize().testTag("admin_users_list")
                 ) {
-                    // Champ de recherche utilisateurs
+
                     item {
                         OutlinedTextField(
                             value = userSearchQuery,
@@ -955,7 +931,6 @@ fun AdminScreen(
                         )
                     }
 
-                    // Filtres par rôle
                     item {
                         LazyRow(
                             horizontalArrangement = Arrangement.spacedBy(Spacing.xs),
@@ -1013,14 +988,11 @@ fun AdminScreen(
                 }
             }
 
-            // =========================================================================
-            // TAB 3 : GESTION DES DEMANDES ET DES VISITES
-            // =========================================================================
             3 -> {
                 Column(
                     modifier = Modifier.fillMaxSize().padding(Spacing.md)
                 ) {
-                    // Sous-onglets : Visites / Candidatures
+
                     TabRow(
                         selectedTabIndex = visitsSubTab,
                         containerColor = MaterialTheme.colorScheme.surface,
@@ -1042,7 +1014,7 @@ fun AdminScreen(
                     Spacer(modifier = Modifier.height(Spacing.sm))
 
                     if (visitsSubTab == 0) {
-                        // Filtres par statut de visite
+
                         LazyRow(
                             horizontalArrangement = Arrangement.spacedBy(Spacing.xs),
                             modifier = Modifier.fillMaxWidth().padding(bottom = Spacing.sm)
@@ -1147,7 +1119,7 @@ fun AdminScreen(
                                             }
 
                                             Spacer(modifier = Modifier.height(Spacing.xs))
-                                            // Actions Administrateur sur la visite
+
                                             Row(
                                                 modifier = Modifier.fillMaxWidth(),
                                                 horizontalArrangement = Arrangement.spacedBy(Spacing.xs)
@@ -1197,7 +1169,7 @@ fun AdminScreen(
                             }
                         }
                     } else {
-                        // Section Candidatures Location & Achat
+
                         LazyColumn(
                             verticalArrangement = Arrangement.spacedBy(Spacing.sm),
                             modifier = Modifier.fillMaxSize().testTag("admin_applications_list")
@@ -1256,9 +1228,6 @@ fun AdminScreen(
                 }
             }
 
-            // =========================================================================
-            // TAB 4 : SIGNALEMENTS
-            // =========================================================================
             4 -> {
                 if (allReports.isEmpty()) {
                     EmptyStateView(
@@ -1288,9 +1257,6 @@ fun AdminScreen(
                 }
             }
 
-            // =========================================================================
-            // TAB 5 : SÉCURITÉ & AUDIT (JOURNAUX D'ACCÈS, TENTATIVES BLOQUÉES & POLITIQUES RBAC)
-            // =========================================================================
             5 -> {
                 val displayedLogs = remember(securityAuditLogs, securityThreatFilterOnly) {
                     if (securityThreatFilterOnly) {
@@ -1309,7 +1275,7 @@ fun AdminScreen(
                     verticalArrangement = Arrangement.spacedBy(Spacing.md),
                     modifier = Modifier.fillMaxSize().testTag("admin_security_logs_list")
                 ) {
-                    // Carte de synthèse de la politique de sécurité
+
                     item {
                         Card(
                             shape = RoundedCornerShape(CornerRadius.lg),
@@ -1362,7 +1328,6 @@ fun AdminScreen(
 
                                 Spacer(modifier = Modifier.height(Spacing.md))
 
-                                // Badges des mécanismes actifs
                                 Row(
                                     modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
                                     horizontalArrangement = Arrangement.spacedBy(Spacing.xs)
@@ -1377,7 +1342,6 @@ fun AdminScreen(
                         }
                     }
 
-                    // Filtres d'audit
                     item {
                         Row(
                             modifier = Modifier.fillMaxWidth(),
@@ -1421,23 +1385,14 @@ fun AdminScreen(
                 }
             }
 
-            // =========================================================================
-            // TAB 6 : RÉFÉRENTIEL TERRITORIAL COMPLET DE MADAGASCAR (24 RÉGIONS / 120 DISTRICTS)
-            // =========================================================================
             6 -> {
                 AdminGeographyTab(viewModel = viewModel)
             }
 
-            // =========================================================================
-            // TAB 7 : VÉRIFICATION DES DOSSIERS JURIDIQUES IMMOBILIERS
-            // =========================================================================
             7 -> {
                 AdminLegalDossiersTab(viewModel = viewModel)
             }
 
-            // =========================================================================
-            // TAB 8 : RUBRIQUE ARCHIVES GLOBALES (VENDUS, LOUÉS, ARCHIVÉS MANUELLEMENT)
-            // =========================================================================
             8 -> {
                 ArchivesSection(
                     archivedProperties = archivedProperties,
@@ -1449,9 +1404,6 @@ fun AdminScreen(
                 )
             }
 
-            // =========================================================================
-            // TAB 9 : CONTRATS, ÉCHÉANCES MGA & VALIDATION DES PAIEMENTS
-            // =========================================================================
             9 -> {
                 val filteredSchedules = rentSchedules.filter { sched ->
                     when (scheduleFilter) {
@@ -1546,9 +1498,6 @@ fun AdminScreen(
                 }
             }
 
-            // =========================================================================
-            // TAB 10 : GESTION DES COMMISSIONS MGA & BARÈME ADMIN
-            // =========================================================================
             10 -> {
                 LazyColumn(
                     contentPadding = PaddingValues(Spacing.lg),
@@ -1595,7 +1544,6 @@ fun AdminScreen(
         }
     }
 
-    // Dialogue de confirmation de suppression d'annonce
     if (propertyToDelete != null) {
         AlertDialog(
             onDismissRequest = { propertyToDelete = null },
@@ -1623,7 +1571,6 @@ fun AdminScreen(
         )
     }
 
-    // Dialogue de confirmation de suppression d'utilisateur
     if (userToDelete != null) {
         AlertDialog(
             onDismissRequest = { userToDelete = null },
@@ -1651,7 +1598,6 @@ fun AdminScreen(
         )
     }
 
-    // Dialogue d'examen des pièces d'identité KYC (Admin — coffre privé)
     if (userToReview != null) {
         val targetUser = userToReview!!
         val userDocs = allIdentityDocuments.filter { it.userId == targetUser.id }
@@ -1679,7 +1625,6 @@ fun AdminScreen(
         )
     }
 
-    // Dialogue de refus obligatoire avec motif
     if (propertyToReject != null) {
         val prop = propertyToReject!!
         var rejectionReasonInput by remember { mutableStateOf("") }
@@ -1737,7 +1682,6 @@ fun AdminScreen(
                         modifier = Modifier.fillMaxWidth().testTag("admin_rejection_reason_input")
                     )
 
-                    // Motifs rapides prédéfinis
                     Text(text = "Motifs fréquents :", fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
                     Row(
                         horizontalArrangement = Arrangement.spacedBy(4.dp),
@@ -1795,7 +1739,6 @@ fun AdminScreen(
         )
     }
 
-    // Modal d'examen complet d'une annonce (Galerie photos, Description, Prix, Localisation, Déposant)
     if (propertyToReview != null) {
         val details = propertyToReview!!
         val prop = details.property
@@ -1846,7 +1789,7 @@ fun AdminScreen(
                         .verticalScroll(rememberScrollState()),
                     verticalArrangement = Arrangement.spacedBy(Spacing.md)
                 ) {
-                    // Galerie de photos
+
                     if (details.images.isNotEmpty()) {
                         Text(text = "Galerie photos (${details.images.size}) :", fontSize = 12.sp, fontWeight = FontWeight.Bold)
                         LazyRow(horizontalArrangement = Arrangement.spacedBy(Spacing.xs)) {
@@ -1864,7 +1807,6 @@ fun AdminScreen(
                         }
                     }
 
-                    // Caractéristiques clés
                     Card(
                         shape = RoundedCornerShape(CornerRadius.md),
                         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f))
@@ -1895,7 +1837,6 @@ fun AdminScreen(
                         }
                     }
 
-                    // Informations sur le déposant (Propriétaire ou Agent)
                     Card(
                         shape = RoundedCornerShape(CornerRadius.md),
                         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.35f))
@@ -1921,7 +1862,6 @@ fun AdminScreen(
                         }
                     }
 
-                    // Description complète
                     Text(text = "Description :", fontSize = 12.sp, fontWeight = FontWeight.Bold)
                     Text(
                         text = prop.description,
@@ -1930,7 +1870,6 @@ fun AdminScreen(
                         lineHeight = 16.sp
                     )
 
-                    // Motif de refus actuel si existant
                     if (!prop.rejectionReason.isNullOrBlank()) {
                         Surface(
                             shape = RoundedCornerShape(CornerRadius.sm),
@@ -2362,7 +2301,6 @@ private fun UserManagementCard(
                     Text(text = user.phone, fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
 
-                // Role Pill with Dropdown
                 Box {
                     Surface(
                         shape = RoundedCornerShape(CornerRadius.pill),
@@ -2401,7 +2339,6 @@ private fun UserManagementCard(
                 }
             }
 
-            // Statut de validation & Actions d'approbation ADMIN
             val isPendingApproval = user.accountStatus == AccountStatus.PENDING_APPROVAL
             if (isPendingApproval) {
                 Spacer(modifier = Modifier.height(Spacing.xs))
@@ -2439,7 +2376,7 @@ private fun UserManagementCard(
                     horizontalArrangement = Arrangement.End,
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    // Bouton Examen des pièces d'identité KYC (tous rôles sauf ADMIN)
+
                     if (user.role != UserRole.ADMIN) {
                         OutlinedButton(
                             onClick = onReviewDocuments,
@@ -2651,4 +2588,3 @@ private fun SecurityLogCard(log: SecurityAuditLog) {
         }
     }
 }
-

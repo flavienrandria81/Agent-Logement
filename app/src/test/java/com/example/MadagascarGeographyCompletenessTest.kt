@@ -23,14 +23,6 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.io.File
 
-/**
- * Vérification complète du référentiel géographique national de Madagascar :
- * - 6 provinces, 24 régions administratives, 120 districts
- * - Aucun district sans commune, aucune région sans district
- * - Import idempotent sans doublons
- * - Synchronisation API https://localization.digital.gov.mg/swaggers
- * - Recherche et autocomplétion multi-régions + association aux annonces
- */
 class MadagascarGeographyCompletenessTest {
 
     private fun loadAssetJson(): String {
@@ -48,7 +40,6 @@ class MadagascarGeographyCompletenessTest {
         val geoDao = InMemoryGeoDao()
         val json = loadAssetJson()
 
-        // 1. Premier import complet
         val firstSummary = MadagascarLocalizationImporter.importFromJson(
             jsonText = json,
             geoDao = geoDao,
@@ -56,14 +47,11 @@ class MadagascarGeographyCompletenessTest {
         )
         val stats = MadagascarLocalizationImporter.computeCoverageStats(geoDao)
 
-        // Vérifier les 24 régions et 6 provinces
         assertEquals("Madagascar doit compter 24 régions administratives", 24, stats.regionsCount)
         assertEquals("Toutes les 6 provinces doivent être couvertes", 6, stats.coveredProvincesCount)
 
-        // Vérifier les 120 districts
         assertEquals("Madagascar doit compter 120 districts", 120, stats.districtsCount)
 
-        // Vérifier l'absence de trous hiérarchiques
         assertTrue(
             "Aucune région ne doit être sans district : ${stats.regionsWithoutDistricts}",
             stats.regionsWithoutDistricts.isEmpty()
@@ -73,12 +61,10 @@ class MadagascarGeographyCompletenessTest {
             stats.districtsWithoutCommunes.isEmpty()
         )
 
-        // Vérifier la richesse des communes, fokontany et quartiers au-delà d'Antananarivo
         assertTrue("Doit contenir au moins 150 communes réelles (actuel=${stats.communesCount})", stats.communesCount >= 150)
         assertTrue("Doit contenir au moins 180 fokontany réels (actuel=${stats.fokontanyCount})", stats.fokontanyCount >= 180)
         assertTrue("Doit contenir des quartiers répertoriés (actuel=${stats.quartiersCount})", stats.quartiersCount >= 50)
 
-        // Vérifier les 24 régions nommément (dont Vatovavy, Fitovinany et Ambatosoa)
         val regionNames = geoDao.getAllRegionsSync().map { it.name }.toSet()
         listOf(
             "Analamanga", "Bongolava", "Itasy", "Vakinankaratra",
@@ -91,7 +77,6 @@ class MadagascarGeographyCompletenessTest {
             assertTrue("Région manquante : $expectedRegion", regionNames.contains(expectedRegion))
         }
 
-        // Vérifier l'idempotence (zéro doublon lors d'une réimportation)
         val secondSummary = MadagascarLocalizationImporter.importFromJson(
             jsonText = json,
             geoDao = geoDao,
@@ -114,7 +99,6 @@ class MadagascarGeographyCompletenessTest {
         MadagascarLocalizationImporter.importFromJson(loadAssetJson(), geoDao)
         val flatRows = geoDao.getAllFlatGeoLocationsSync()
 
-        // Simuler des annonces publiées dans différentes régions de Madagascar
         val publishedPropertyHierarchy = listOf(
             LocationHierarchyItem(
                 commune = "Antananarivo Renivohitra",
@@ -163,7 +147,6 @@ class MadagascarGeographyCompletenessTest {
             propertyHierarchy = publishedPropertyHierarchy
         )
 
-        // 1. Clic champ vide : suggestions immédiates incluant les 3 niveaux
         val emptySuggestions = LocationSuggestionEngine.buildSuggestions(
             hierarchyItems = mergedHierarchy,
             query = "",
@@ -175,12 +158,10 @@ class MadagascarGeographyCompletenessTest {
         val top6Levels = emptySuggestions.take(6).map { it.level }.toSet()
         assertEquals(setOf(LocationLevel.COMMUNE, LocationLevel.FOKONTANY, LocationLevel.QUARTIER), top6Levels)
 
-        // 2. Recherche hors Antananarivo : Sambava (Sava)
         val sambavaResults = LocationSuggestionEngine.buildSuggestions(mergedHierarchy, "Sambava", null, null, null)
         assertTrue(sambavaResults.any { it.level == LocationLevel.COMMUNE && it.value == "Sambava" && it.region == "Sava" && it.propertyCount >= 1 })
         assertTrue(sambavaResults.any { it.level == LocationLevel.FOKONTANY && it.value == "Sambava Centre" })
 
-        // 3. Recherche par nom de région (Vatovavy, Ambatosoa) et communes côtières/rurales
         val manakaraResults = LocationSuggestionEngine.buildSuggestions(mergedHierarchy, "Manakara", null, null, null)
         assertTrue(manakaraResults.any { it.level == LocationLevel.COMMUNE && it.value == "Manakara" && it.region == "Fitovinany" })
 
@@ -192,12 +173,10 @@ class MadagascarGeographyCompletenessTest {
         val fortDauphinResults = LocationSuggestionEngine.buildSuggestions(mergedHierarchy, "Fort-Dauphin", null, null, null)
         assertTrue(fortDauphinResults.any { it.level == LocationLevel.COMMUNE && it.value == "Taolagnaro (Fort-Dauphin)" && it.region == "Anosy" })
 
-        // 4. Cascade Commune -> Fokontany hors Antananarivo (Toliara I)
         val toliaraFokontany = LocationSuggestionEngine.buildSuggestions(mergedHierarchy, "", "Toliara I", null, null)
         assertTrue(toliaraFokontany.isNotEmpty())
         assertTrue(toliaraFokontany.all { it.level == LocationLevel.FOKONTANY && it.commune == "Toliara I" })
 
-        // 5. Résolution des coordonnées GPS réelles hors Antananarivo
         val (sambavaLat, sambavaLng) = LocationSuggestionEngine.resolveCoordinatesForLocation(mergedHierarchy, "Sambava")
         assertTrue("Sambava latitude doit être au nord (-14.x), reçu $sambavaLat", sambavaLat > -15.5 && sambavaLat < -13.0)
         assertTrue("Sambava longitude doit être ~50.x, reçu $sambavaLng", sambavaLng > 49.0)
@@ -256,17 +235,15 @@ class MadagascarGeographyCompletenessTest {
         val syncResult = apiService.syncWithRoom(geoDao)
         assertTrue(syncResult.success)
         assertEquals("https://localization.digital.gov.mg/api/v2/regions", syncResult.endpointUsed)
-        // Sambava & Analamanga existaient déjà -> ne sont pas dupliqués ; Bemanevika + Bemanevika Centre sont ajoutés !
+
         assertEquals(initialDistricts, geoDao.countDistrictsSync())
         assertEquals(initialCommunes + 1, geoDao.countCommunesSync())
         assertNotNull(geoDao.findCommuneByName("Bemanevika"))
 
-        // Deuxième synchronisation identique : +0 ajout
         val secondSync = apiService.syncWithRoom(geoDao)
         assertTrue(secondSync.success)
         assertEquals(0, secondSync.insertedCount)
 
-        // Mode hors-ligne : échec propre sans écraser les données locales
         val offlineApi = LocalizationApiService(
             httpFetcher = { LocalizationApiService.HttpFetchResponse(-1, "", "Network unreachable") }
         )

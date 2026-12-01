@@ -33,9 +33,6 @@ import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
-/**
- * États d'authentification stricts pour l'espace administrateur.
- */
 sealed class AdminAuthState {
     object Idle : AdminAuthState()
     object Loading : AdminAuthState()
@@ -44,20 +41,12 @@ sealed class AdminAuthState {
     data class Error(val message: String) : AdminAuthState()
 }
 
-/**
- * État de protection et de contrôle d'accès aux routes du dashboard.
- */
 sealed class AdminRouteAccessState {
     object Verifying : AdminRouteAccessState()
     data class Granted(val adminUser: User) : AdminRouteAccessState()
     data class Denied(val reason: String) : AdminRouteAccessState()
 }
 
-/**
- * AdminViewModel dédié à la gestion sécurisée de l'authentification et des autorisations administratives.
- * Toutes les vérifications de rôle sont effectuées directement via la base de données Room (SQLite).
- * Protège hermétiquement l'accès au Dashboard et à toutes ses futures sous-routes.
- */
 @OptIn(ExperimentalCoroutinesApi::class)
 class AdminViewModel(application: Application) : AndroidViewModel(application) {
 
@@ -66,30 +55,24 @@ class AdminViewModel(application: Application) : AndroidViewModel(application) {
     private val repository = RealEstateRepository(application)
     private val authRepository = AuthRepository(application)
 
-    // État d'authentification administrateur
     private val _adminAuthState = MutableStateFlow<AdminAuthState>(AdminAuthState.Idle)
     val adminAuthState: StateFlow<AdminAuthState> = _adminAuthState.asStateFlow()
 
-    // Identifiant de l'administrateur actif
     private val _currentAdminId = MutableStateFlow<Long?>(null)
     val currentAdminId: StateFlow<Long?> = _currentAdminId.asStateFlow()
 
-    // Utilisateur administrateur réactif observé directement depuis la base Room
     val currentAdminUser: StateFlow<User?> = _currentAdminId
         .flatMapLatest { id ->
             if (id != null) userDao.getUserById(id) else flowOf(null)
         }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), null)
 
-    // Autorisation en temps réel dérivée directement de Room :
-    // Si le rôle de l'utilisateur change ou si son compte est suspendu en base, l'accès est instantanément révoqué !
     val isAdminAuthorized: StateFlow<Boolean> = _currentAdminId
         .flatMapLatest { id ->
             if (id != null) userDao.observeIsUserActiveAdmin(id) else flowOf(false)
         }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), false)
 
-    // Message de notification ou d'erreur
     private val _adminUiMessage = MutableStateFlow<String?>(null)
     val adminUiMessage: StateFlow<String?> = _adminUiMessage.asStateFlow()
 
@@ -98,19 +81,16 @@ class AdminViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     init {
-        // Vérification de la session existante au démarrage via la base Room
+
         verifyAdminSessionFromStorage()
     }
 
-    /**
-     * Vérifie la session active en validant le rôle ADMIN directement dans la base Room.
-     */
     fun verifyAdminSessionFromStorage() {
         viewModelScope.launch {
             _adminAuthState.value = AdminAuthState.Loading
             val sessionUser = authRepository.getCurrentUser()
             if (sessionUser != null) {
-                // Vérification stricte en base Room
+
                 val isDbAdmin = withContext(Dispatchers.IO) {
                     userDao.isUserActiveAdmin(sessionUser.id)
                 }
@@ -134,11 +114,6 @@ class AdminViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
-    /**
-     * Authentification sécurisée de l'administrateur avec vérification du rôle dans la base Room.
-     * Si les identifiants correspondent à un compte d'un autre rôle (USER, OWNER, AGENT),
-     * l'accès est formellement refusé et la session immédiatement purgée.
-     */
     fun loginAsAdmin(
         email: String,
         password: String,
@@ -156,7 +131,6 @@ class AdminViewModel(application: Application) : AndroidViewModel(application) {
         viewModelScope.launch {
             _adminAuthState.value = AdminAuthState.Loading
 
-            // 1. Recherche de l'utilisateur directement dans la base de données Room
             val dbUser = withContext(Dispatchers.IO) {
                 userDao.getUserByEmail(cleanEmail)
             }
@@ -182,7 +156,6 @@ class AdminViewModel(application: Application) : AndroidViewModel(application) {
                 return@launch
             }
 
-            // 2. Vérification du mot de passe haché
             val inputHash = JwtManager.hashPassword(password)
             if (dbUser.passwordHash != inputHash) {
                 withContext(Dispatchers.IO) {
@@ -205,7 +178,6 @@ class AdminViewModel(application: Application) : AndroidViewModel(application) {
                 return@launch
             }
 
-            // 3. Vérification STRICTE du rôle ADMIN via la base Room
             if (dbUser.role != UserRole.ADMIN) {
                 withContext(Dispatchers.IO) {
                     database.securityDao().insertLog(
@@ -221,7 +193,7 @@ class AdminViewModel(application: Application) : AndroidViewModel(application) {
                         )
                     )
                 }
-                // Déconnexion et rejet immédiat
+
                 authRepository.logout()
                 _currentAdminId.value = null
 
@@ -231,7 +203,6 @@ class AdminViewModel(application: Application) : AndroidViewModel(application) {
                 return@launch
             }
 
-            // 4. Vérification du statut actif et non suspendu
             if (dbUser.isSuspended || dbUser.accountStatus == AccountStatus.REJECTED) {
                 authRepository.logout()
                 _currentAdminId.value = null
@@ -241,7 +212,6 @@ class AdminViewModel(application: Application) : AndroidViewModel(application) {
                 return@launch
             }
 
-            // 5. Authentification réussie : enregistrement des jetons et mise à jour de l'état
             val tokens = JwtManager.generateTokens(dbUser)
             authRepository.login(LoginRequest(email = cleanEmail, password = password))
 
@@ -252,9 +222,6 @@ class AdminViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
-    /**
-     * Déconnexion sécurisée de l'administrateur et purge complète de la session.
-     */
     fun logoutAdmin(onComplete: () -> Unit = {}) {
         viewModelScope.launch {
             authRepository.logout()
@@ -265,18 +232,11 @@ class AdminViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
-    /**
-     * Révocation immédiate des privilèges d'accès.
-     */
     private fun revokeAdminAccess(reason: String) {
         _currentAdminId.value = null
         _adminAuthState.value = AdminAuthState.AccessDenied(reason)
     }
 
-    /**
-     * Fonction de garde pour protéger les futures routes ou sous-pages du dashboard.
-     * Vérifie de manière synchrone et asynchrone la présence du rôle ADMIN en base Room.
-     */
     suspend fun verifyRouteAccess(userId: Long? = _currentAdminId.value): AdminRouteAccessState = withContext(Dispatchers.IO) {
         if (userId == null) {
             return@withContext AdminRouteAccessState.Denied("Aucune session administrateur active.")
@@ -293,10 +253,6 @@ class AdminViewModel(application: Application) : AndroidViewModel(application) {
         }
         return@withContext AdminRouteAccessState.Granted(user)
     }
-
-    // ==========================================
-    // DONNÉES ET OPÉRATIONS DU DASHBOARD ADMIN
-    // ==========================================
 
     val allProperties: StateFlow<List<PropertyWithDetails>> = repository.getAllPropertiesWithDetails()
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
@@ -319,7 +275,6 @@ class AdminViewModel(application: Application) : AndroidViewModel(application) {
     val allMessages: StateFlow<List<Message>> = repository.getAllMessages()
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
 
-    // Statistiques en temps réel calculées sur la base Room
     val adminStats: StateFlow<AdminStats> = combine(
         allProperties,
         allUsers,
@@ -382,7 +337,6 @@ class AdminViewModel(application: Application) : AndroidViewModel(application) {
         )
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), AdminStats())
 
-    // Opérations administratives protégées par contrôle en base Room
     fun approveProperty(propertyId: Long) {
         val adminId = _currentAdminId.value ?: return
         viewModelScope.launch {

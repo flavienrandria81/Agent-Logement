@@ -6,10 +6,6 @@ import androidx.room.Index
 import androidx.room.PrimaryKey
 import com.example.util.CurrencyFormatter
 
-// =========================================================================
-// 1. HISTORIQUE IMMUABLE DES CONTRATS
-// =========================================================================
-
 @Entity(
     tableName = "contract_events",
     indices = [
@@ -34,16 +30,12 @@ data class ContractEvent(
     val actorUserId: Long,
     val actorName: String,
     val actorRole: String,
-    val eventType: String, // CREATED, STATUS_CHANGED, CLIENT_CONFIRMED, SCHEDULE_GENERATED
+    val eventType: String,
     val previousStatus: String = "",
     val newStatus: String = "",
     val description: String,
     val timestamp: Long = System.currentTimeMillis()
 )
-
-// =========================================================================
-// 2. PAIEMENTS, LOYERS & QUITTANCES EN ARIARY (MGA)
-// =========================================================================
 
 enum class PaymentMethod(val label: String) {
     MVOLA("MVola (Telma)"),
@@ -97,7 +89,7 @@ data class RentSchedule(
     val ownerId: Long,
     val agentId: Long? = null,
     val installmentNumber: Int,
-    val periodLabel: String, // ex: "Loyer Décembre 2026" ou "Acompte / Solde Vente"
+    val periodLabel: String,
     val dueDateMillis: Long,
     val dueDateLabel: String,
     val amountMga: Double,
@@ -170,7 +162,7 @@ data class PaymentTransaction(
 data class PaymentReceipt(
     @PrimaryKey(autoGenerate = true)
     val id: Long = 0,
-    val receiptNumber: String, // ex: "QUITT-MDG-2026-0001"
+    val receiptNumber: String,
     val transactionId: Long,
     val scheduleId: Long,
     val contractId: Long,
@@ -205,7 +197,7 @@ data class FinancialAuditLog(
     val transactionId: Long? = null,
     val actorUserId: Long,
     val actorRole: String,
-    val action: String, // SCHEDULE_CREATED, PAYMENT_SUBMITTED, PAYMENT_CONFIRMED, PAYMENT_REJECTED, RECEIPT_ISSUED
+    val action: String,
     val details: String,
     val amountMga: Double = 0.0,
     val timestamp: Long = System.currentTimeMillis()
@@ -218,10 +210,6 @@ data class RentScheduleWithContext(
     val latestTransaction: PaymentTransaction?,
     val receipt: PaymentReceipt?
 )
-
-// =========================================================================
-// 6. VÉRIFICATION DES IDENTITÉS (KYC PRIVÉ TOUS RÔLES)
-// =========================================================================
 
 enum class IdentityDocType(val label: String) {
     CIN("Carte d'Identité Nationale (CIN)"),
@@ -260,7 +248,7 @@ data class IdentityDocument(
     val documentNumber: String,
     val professionalReference: String = "",
     val originalFileName: String,
-    val storedFilePath: String, // Chemin strictement confiné dans filesDir/private_identity_docs
+    val storedFilePath: String,
     val mimeType: String,
     val fileSizeBytes: Long,
     val sha256Checksum: String,
@@ -286,16 +274,12 @@ data class IdentityReviewLog(
     val targetUserId: Long,
     val actorUserId: Long,
     val actorRole: String,
-    val action: String, // SUBMITTED, APPROVED, REJECTED
+    val action: String,
     val previousStatus: String,
     val newStatus: String,
     val notes: String = "",
     val timestamp: Long = System.currentTimeMillis()
 )
-
-// =========================================================================
-// 7. GESTION DES COMMISSIONS EN ARIARY (MGA)
-// =========================================================================
 
 enum class CommissionStatus(val label: String) {
     CALCULATED("Calculée"),

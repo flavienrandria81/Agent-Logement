@@ -79,10 +79,6 @@ import com.example.ui.theme.Elevation
 import com.example.ui.theme.IconSize
 import com.example.ui.theme.Spacing
 
-/**
- * Barre de recherche géographique avancée à 3 niveaux (Commune -> Fokontany -> Quartier)
- * avec autocomplétion dynamique alimentée en temps réel depuis la base de données Room.
- */
 @Composable
 fun LocationAutocompleteSearchBar(
     query: String,
@@ -107,8 +103,6 @@ fun LocationAutocompleteSearchBar(
     var activeLevelFilter by remember { mutableStateOf<LocationLevel?>(null) }
     val searchInteractionSource = remember { MutableInteractionSource() }
 
-    // Ouvrir immédiatement la liste de suggestions dès qu'on clique/tape sur la barre,
-    // même si le champ est vide ou déjà focalisé.
     LaunchedEffect(searchInteractionSource) {
         searchInteractionSource.interactions.collect { interaction ->
             if (interaction is PressInteraction.Release) {
@@ -141,7 +135,7 @@ fun LocationAutocompleteSearchBar(
             .fillMaxWidth()
             .testTag("location_autocomplete_container")
     ) {
-        // Champ de saisie principal
+
         OutlinedTextField(
             value = query,
             onValueChange = { newValue ->
@@ -243,7 +237,6 @@ fun LocationAutocompleteSearchBar(
                 .testTag(searchFieldTestTag)
         )
 
-        // Fil d'Ariane interactif à 3 niveaux : Commune -> Fokontany -> Quartier
         AnimatedVisibility(
             visible = hasAnyLocation,
             enter = fadeIn() + expandVertically(),
@@ -335,7 +328,6 @@ fun LocationAutocompleteSearchBar(
             }
         }
 
-        // Liste déroulante d'autocomplétion directement sous la barre de recherche
         AnimatedVisibility(
             visible = isDropdownVisible,
             enter = fadeIn() + expandVertically(),
@@ -352,7 +344,7 @@ fun LocationAutocompleteSearchBar(
                     .testTag("location_autocomplete_dropdown")
             ) {
                 Column(modifier = Modifier.fillMaxWidth()) {
-                    // En-tête contextuel du menu déroulant
+
                     val headerTitle = when {
                         query.isNotBlank() -> "Suggestions pour « ${query.trim()} »"
                         !selectedCommune.isNullOrBlank() && !selectedFokontany.isNullOrBlank() ->
@@ -416,7 +408,6 @@ fun LocationAutocompleteSearchBar(
                         }
                     }
 
-                    // Filtres rapides par niveau lorsque plusieurs niveaux sont proposés
                     val availableLevels = remember(suggestions) {
                         suggestions.map { it.level }.distinct()
                     }
@@ -508,8 +499,7 @@ fun LocationAutocompleteSearchBar(
                                     onClick = {
                                         activeLevelFilter = null
                                         onSelectSuggestion(suggestion)
-                                        // Garder la liste déroulante ouverte pour enchaîner Commune -> Fokontany -> Quartier,
-                                        // puis fermer automatiquement dès qu'un Quartier final est sélectionné.
+
                                         if (suggestion.level == LocationLevel.QUARTIER) {
                                             isDropdownVisible = false
                                             focusManager.clearFocus()

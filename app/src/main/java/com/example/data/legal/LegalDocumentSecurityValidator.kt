@@ -36,16 +36,8 @@ data class ValidatedLegalFile(
 
 class LegalFileValidationException(message: String) : IllegalArgumentException(message)
 
-/**
- * Validateur strict de fichiers juridiques :
- * - Vérifie la taille (non vide, <= 15 Mo)
- * - Vérifie l'extension (pdf, jpg, jpeg, png)
- * - Vérifie le type MIME déclaré
- * - Inspecte les signatures magiques réelles du fichier (PDF, JPEG, PNG)
- * - Empêche toute traversée de répertoire dans le stockage privé interne
- */
 object LegalDocumentSecurityValidator {
-    const val MAX_DOCUMENT_SIZE_BYTES: Long = 15L * 1024L * 1024L // 15 Mo
+    const val MAX_DOCUMENT_SIZE_BYTES: Long = 15L * 1024L * 1024L
     const val PRIVATE_DOCS_DIR_NAME: String = "private_legal_docs"
 
     val ALLOWED_MIME_TYPES: Set<String> = setOf(
@@ -57,7 +49,7 @@ object LegalDocumentSecurityValidator {
 
     val ALLOWED_EXTENSIONS: Set<String> = setOf("pdf", "jpg", "jpeg", "png")
 
-    private val PDF_MAGIC = byteArrayOf(0x25, 0x50, 0x44, 0x46, 0x2D) // %PDF-
+    private val PDF_MAGIC = byteArrayOf(0x25, 0x50, 0x44, 0x46, 0x2D)
     private val JPEG_MAGIC = byteArrayOf(0xFF.toByte(), 0xD8.toByte(), 0xFF.toByte())
     private val PNG_MAGIC = byteArrayOf(
         0x89.toByte(), 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A
@@ -165,9 +157,6 @@ object LegalDocumentSecurityValidator {
         return digest.joinToString("") { "%02x".format(it) }
     }
 
-    /**
-     * Garantit que tout chemin écrit ou lu reste strictement confiné dans le répertoire privé interne de l'application.
-     */
     fun resolveConfinedPropertyFile(
         privateRootDir: File,
         propertyId: Long,
@@ -188,9 +177,6 @@ object LegalDocumentSecurityValidator {
         return target
     }
 
-    /**
-     * Vérifie qu'un chemin stocké correspond exclusivement au coffre privé interne et jamais à une URL publique.
-     */
     fun isConfinedPrivatePath(privateRootDir: File, candidatePath: String): Boolean {
         val trimmed = candidatePath.trim()
         if (trimmed.isBlank()) return false

@@ -69,7 +69,6 @@ interface UserDao {
     @Query("DELETE FROM users WHERE id = :id")
     suspend fun deleteUserById(id: Long)
 
-    // Agencies
     @Query("SELECT * FROM agencies WHERE id = :id LIMIT 1")
     fun getAgencyById(id: Long): Flow<Agency?>
 

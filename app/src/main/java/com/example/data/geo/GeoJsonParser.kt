@@ -1,9 +1,5 @@
 package com.example.data.geo
 
-/**
- * Parseur JSON pur Kotlin sans dépendance externe ni API framework `org.json`.
- * Garantit un fonctionnement identique sur Android et dans les tests unitaires JVM.
- */
 internal class GeoJsonParser(private val src: String) {
     private var pos = 0
 

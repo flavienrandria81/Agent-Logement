@@ -75,9 +75,6 @@ fun madaChipBorder(selected: Boolean): BorderStroke? = if (selected) {
     BorderStroke(BorderWidth.hairline, MaterialTheme.colorScheme.outline.copy(alpha = 0.22f))
 }
 
-/**
- * Pastille de statut générique avec coins arrondis et bordure douce.
- */
 @Composable
 fun StatusPill(
     text: String,
@@ -101,9 +98,6 @@ fun StatusPill(
     }
 }
 
-/**
- * Pastille standardisée pour les statuts de biens immobiliers (Disponible, Vendu, Loué, En attente...).
- */
 @Composable
 fun MadaStatusBadge(
     status: PropertyStatus,
@@ -137,9 +131,6 @@ fun MadaStatusBadge(
     }
 }
 
-/**
- * Pastille standardisée pour le mode de transaction (VENTE vs LOCATION).
- */
 @Composable
 fun MadaTransactionBadge(
     transactionType: TransactionType,
@@ -163,9 +154,6 @@ fun MadaTransactionBadge(
     }
 }
 
-/**
- * Affichage soigné du prix d'une annonce immobilière en Ariary (Ar).
- */
 @Composable
 fun MadaPriceTag(
     formattedPrice: String,
@@ -198,9 +186,6 @@ fun MadaPriceTag(
     }
 }
 
-/**
- * Avatar circulaire avec badge vérifié optionnel.
- */
 @Composable
 fun AvatarWithBadge(
     photoUrl: String?,
@@ -258,9 +243,6 @@ fun AvatarWithBadge(
     }
 }
 
-/**
- * En-tête de section avec titre, sous-titre et action optionnelle.
- */
 @Composable
 fun SectionHeader(
     title: String,
@@ -310,9 +292,6 @@ fun SectionHeader(
     }
 }
 
-/**
- * État vide illustré moderne et accueillant.
- */
 @Composable
 fun EmptyStateView(
     icon: ImageVector,
@@ -389,9 +368,6 @@ fun EmptyStateView(
     }
 }
 
-/**
- * Carte de métrique KPI pour les tableaux de bord (Propriétaire, Agent, Admin).
- */
 @Composable
 fun MadaMetricCard(
     title: String,

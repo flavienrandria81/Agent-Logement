@@ -151,7 +151,6 @@ fun PublishScreen(
     var showDeleteConfirmationDialog by remember { mutableStateOf(false) }
     var isSaving by remember { mutableStateOf(false) }
 
-    // Native Android Photo Picker launcher
     val photoPickerLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.PickMultipleVisualMedia(maxItems = 10)
     ) { uris ->
@@ -165,7 +164,6 @@ fun PublishScreen(
     var pendingCameraPhotoFile by remember { mutableStateOf<File?>(null) }
     var cameraPermissionDeniedMessage by remember { mutableStateOf<String?>(null) }
 
-    // Launcher appareil photo pour capture directe en haute résolution
     val takePictureLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.TakePicture()
     ) { success ->
@@ -201,7 +199,6 @@ fun PublishScreen(
         }
     }
 
-    // Gestionnaire de demande de permission d'accès à l'appareil photo
     val cameraPermissionLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.RequestPermission()
     ) { isGranted ->
@@ -213,7 +210,6 @@ fun PublishScreen(
         }
     }
 
-    // When editingProperty changes, populate fields & load existing images
     LaunchedEffect(editingProperty, editingPropertyImages) {
         editingProperty?.let { p ->
             title = p.title
@@ -243,7 +239,6 @@ fun PublishScreen(
         }
     }
 
-    // Protection compte en attente de validation ADMIN
     val isPendingAccount = currentUser != null && !currentUser!!.isApproved && (currentUser!!.role == UserRole.OWNER || currentUser!!.role == UserRole.AGENT)
     if (isPendingAccount) {
         Column(
@@ -293,7 +288,6 @@ fun PublishScreen(
         return
     }
 
-    // Role check: If USER, inform that publishing is reserved for OWNER and AGENT
     if (currentUser?.role == UserRole.USER) {
         Column(
             modifier = modifier
@@ -372,7 +366,7 @@ fun PublishScreen(
             .testTag("publish_screen_scroll"),
         verticalArrangement = Arrangement.spacedBy(Spacing.lg)
     ) {
-        // Page Header
+
         Column {
             Row(
                 modifier = Modifier.fillMaxWidth(),
@@ -470,7 +464,6 @@ fun PublishScreen(
             }
         }
 
-        // Section 1: Transaction & General Info
         FormSectionCard(title = "Type d'offre et catégorie") {
             Text(text = "Projet immobilier :", fontWeight = FontWeight.SemiBold, fontSize = 13.sp)
             Spacer(modifier = Modifier.height(Spacing.xs))
@@ -513,7 +506,6 @@ fun PublishScreen(
             }
         }
 
-        // Section 2: Details & Pricing
         FormSectionCard(title = "Titre & Description") {
             OutlinedTextField(
                 value = title,
@@ -570,7 +562,6 @@ fun PublishScreen(
             }
         }
 
-        // Section 3: Localization complète (Région -> District -> Commune -> Fokontany -> Quartier + Adresse)
         FormSectionCard(title = "Localisation à Madagascar (Région, District, Commune, Fokontany)") {
             val regionSuggestions = remember(allLocationHierarchyItems, selectedRegion) {
                 LocationSuggestionEngine.getRegions(allLocationHierarchyItems)
@@ -799,7 +790,6 @@ fun PublishScreen(
             )
         }
 
-        // Section 4: Specifications
         FormSectionCard(title = if (selectedType == PropertyType.LAND) "Caractéristiques du terrain" else "Caractéristiques") {
             if (selectedType == PropertyType.LAND) {
                 Row(
@@ -877,7 +867,6 @@ fun PublishScreen(
             }
         }
 
-        // Section 5: Photos & Upload
         FormSectionCard(title = "Photographies du bien") {
             Column(verticalArrangement = Arrangement.spacedBy(Spacing.sm)) {
                 Text(
@@ -886,7 +875,6 @@ fun PublishScreen(
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
 
-                // Actions d'ajout de photos : Galerie, Appareil photo et URL
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.spacedBy(Spacing.xs),
@@ -1055,7 +1043,6 @@ fun PublishScreen(
                     }
                 }
 
-                // Aperçu des photos sélectionnées avec choix de l'image de couverture
                 if (selectedImages.isNotEmpty()) {
                     Text(
                         text = "Photos sélectionnées (${selectedImages.size}) • Cliquez sur ★ pour définir la photo principale :",
@@ -1102,7 +1089,6 @@ fun PublishScreen(
                                             modifier = Modifier.fillMaxSize()
                                         )
 
-                                        // Badge principale
                                         if (isPrimary) {
                                             Surface(
                                                 color = DesignColors.Secondary,
@@ -1120,7 +1106,6 @@ fun PublishScreen(
                                             }
                                         }
 
-                                        // Indicateur photo prise par l'appareil photo
                                         if (url.contains("prop_camera_")) {
                                             Surface(
                                                 color = Color.Black.copy(alpha = 0.65f),
@@ -1138,7 +1123,6 @@ fun PublishScreen(
                                             }
                                         }
 
-                                        // Bouton Supprimer
                                         IconButton(
                                             onClick = {
                                                 if (selectedImages.size > 1) {
@@ -1161,7 +1145,6 @@ fun PublishScreen(
                                         }
                                     }
 
-                                    // Bouton Définir comme principale
                                     Box(
                                         modifier = Modifier
                                             .fillMaxWidth()
@@ -1184,7 +1167,6 @@ fun PublishScreen(
                     }
                 }
 
-                // Presets d'architecture disponibles pour un ajout rapide
                 Spacer(modifier = Modifier.height(Spacing.xs))
                 Text(text = "Ou ajoutez des visuels architecturaux certifiés :", fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 LazyRow(horizontalArrangement = Arrangement.spacedBy(Spacing.xs)) {
@@ -1230,7 +1212,6 @@ fun PublishScreen(
             }
         }
 
-        // Submission Actions Bar
         if (editingProperty != null) {
             Column(
                 modifier = Modifier.fillMaxWidth(),
@@ -1471,7 +1452,6 @@ fun PublishScreen(
         Spacer(modifier = Modifier.height(Spacing.xxl))
     }
 
-    // Dialogue de confirmation de suppression d'une annonce
     if (showDeleteConfirmationDialog && editingProperty != null) {
         val propToDelete = editingProperty!!
         androidx.compose.material3.AlertDialog(

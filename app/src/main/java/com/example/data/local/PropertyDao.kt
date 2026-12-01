@@ -70,7 +70,6 @@ interface PropertyDao {
     @Query("DELETE FROM properties WHERE id = :id")
     suspend fun deleteProperty(id: Long)
 
-    // Images
     @Query("SELECT * FROM property_images ORDER BY displayOrder ASC")
     fun getAllPropertyImages(): Flow<List<PropertyImage>>
 
@@ -112,9 +111,8 @@ interface PropertyDao {
         }
     }
 
-    // Filter Query
     @Query("""
-        SELECT * FROM properties 
+        SELECT * FROM properties
         WHERE (
             (:status IS NOT NULL AND status = :status)
             OR (:status IS NULL AND :isHistory = 1 AND status IN ('SOLD', 'RENTED'))
@@ -122,31 +120,31 @@ interface PropertyDao {
             OR (:status IS NULL AND :isHistory = 0 AND :allowAnyStatus = 0 AND status = 'PUBLISHED')
         )
         AND (
-            :city IS NULL 
-            OR city LIKE '%' || :city || '%' 
+            :city IS NULL
+            OR city LIKE '%' || :city || '%'
             OR region LIKE '%' || :city || '%'
             OR adminDistrict LIKE '%' || :city || '%'
             OR commune LIKE '%' || :city || '%'
             OR fokontany LIKE '%' || :city || '%'
             OR quartier LIKE '%' || :city || '%'
-            OR district LIKE '%' || :city || '%' 
-            OR address LIKE '%' || :city || '%' 
-            OR title LIKE '%' || :city || '%' 
+            OR district LIKE '%' || :city || '%'
+            OR address LIKE '%' || :city || '%'
+            OR title LIKE '%' || :city || '%'
             OR description LIKE '%' || :city || '%'
         )
         AND (:commune IS NULL OR LOWER(CASE WHEN commune != '' THEN commune ELSE city END) = LOWER(:commune))
         AND (:fokontany IS NULL OR LOWER(CASE WHEN fokontany != '' THEN fokontany ELSE district END) = LOWER(:fokontany))
         AND (:quartier IS NULL OR LOWER(CASE WHEN quartier != '' THEN quartier ELSE address END) = LOWER(:quartier))
         AND (
-            :category IS NULL 
+            :category IS NULL
             OR (:category = 'HOUSES' AND propertyType IN ('HOUSE', 'VILLA'))
             OR (:category = 'APARTMENTS' AND propertyType IN ('APARTMENT', 'STUDIO'))
             OR (:category = 'LANDS' AND propertyType = 'LAND')
             OR (:category = 'COMMERCIAL' AND propertyType = 'COMMERCIAL')
         )
-        AND (:type IS NULL 
-             OR propertyType = :type 
-             OR (:type = 'HOUSE' AND propertyType = 'VILLA') 
+        AND (:type IS NULL
+             OR propertyType = :type
+             OR (:type = 'HOUSE' AND propertyType = 'VILLA')
              OR (:type = 'VILLA' AND propertyType = 'HOUSE')
              OR (:type = 'APARTMENT' AND propertyType = 'STUDIO')
              OR (:type = 'STUDIO' AND propertyType = 'APARTMENT'))
@@ -172,12 +170,8 @@ interface PropertyDao {
         hasParking: Boolean? = null
     ): Flow<List<Property>>
 
-    /**
-     * Récupère dynamiquement la hiérarchie réelle (Commune -> Fokontany -> Quartier)
-     * et le nombre de biens correspondants directement depuis les annonces en base de données.
-     */
     @Query("""
-        SELECT 
+        SELECT
             CASE WHEN commune != '' THEN commune ELSE city END AS commune,
             CASE WHEN fokontany != '' THEN fokontany ELSE district END AS fokontany,
             CASE WHEN quartier != '' THEN quartier ELSE address END AS quartier,
@@ -194,7 +188,7 @@ interface PropertyDao {
             OR (:status IS NULL AND :isHistory = 0 AND :allowAnyStatus = 1)
             OR (:status IS NULL AND :isHistory = 0 AND :allowAnyStatus = 0 AND status = 'PUBLISHED')
         )
-        GROUP BY 
+        GROUP BY
             CASE WHEN commune != '' THEN commune ELSE city END,
             CASE WHEN fokontany != '' THEN fokontany ELSE district END,
             CASE WHEN quartier != '' THEN quartier ELSE address END,
@@ -208,12 +202,9 @@ interface PropertyDao {
         allowAnyStatus: Boolean = false
     ): Flow<List<com.example.data.model.LocationHierarchyItem>>
 
-    /**
-     * Recherche les annonces dans une zone géographique délimitée par des coordonnées (Bounding Box).
-     */
     @Query("""
-        SELECT * FROM properties 
-        WHERE latitude BETWEEN :minLat AND :maxLat 
+        SELECT * FROM properties
+        WHERE latitude BETWEEN :minLat AND :maxLat
           AND longitude BETWEEN :minLng AND :maxLng
           AND (:status IS NULL OR status = :status)
         ORDER BY createdAt DESC
@@ -226,12 +217,9 @@ interface PropertyDao {
         status: PropertyStatus? = PropertyStatus.PUBLISHED
     ): Flow<List<Property>>
 
-    /**
-     * Recherche synchrone les annonces dans une zone géographique délimitée par des coordonnées.
-     */
     @Query("""
-        SELECT * FROM properties 
-        WHERE latitude BETWEEN :minLat AND :maxLat 
+        SELECT * FROM properties
+        WHERE latitude BETWEEN :minLat AND :maxLat
           AND longitude BETWEEN :minLng AND :maxLng
           AND (:status IS NULL OR status = :status)
         ORDER BY createdAt DESC

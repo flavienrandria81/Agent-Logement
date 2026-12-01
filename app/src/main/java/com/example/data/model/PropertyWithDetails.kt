@@ -96,4 +96,3 @@ data class AgentStats(
     val activeConversationsCount: Int = 0,
     val totalViews: Int = 0
 )
-

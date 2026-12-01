@@ -17,9 +17,6 @@ import kotlinx.coroutines.flow.Flow
 @Dao
 interface GeoDao {
 
-    // =========================================================================
-    // RÉGIONS
-    // =========================================================================
     @Query("SELECT * FROM geo_regions ORDER BY name ASC")
     fun getAllRegions(): Flow<List<GeoRegion>>
 
@@ -44,9 +41,6 @@ interface GeoDao {
     @Query("SELECT COUNT(*) FROM geo_regions")
     suspend fun countRegionsSync(): Int
 
-    // =========================================================================
-    // DISTRICTS
-    // =========================================================================
     @Query("SELECT * FROM geo_districts ORDER BY name ASC")
     fun getAllDistricts(): Flow<List<GeoDistrict>>
 
@@ -74,9 +68,6 @@ interface GeoDao {
     @Query("SELECT COUNT(*) FROM geo_districts")
     suspend fun countDistrictsSync(): Int
 
-    // =========================================================================
-    // COMMUNES
-    // =========================================================================
     @Query("SELECT * FROM geo_communes ORDER BY name ASC")
     fun getAllCommunes(): Flow<List<GeoCommune>>
 
@@ -104,9 +95,6 @@ interface GeoDao {
     @Query("SELECT COUNT(*) FROM geo_communes")
     suspend fun countCommunesSync(): Int
 
-    // =========================================================================
-    // FOKONTANY
-    // =========================================================================
     @Query("SELECT * FROM geo_fokontany ORDER BY name ASC")
     fun getAllFokontany(): Flow<List<GeoFokontany>>
 
@@ -128,9 +116,6 @@ interface GeoDao {
     @Query("SELECT COUNT(*) FROM geo_fokontany")
     suspend fun countFokontanySync(): Int
 
-    // =========================================================================
-    // QUARTIERS
-    // =========================================================================
     @Query("SELECT * FROM geo_quartiers ORDER BY name ASC")
     fun getAllQuartiers(): Flow<List<GeoQuartier>>
 
@@ -149,9 +134,6 @@ interface GeoDao {
     @Query("SELECT COUNT(*) FROM geo_quartiers")
     suspend fun countQuartiersSync(): Int
 
-    // =========================================================================
-    // REQUÊTE HIÉRARCHIQUE COMPLÈTE (RÉGION -> DISTRICT -> COMMUNE -> FOKONTANY -> QUARTIER)
-    // =========================================================================
     @Query("""
         SELECT
             r.id AS regionId,
@@ -208,9 +190,6 @@ interface GeoDao {
     @Query("SELECT d.name FROM geo_districts d LEFT JOIN geo_communes c ON c.districtId = d.id WHERE c.id IS NULL ORDER BY d.name ASC")
     suspend fun getDistrictsWithoutCommunes(): List<String>
 
-    // =========================================================================
-    // MÉTADONNÉES DE SYNCHRONISATION
-    // =========================================================================
     @Query("SELECT * FROM geo_sync_metadata WHERE id = 1 LIMIT 1")
     fun getSyncMetadata(): Flow<GeoSyncMetadata?>
 

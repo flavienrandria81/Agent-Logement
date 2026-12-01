@@ -167,7 +167,6 @@ class LegalDossierModuleTest {
         repository.ensureCategoriesSeeded()
         assertEquals(13, categoriesFlow.value.size)
 
-        // 1. MAISON : upload Titre foncier PDF + Permis de construire PNG
         val houseDetailBefore = repository.getDossierDetailSync(houseProp.id, ownerUser.id).getOrThrow()
         val houseCopro = houseDetailBefore.slots.first { it.category.code == LegalDocumentCategoryKey.DOCUMENTS_COPROPRIETE.code }
         assertFalse("DOCUMENTS_COPROPRIETE ne doit pas être imposé à une maison individuelle", houseCopro.isApplicable)
@@ -187,7 +186,6 @@ class LegalDossierModuleTest {
         assertEquals("application/pdf", houseTitre.mimeType)
         assertTrue(File(houseTitre.privateStoragePath).exists())
 
-        // 2. APPARTEMENT : Documents de copropriété applicables et obligatoires, Plan de bornage non imposé
         val aptDetail = repository.getDossierDetailSync(apartmentProp.id, assignedAgent.id).getOrThrow()
         val aptCopro = aptDetail.slots.first { it.category.code == LegalDocumentCategoryKey.DOCUMENTS_COPROPRIETE.code }
         val aptBornage = aptDetail.slots.first { it.category.code == LegalDocumentCategoryKey.PLAN_BORNAGE.code }
@@ -208,7 +206,6 @@ class LegalDossierModuleTest {
         ).getOrThrow()
         assertEquals("image/jpeg", aptDoc.mimeType)
 
-        // 3. TERRAIN : Permis de construire et copropriété non imposés, passage en Certificat foncier configurable
         val landDetailDefault = repository.getDossierDetailSync(landProp.id, ownerUser.id).getOrThrow()
         val landPermis = landDetailDefault.slots.first { it.category.code == LegalDocumentCategoryKey.PERMIS_CONSTRUIRE.code }
         assertFalse("PERMIS_CONSTRUIRE ne doit pas être imposé à un terrain nu", landPermis.isApplicable)
@@ -257,23 +254,19 @@ class LegalDossierModuleTest {
             expiresAt = null
         ).getOrThrow()
 
-        // OWNER autorisé & AGENT mandaté autorisé & ADMIN peuvent consulter
         val ownerRead = repository.openSecureDocumentContent(ownerUser.id, doc.id).getOrThrow()
         assertArrayEquals(validPdfBytes, ownerRead.bytes)
         assertTrue(repository.openSecureDocumentContent(assignedAgent.id, doc.id).isSuccess)
         assertTrue(repository.openSecureDocumentContent(adminUser.id, doc.id).isSuccess)
 
-        // Visiteur anonyme bloqué (UnauthorizedException) + journalisation sécurité
         val anonResult = repository.openSecureDocumentContent(null, doc.id)
         assertTrue(anonResult.isFailure)
         assertTrue(anonResult.exceptionOrNull() is UnauthorizedException)
 
-        // Utilisateur public (USER) bloqué (ForbiddenException)
         val userResult = repository.openSecureDocumentContent(publicVisitor.id, doc.id)
         assertTrue(userResult.isFailure)
         assertTrue(userResult.exceptionOrNull() is ForbiddenException)
 
-        // Autre OWNER bloqué
         val otherOwnerResult = repository.uploadOrReplaceDocument(
             actorUserId = otherOwner.id,
             propertyId = houseProp.id,
@@ -288,17 +281,14 @@ class LegalDossierModuleTest {
         )
         assertTrue(otherOwnerResult.exceptionOrNull() is ForbiddenException)
 
-        // AGENT non mandaté bloqué
         val unassignedAgentResult = repository.openSecureDocumentContent(unassignedAgent.id, doc.id)
         assertTrue(unassignedAgentResult.exceptionOrNull() is ForbiddenException)
 
-        // OWNER en attente d'approbation bloqué même s'il possédait un bien
         val pendingProp = houseProp.copy(id = 199L, ownerId = pendingOwner.id)
         properties.add(pendingProp)
         val pendingResult = repository.getDossierDetailSync(pendingProp.id, pendingOwner.id)
         assertTrue(pendingResult.exceptionOrNull() is ForbiddenException)
 
-        // Résumé public ne contient aucune fuite de fichier confidentiel
         val detail = repository.getDossierDetailSync(houseProp.id, adminUser.id).getOrThrow()
         val publicSummary = LegalDossierEngine.toPublicSummary(detail)
         assertEquals(DocumentVerificationStatus.MISSING, publicSummary.overallStatus)
@@ -324,15 +314,12 @@ class LegalDossierModuleTest {
             expiresAt = null
         ).getOrThrow()
 
-        // Non-admin ne peut ni approuver ni refuser
         val nonAdminApprove = repository.approveDocument(ownerUser.id, houseProp.id, LegalDocumentCategoryKey.TITRE_FONCIER.code)
         assertTrue(nonAdminApprove.exceptionOrNull() is ForbiddenException)
 
-        // Refus sans motif doit échouer
         val emptyReject = repository.rejectDocument(adminUser.id, houseProp.id, LegalDocumentCategoryKey.TITRE_FONCIER.code, "   ")
         assertTrue(emptyReject.isFailure)
 
-        // Refus avec motif valide
         repository.rejectDocument(
             adminUserId = adminUser.id,
             propertyId = houseProp.id,
@@ -346,7 +333,6 @@ class LegalDossierModuleTest {
         assertEquals("Cachet du conservateur illisible", rejectedSlot.verification?.rejectionReason)
         assertTrue(notifications.any { it.userId == ownerUser.id && it.message.contains("Cachet du conservateur illisible") })
 
-        // Admin demande une pièce complémentaire
         repository.requestAdditionalDocument(
             adminUserId = adminUser.id,
             propertyId = houseProp.id,
@@ -357,7 +343,6 @@ class LegalDossierModuleTest {
         val pvSlot = afterRequest.slots.first { it.category.code == LegalDocumentCategoryKey.PROCES_VERBAL_BORNAGE.code }
         assertTrue(pvSlot.requestedByAdmin && pvSlot.isRequired)
 
-        // Propriétaire ne peut pas désactiver une pièce expressément exigée par l'Admin
         val disableAdminReq = repository.updateCategoryApplicability(
             actorUserId = ownerUser.id,
             propertyId = houseProp.id,
@@ -367,7 +352,6 @@ class LegalDossierModuleTest {
         )
         assertTrue(disableAdminReq.exceptionOrNull() is ForbiddenException)
 
-        // Approbation par l'admin
         repository.approveDocument(adminUser.id, houseProp.id, LegalDocumentCategoryKey.TITRE_FONCIER.code, "Conforme").getOrThrow()
         val afterApprove = repository.getDossierDetailSync(houseProp.id, ownerUser.id).getOrThrow()
         val titreSlot = afterApprove.slots.first { it.category.code == LegalDocumentCategoryKey.TITRE_FONCIER.code }
@@ -378,7 +362,6 @@ class LegalDossierModuleTest {
     fun testFileSecurityMagicBytesSizeAndPathConfinement() = runBlocking {
         repository.ensureCategoriesSeeded()
 
-        // 1. Fichier texte déguisé en .pdf rejeté
         val spoofedPdf = repository.uploadOrReplaceDocument(
             actorUserId = ownerUser.id,
             propertyId = houseProp.id,
@@ -393,7 +376,6 @@ class LegalDossierModuleTest {
         )
         assertTrue(spoofedPdf.exceptionOrNull() is LegalFileValidationException)
 
-        // 2. Fichier PNG avec extension .jpg rejeté (mismatch signature)
         val mismatchExt = repository.uploadOrReplaceDocument(
             actorUserId = ownerUser.id,
             propertyId = houseProp.id,
@@ -408,7 +390,6 @@ class LegalDossierModuleTest {
         )
         assertTrue(mismatchExt.exceptionOrNull() is LegalFileValidationException)
 
-        // 3. Fichier vide rejeté
         val emptyFile = repository.uploadOrReplaceDocument(
             actorUserId = ownerUser.id,
             propertyId = houseProp.id,
@@ -423,7 +404,6 @@ class LegalDossierModuleTest {
         )
         assertTrue(emptyFile.exceptionOrNull() is LegalFileValidationException)
 
-        // 4. Fichier > 15 Mo rejeté
         val oversized = ByteArray((LegalDocumentSecurityValidator.MAX_DOCUMENT_SIZE_BYTES + 10).toInt())
         validPdfBytes.copyInto(oversized)
         val tooBig = repository.uploadOrReplaceDocument(
@@ -440,7 +420,6 @@ class LegalDossierModuleTest {
         )
         assertTrue(tooBig.exceptionOrNull() is LegalFileValidationException)
 
-        // 5. Confinement chemin privé (jamais URL publique ni traversée)
         assertFalse(LegalDocumentSecurityValidator.isConfinedPrivatePath(privateDocsRoot, "https://cdn.example.com/titre.pdf"))
         assertFalse(LegalDocumentSecurityValidator.isConfinedPrivatePath(privateDocsRoot, "/sdcard/Download/titre.pdf"))
         val safePath = LegalDocumentSecurityValidator.resolveConfinedPropertyFile(privateDocsRoot, 101L, "../../etc/passwd.pdf")
@@ -466,10 +445,8 @@ class LegalDossierModuleTest {
         assertEquals(1, v1.version)
         assertTrue(File(v1.privateStoragePath).exists())
 
-        // Admin approuve v1
         repository.approveDocument(adminUser.id, houseProp.id, LegalDocumentCategoryKey.PLAN_CADASTRAL.code).getOrThrow()
 
-        // Propriétaire remplace par v2 -> statut repasse à PENDING et ancien fichier privé supprimé
         val v2 = repository.uploadOrReplaceDocument(
             actorUserId = ownerUser.id,
             propertyId = houseProp.id,
@@ -490,7 +467,6 @@ class LegalDossierModuleTest {
         val slot = detailAfterReplace.slots.first { it.category.code == LegalDocumentCategoryKey.PLAN_CADASTRAL.code }
         assertEquals(DocumentVerificationStatus.PENDING, slot.effectiveStatus)
 
-        // Suppression par l'agent mandaté -> statut repasse à MISSING et fichier supprimé
         repository.deleteDocument(assignedAgent.id, v2.id).getOrThrow()
         assertFalse(File(v2.privateStoragePath).exists())
 
@@ -507,8 +483,6 @@ class LegalDossierModuleTest {
     fun testMissingExpiredAndFullVerifiedOverallStatusComputation() = runBlocking {
         repository.ensureCategoriesSeeded()
 
-        // Terrain avec ses documents obligatoires par défaut :
-        // TITRE_FONCIER, CERTIFICAT_SITUATION_JURIDIQUE, PLAN_CADASTRAL, PLAN_BORNAGE, JUSTIFICATIFS_FISCAUX_FONCIERS
         val initialDetail = repository.getDossierDetailSync(landProp.id, ownerUser.id).getOrThrow()
         assertEquals(DocumentVerificationStatus.MISSING, initialDetail.overallStatus)
         assertTrue(initialDetail.missingRequiredCount >= 4)
@@ -516,10 +490,9 @@ class LegalDossierModuleTest {
         val requiredCats = initialDetail.slots.filter { it.isRequired }.map { it.category.code }
         val futureExpiry = currentNow + 86_400_000L * 90
 
-        // Dépose tous les documents requis sauf un avec une date d'expiration proche
         requiredCats.forEach { catCode ->
             val exp = if (catCode == LegalDocumentCategoryKey.CERTIFICAT_SITUATION_JURIDIQUE.code) {
-                currentNow + 86_400_000L * 5 // Expire dans 5 jours
+                currentNow + 86_400_000L * 5
             } else {
                 futureExpiry
             }
@@ -538,17 +511,14 @@ class LegalDossierModuleTest {
             repository.approveDocument(adminUser.id, landProp.id, catCode).getOrThrow()
         }
 
-        // Tous validés -> Dossier VERIFIED !
         val verifiedDetail = repository.getDossierDetailSync(landProp.id, ownerUser.id).getOrThrow()
         assertEquals(DocumentVerificationStatus.VERIFIED, verifiedDetail.overallStatus)
 
-        // Avançons le temps de 10 jours -> le Certificat de situation juridique expire automatiquement !
         currentNow += 86_400_000L * 10
         val expiredDetail = repository.getDossierDetailSync(landProp.id, ownerUser.id).getOrThrow()
         assertEquals(DocumentVerificationStatus.EXPIRED, expiredDetail.overallStatus)
         assertEquals(1, expiredDetail.expiredCount)
 
-        // Un administrateur ne peut pas approuver un document déjà expiré
         val approveExpired = repository.approveDocument(
             adminUser.id,
             landProp.id,
@@ -556,10 +526,6 @@ class LegalDossierModuleTest {
         )
         assertTrue(approveExpired.isFailure)
     }
-
-    // =========================================================================
-    // Fake DAOs en mémoire pour tests unitaires JVM rapides et déterministes
-    // =========================================================================
 
     private fun createFakeUserDao(): UserDao {
         val usersFlow = MutableStateFlow(users.toList())

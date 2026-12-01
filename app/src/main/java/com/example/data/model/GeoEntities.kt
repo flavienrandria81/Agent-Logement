@@ -154,9 +154,6 @@ data class GeoSyncMetadata(
     val quartiersCount: Int = 0
 )
 
-/**
- * Vue plate relationnelle combinant Région -> District -> Commune -> Fokontany -> Quartier.
- */
 data class GeoFlatLocationRow(
     val regionId: Long,
     val regionName: String,

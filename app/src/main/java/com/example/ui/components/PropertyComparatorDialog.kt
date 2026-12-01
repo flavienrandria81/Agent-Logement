@@ -108,7 +108,7 @@ fun PropertyComparatorDialog(
                     .fillMaxSize()
                     .padding(Spacing.lg)
             ) {
-                // Header
+
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.SpaceBetween,
@@ -175,7 +175,7 @@ fun PropertyComparatorDialog(
                         )
                     }
                 } else {
-                    // Table de comparaison scrollable
+
                     val horizontalScrollState = rememberScrollState()
                     val verticalScrollState = rememberScrollState()
 
@@ -189,10 +189,9 @@ fun PropertyComparatorDialog(
                             horizontalArrangement = Arrangement.spacedBy(Spacing.md),
                             modifier = Modifier.padding(bottom = Spacing.lg)
                         ) {
-                            // Colonne d'en-tête des caractéristiques
+
                             ComparatorLabelsColumn()
 
-                            // Colonnes des biens
                             comparedProperties.forEach { propDetails ->
                                 PropertyComparatorColumn(
                                     details = propDetails,
@@ -235,7 +234,7 @@ private fun ComparatorLabelsColumn() {
     Column(
         modifier = Modifier
             .width(160.dp)
-            .padding(top = 180.dp), // align with property cards below photo
+            .padding(top = 180.dp),
         verticalArrangement = Arrangement.spacedBy(Spacing.md)
     ) {
         ComparatorRowHeader(title = "Type & Opération")
@@ -301,7 +300,7 @@ private fun PropertyComparatorColumn(
             modifier = Modifier.padding(Spacing.sm),
             verticalArrangement = Arrangement.spacedBy(Spacing.xs)
         ) {
-            // Photo & Header Card
+
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -345,7 +344,6 @@ private fun PropertyComparatorColumn(
 
             Spacer(modifier = Modifier.height(4.dp))
 
-            // 1. Type & Opération
             ComparatorCell(height = 52.dp) {
                 Column {
                     Text(
@@ -357,7 +355,6 @@ private fun PropertyComparatorColumn(
                 }
             }
 
-            // 2. Prix en Ariary
             ComparatorCell(height = 52.dp) {
                 Text(
                     text = prop.formattedPrice,
@@ -367,7 +364,6 @@ private fun PropertyComparatorColumn(
                 )
             }
 
-            // 3. Prix au m² (mise en avant du meilleur rapport prix/m²)
             ComparatorCell(height = 52.dp) {
                 val pricePerM2 = if (prop.area > 0) prop.price / prop.area else 0.0
                 val isBest = bestPricePerM2 != null && pricePerM2 > 0 && kotlin.math.abs(pricePerM2 - bestPricePerM2) < 1.0 && canHighlightBestPrice
@@ -389,7 +385,6 @@ private fun PropertyComparatorColumn(
                 }
             }
 
-            // 4. Superficie
             ComparatorCell(height = 52.dp) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Icon(Icons.Default.SquareFoot, contentDescription = null, modifier = Modifier.size(16.dp), tint = MaterialTheme.colorScheme.primary)
@@ -398,7 +393,6 @@ private fun PropertyComparatorColumn(
                 }
             }
 
-            // 5. Chambres / Pièces
             ComparatorCell(height = 52.dp) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Icon(Icons.Default.Bed, contentDescription = null, modifier = Modifier.size(16.dp), tint = MaterialTheme.colorScheme.primary)
@@ -407,7 +401,6 @@ private fun PropertyComparatorColumn(
                 }
             }
 
-            // 6. Salles d'eau
             ComparatorCell(height = 52.dp) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Icon(Icons.Default.Bathtub, contentDescription = null, modifier = Modifier.size(16.dp), tint = MaterialTheme.colorScheme.primary)
@@ -416,7 +409,6 @@ private fun PropertyComparatorColumn(
                 }
             }
 
-            // 7. Étage & Parking
             ComparatorCell(height = 52.dp) {
                 Column {
                     Text(text = if (prop.floor > 0) "Étage ${prop.floor}" else "RDC", fontSize = 11.sp)
@@ -429,7 +421,6 @@ private fun PropertyComparatorColumn(
                 }
             }
 
-            // 8. Localisation hiérarchique Madagascar
             ComparatorCell(height = 52.dp) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Icon(Icons.Default.LocationOn, contentDescription = null, modifier = Modifier.size(14.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -447,7 +438,6 @@ private fun PropertyComparatorColumn(
                 }
             }
 
-            // 9. Dossier juridique
             ComparatorCell(height = 52.dp) {
                 if (legalStatus != null) {
                     LegalStatusBadge(status = legalStatus)
@@ -456,12 +446,10 @@ private fun PropertyComparatorColumn(
                 }
             }
 
-            // 10. Statut
             ComparatorCell(height = 52.dp) {
                 MadaStatusBadge(status = prop.status)
             }
 
-            // 10. Action Fiche
             ComparatorCell(height = 52.dp) {
                 OutlinedButton(
                     onClick = onOpen,

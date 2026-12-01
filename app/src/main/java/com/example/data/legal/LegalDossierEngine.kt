@@ -17,11 +17,6 @@ import com.example.data.model.PropertyLegalRequirement
 import com.example.data.model.PropertyType
 import com.example.data.model.User
 
-/**
- * Moteur métier pur Kotlin pour la configuration des dossiers juridiques selon le type de bien
- * (MAISON, APPARTEMENT, TERRAIN, COMMERCIAL) et son statut juridique, ainsi que pour le calcul
- * des statuts (MISSING, PENDING, VERIFIED, REJECTED, EXPIRED).
- */
 object LegalDossierEngine {
 
     fun defaultCatalogCategories(): List<DocumentCategory> {
@@ -93,13 +88,13 @@ object LegalDossierEngine {
 
         val (applicable, required) = when (LegalDocumentCategoryKey.fromCode(categoryCode)) {
             LegalDocumentCategoryKey.TITRE_FONCIER -> {
-                // Non imposé si le bien est sous régime Certificat Foncier
+
                 val app = !isCertificatFoncier || isTitled
                 val req = !isCertificatFoncier
                 app to req
             }
             LegalDocumentCategoryKey.CERTIFICAT_FONCIER -> {
-                // Pertinent en priorité lorsque le terrain/maison est non titré (ou optionnel sinon)
+
                 val app = isCertificatFoncier || isLand || isHouse
                 val req = isCertificatFoncier
                 app to req
@@ -111,7 +106,7 @@ object LegalDossierEngine {
                 true to false
             }
             LegalDocumentCategoryKey.CERTIFICAT_SITUATION_JURIDIQUE -> {
-                // Obligatoire pour un bien titré, utile sinon
+
                 true to !isCertificatFoncier
             }
             LegalDocumentCategoryKey.PLAN_CADASTRAL -> {

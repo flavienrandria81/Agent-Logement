@@ -9,11 +9,6 @@ import com.example.data.model.UserRole
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
-/**
- * Gestionnaire de sécurité serveur et contrôleur d'accès RBAC (Role-Based Access Control).
- * Responsable de la validation cryptographique des jetons JWT, de la vérification de l'authenticité
- * des rôles dans la base de données Room et de l'enregistrement immuable des incidents de sécurité (HTTP 401/403).
- */
 class ServerSecurityManager(
     private val userDao: UserDao,
     private val securityDao: SecurityDao
@@ -24,17 +19,12 @@ class ServerSecurityManager(
         }
     }
 
-    /**
-     * Valide de manière stricte les droits d'accès administrateur à partir d'un jeton JWT
-     * ET d'une vérification directe dans la base de données Room.
-     * Ne fait JAMAIS confiance au rôle envoyé par le frontend sans validation cryptographique et serveur.
-     */
     suspend fun verifyAdminAccess(
         token: String?,
         action: String,
         resource: String
     ): Result<User> = withContext(Dispatchers.IO) {
-        // 1. Vérification de la présence du jeton
+
         if (token.isNullOrBlank()) {
             recordSecurityLog(
                 userId = null,
@@ -51,7 +41,6 @@ class ServerSecurityManager(
             )
         }
 
-        // 2. Décodage et vérification cryptographique de la signature HMAC-SHA256
         val payload = JwtManager.verifyAndDecode(token)
         if (payload == null) {
             recordSecurityLog(
@@ -86,7 +75,6 @@ class ServerSecurityManager(
             )
         }
 
-        // 3. Vérification du rôle dans les revendications du JWT
         if (payload.role != UserRole.ADMIN.name) {
             recordSecurityLog(
                 userId = userId,
@@ -107,7 +95,6 @@ class ServerSecurityManager(
             )
         }
 
-        // 4. VÉRIFICATION STRICTE CÔTÉ BASE DE DONNÉES (Source de Vérité Réelle)
         val dbUser = userDao.getUserByIdSync(userId)
         if (dbUser == null) {
             recordSecurityLog(
@@ -141,7 +128,6 @@ class ServerSecurityManager(
             )
         }
 
-        // Anti-tampering : Vérification que le rôle réel en base est bien ADMIN
         if (dbUser.role != UserRole.ADMIN) {
             recordSecurityLog(
                 userId = dbUser.id,
@@ -161,9 +147,6 @@ class ServerSecurityManager(
         Result.success(dbUser)
     }
 
-    /**
-     * Vérification directe basée sur l'utilisateur actif et son rôle dans la base de données Room.
-     */
     suspend fun verifyAdminUser(
         adminUser: User?,
         action: String,
@@ -185,7 +168,6 @@ class ServerSecurityManager(
             )
         }
 
-        // Re-vérification en direct dans la base Room
         val dbUser = userDao.getUserByIdSync(adminUser.id)
         if (dbUser == null || dbUser.role != UserRole.ADMIN || dbUser.isSuspended) {
             recordSecurityLog(
@@ -206,9 +188,6 @@ class ServerSecurityManager(
         Result.success(dbUser)
     }
 
-    /**
-     * Enregistre un événement dans le journal d'audit de sécurité.
-     */
     suspend fun recordSecurityLog(
         userId: Long?,
         userEmail: String?,

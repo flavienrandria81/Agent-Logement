@@ -21,12 +21,6 @@ import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
 
-/**
- * Suite de tests unitaires pour PropertyRepository :
- * - Vérifie l'abstraction du DAO Room
- * - Vérifie l'exécution des opérations asynchrones hors du thread principal
- * - Vérifie les flux réactifs Flow et les méthodes suspend
- */
 class PropertyRepositoryTest {
 
     private lateinit var fakePropertyDao: FakePropertyDao
@@ -167,9 +161,6 @@ class PropertyRepositoryTest {
         assertTrue(retrievedImages.any { it.isPrimary })
     }
 
-    // =========================================================================
-    // FAKE DAO POUR LES TESTS UNITAIRES HORS ÉMULATEUR
-    // =========================================================================
     private class FakePropertyDao(
         private val properties: MutableList<Property> = mutableListOf(),
         private val images: MutableList<PropertyImage> = mutableListOf()
@@ -377,4 +368,3 @@ class PropertyRepositoryTest {
         }
     }
 }
-

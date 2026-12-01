@@ -34,13 +34,6 @@ import kotlinx.coroutines.withContext
 import java.io.File
 import java.util.UUID
 
-/**
- * Repository sécurisé gérant les dossiers juridiques immobiliers de MadaImmo :
- * - Contrôle d'autorisation strict par rôle & propriété (OWNER, AGENT mandaté, ADMIN)
- * - Stockage strictement privé interne (jamais d'URL publique ni d'accès non authentifié)
- * - Validation réelle des fichiers (extension, MIME, signature magique, taille, SHA-256)
- * - Journalisation complète des accès, modifications, refus et tentatives d'intrusion
- */
 class LegalDossierRepository(
     private val userDao: UserDao,
     private val propertyDao: PropertyDao,
@@ -290,7 +283,6 @@ class LegalDossierRepository(
         )
         legalDocumentDao.upsertLegalProfile(profile)
 
-        // Réactualise uniquement les exigences n'ayant pas été explicitement demandées par un admin
         val existingReqs = legalDocumentDao.getRequirementsForPropertySync(propertyId).associateBy { it.categoryCode }
         val updatedReqs = legalDocumentDao.getAllCategoriesSync().map { cat ->
             val computed = LegalDossierEngine.defaultRequirementForCategory(property, profile, cat.code)
@@ -438,7 +430,6 @@ class LegalDossierRepository(
         targetFile.parentFile?.mkdirs()
         targetFile.writeBytes(validated.bytes)
 
-        // Désactive l'ancienne version si remplacement
         if (previousDoc != null) {
             legalDocumentDao.deactivateActiveDocumentsForCategory(propertyId, categoryCode, now)
             runCatching {
@@ -471,7 +462,6 @@ class LegalDossierRepository(
         val newDocId = legalDocumentDao.insertDocument(newDoc)
         val savedDoc = newDoc.copy(id = newDocId)
 
-        // S'assurer que la catégorie est marquée applicable
         val req = legalDocumentDao.getRequirementSync(propertyId, categoryCode)
         if (req != null && !req.isApplicable) {
             legalDocumentDao.upsertRequirement(req.copy(isApplicable = true, updatedAt = now))
@@ -606,10 +596,6 @@ class LegalDossierRepository(
         Result.success(Unit)
     }
 
-    /**
-     * Lecture sécurisée du contenu binaire d'un document confidentiel.
-     * Bloque et journalise toute tentative d'accès par un visiteur public ou un tiers non autorisé.
-     */
     suspend fun openSecureDocumentContent(
         actorUserId: Long?,
         documentId: Long

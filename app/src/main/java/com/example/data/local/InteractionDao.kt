@@ -19,7 +19,7 @@ import kotlinx.coroutines.flow.Flow
 
 @Dao
 interface InteractionDao {
-    // Favorites
+
     @Query("SELECT * FROM favorites WHERE userId = :userId")
     fun getFavoritesForUser(userId: Long): Flow<List<Favorite>>
 
@@ -32,7 +32,6 @@ interface InteractionDao {
     @Query("DELETE FROM favorites WHERE userId = :userId AND propertyId = :propertyId")
     suspend fun deleteFavorite(userId: Long, propertyId: Long)
 
-    // Visit Requests
     @Query("SELECT * FROM visit_requests WHERE userId = :userId ORDER BY createdAt DESC")
     fun getVisitsByUser(userId: Long): Flow<List<VisitRequest>>
 
@@ -102,7 +101,6 @@ interface InteractionDao {
     @Query("DELETE FROM visit_requests WHERE id = :requestId")
     suspend fun deleteVisitRequest(requestId: Long)
 
-    // Conversations & Messages
     @Query("SELECT * FROM conversations ORDER BY updatedAt DESC")
     fun getAllConversations(): Flow<List<Conversation>>
 
@@ -163,7 +161,6 @@ interface InteractionDao {
     @Query("SELECT COUNT(*) FROM messages WHERE conversationId = :conversationId AND senderId != :userId AND isRead = 0")
     suspend fun getUnreadCountForConversation(conversationId: Long, userId: Long): Int
 
-    // Notifications
     @Query("SELECT * FROM notifications WHERE userId = :userId ORDER BY createdAt DESC")
     fun getNotificationsForUser(userId: Long): Flow<List<Notification>>
 
@@ -179,7 +176,6 @@ interface InteractionDao {
     @Query("UPDATE notifications SET isRead = 1 WHERE userId = :userId")
     suspend fun markAllNotificationsAsRead(userId: Long)
 
-    // Reports
     @Query("SELECT * FROM reports ORDER BY createdAt DESC")
     fun getAllReports(): Flow<List<Report>>
 
@@ -189,11 +185,9 @@ interface InteractionDao {
     @Query("UPDATE reports SET status = :status, resolvedBy = :adminId WHERE id = :reportId")
     suspend fun updateReportStatus(reportId: Long, status: ReportStatus, adminId: Long)
 
-    // Property Views
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun insertPropertyView(view: PropertyView)
 
-    // Property Inquiries (Rental & Purchase Requests)
     @Query("SELECT * FROM property_inquiries WHERE userId = :userId ORDER BY createdAt DESC")
     fun getInquiriesByUser(userId: Long): Flow<List<com.example.data.model.PropertyInquiry>>
 
@@ -221,9 +215,6 @@ interface InteractionDao {
     @Query("DELETE FROM property_inquiries WHERE id = :inquiryId")
     suspend fun deleteInquiry(inquiryId: Long)
 
-    // ==========================================
-    // Property Alerts (Alertes personnalisées)
-    // ==========================================
     @Query("SELECT * FROM property_alerts WHERE userId = :userId ORDER BY createdAt DESC")
     fun getAlertsForUser(userId: Long): Flow<List<com.example.data.model.PropertyAlert>>
 
@@ -236,9 +227,6 @@ interface InteractionDao {
     @Query("UPDATE property_alerts SET isActive = :isActive WHERE id = :alertId")
     suspend fun updateAlertActiveState(alertId: Long, isActive: Boolean)
 
-    // ==========================================
-    // Property Contracts (Contrats et transactions)
-    // ==========================================
     @Query("SELECT * FROM property_contracts WHERE ownerId = :ownerId ORDER BY createdAt DESC")
     fun getContractsForOwner(ownerId: Long): Flow<List<com.example.data.model.PropertyContract>>
 
@@ -290,9 +278,6 @@ interface InteractionDao {
         newStatus: com.example.data.model.ContractStatus
     )
 
-    // ==========================================
-    // Property Change Logs (Historique des modifications)
-    // ==========================================
     @Query("SELECT * FROM property_change_logs WHERE propertyId = :propertyId ORDER BY timestamp DESC")
     fun getChangeLogsForProperty(propertyId: Long): Flow<List<com.example.data.model.PropertyChangeLog>>
 
@@ -308,9 +293,6 @@ interface InteractionDao {
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun insertChangeLogs(logs: List<com.example.data.model.PropertyChangeLog>)
 
-    // ==========================================
-    // Madagascar Locations (Localisations Madagascar)
-    // ==========================================
     @Query("SELECT * FROM madagascar_locations ORDER BY province ASC, region ASC, city ASC")
     fun getAllLocations(): Flow<List<com.example.data.model.MadagascarLocation>>
 
@@ -332,4 +314,3 @@ interface InteractionDao {
     @Query("DELETE FROM madagascar_locations WHERE id = :locationId")
     suspend fun deleteLocation(locationId: Long)
 }
-

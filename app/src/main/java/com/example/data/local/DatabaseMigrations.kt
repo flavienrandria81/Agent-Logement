@@ -3,15 +3,11 @@ package com.example.data.local
 import androidx.room.migration.Migration
 import androidx.sqlite.db.SupportSQLiteDatabase
 
-/**
- * Migrations Room non destructives garantissant la conservation intégrale
- * des comptes, biens immobiliers, archives, dossiers juridiques et données géographiques.
- */
 object DatabaseMigrations {
 
     val MIGRATION_13_14: Migration = object : Migration(13, 14) {
         override fun migrate(db: SupportSQLiteDatabase) {
-            // 1. Extension non destructive de `property_contracts`
+
             db.execSQL("ALTER TABLE property_contracts ADD COLUMN clientUserId INTEGER DEFAULT NULL")
             db.execSQL("ALTER TABLE property_contracts ADD COLUMN agentId INTEGER DEFAULT NULL")
             db.execSQL("ALTER TABLE property_contracts ADD COLUMN commissionRate REAL NOT NULL DEFAULT 0.0")
@@ -21,13 +17,11 @@ object DatabaseMigrations {
             db.execSQL("CREATE INDEX IF NOT EXISTS index_property_contracts_clientUserId ON property_contracts(clientUserId)")
             db.execSQL("CREATE INDEX IF NOT EXISTS index_property_contracts_agentId ON property_contracts(agentId)")
 
-            // 2. Extension non destructive de `visit_requests`
             db.execSQL("ALTER TABLE visit_requests ADD COLUMN completedNotes TEXT NOT NULL DEFAULT ''")
             db.execSQL("ALTER TABLE visit_requests ADD COLUMN cancellationReason TEXT NOT NULL DEFAULT ''")
             db.execSQL("ALTER TABLE visit_requests ADD COLUMN rescheduledFromVisitId INTEGER DEFAULT NULL")
             db.execSQL("ALTER TABLE visit_requests ADD COLUMN completedAt INTEGER DEFAULT NULL")
 
-            // 3. Table `contract_events` (Historique immuable des contrats)
             db.execSQL(
                 """
                 CREATE TABLE IF NOT EXISTS contract_events (
@@ -50,7 +44,6 @@ object DatabaseMigrations {
             db.execSQL("CREATE INDEX IF NOT EXISTS index_contract_events_propertyId ON contract_events(propertyId)")
             db.execSQL("CREATE INDEX IF NOT EXISTS index_contract_events_timestamp ON contract_events(timestamp)")
 
-            // 4. Table `rent_schedules` (Échéanciers de loyer / vente en MGA)
             db.execSQL(
                 """
                 CREATE TABLE IF NOT EXISTS rent_schedules (
@@ -80,7 +73,6 @@ object DatabaseMigrations {
             db.execSQL("CREATE INDEX IF NOT EXISTS index_rent_schedules_agentId ON rent_schedules(agentId)")
             db.execSQL("CREATE INDEX IF NOT EXISTS index_rent_schedules_status ON rent_schedules(status)")
 
-            // 5. Table `payment_transactions` (Déclarations et confirmations en 2 étapes)
             db.execSQL(
                 """
                 CREATE TABLE IF NOT EXISTS payment_transactions (
@@ -110,7 +102,6 @@ object DatabaseMigrations {
             db.execSQL("CREATE INDEX IF NOT EXISTS index_payment_transactions_beneficiaryUserId ON payment_transactions(beneficiaryUserId)")
             db.execSQL("CREATE INDEX IF NOT EXISTS index_payment_transactions_status ON payment_transactions(status)")
 
-            // 6. Table `payment_receipts` (Quittances officielles immuables)
             db.execSQL(
                 """
                 CREATE TABLE IF NOT EXISTS payment_receipts (
@@ -138,7 +129,6 @@ object DatabaseMigrations {
             db.execSQL("CREATE INDEX IF NOT EXISTS index_payment_receipts_contractId ON payment_receipts(contractId)")
             db.execSQL("CREATE INDEX IF NOT EXISTS index_payment_receipts_payerUserId ON payment_receipts(payerUserId)")
 
-            // 7. Table `financial_audit_logs`
             db.execSQL(
                 """
                 CREATE TABLE IF NOT EXISTS financial_audit_logs (
@@ -159,7 +149,6 @@ object DatabaseMigrations {
             db.execSQL("CREATE INDEX IF NOT EXISTS index_financial_audit_logs_transactionId ON financial_audit_logs(transactionId)")
             db.execSQL("CREATE INDEX IF NOT EXISTS index_financial_audit_logs_timestamp ON financial_audit_logs(timestamp)")
 
-            // 8. Table `identity_documents` (Vérification d'identité privée tous rôles)
             db.execSQL(
                 """
                 CREATE TABLE IF NOT EXISTS identity_documents (
@@ -186,7 +175,6 @@ object DatabaseMigrations {
             db.execSQL("CREATE INDEX IF NOT EXISTS index_identity_documents_userId ON identity_documents(userId)")
             db.execSQL("CREATE INDEX IF NOT EXISTS index_identity_documents_status ON identity_documents(status)")
 
-            // 9. Table `identity_review_logs`
             db.execSQL(
                 """
                 CREATE TABLE IF NOT EXISTS identity_review_logs (
@@ -207,7 +195,6 @@ object DatabaseMigrations {
             db.execSQL("CREATE INDEX IF NOT EXISTS index_identity_review_logs_documentId ON identity_review_logs(documentId)")
             db.execSQL("CREATE INDEX IF NOT EXISTS index_identity_review_logs_timestamp ON identity_review_logs(timestamp)")
 
-            // 10. Table `commission_config` & `commission_records`
             db.execSQL(
                 """
                 CREATE TABLE IF NOT EXISTS commission_config (

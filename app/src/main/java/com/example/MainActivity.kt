@@ -220,7 +220,6 @@ fun LogementApp(viewModel: MainViewModel = viewModel()) {
         }
     }
 
-    // 1. Session Check / Splash loading state
     if (isSessionChecking) {
         Box(
             modifier = Modifier
@@ -252,7 +251,6 @@ fun LogementApp(viewModel: MainViewModel = viewModel()) {
         return
     }
 
-    // 2. Unauthenticated: Show Login, Register, or Admin Login screens unless exploring as Guest
     if (!isAuthenticated && !isGuestMode) {
         BackHandler {
             viewModel.setGuestMode(true)
@@ -322,8 +320,6 @@ fun LogementApp(viewModel: MainViewModel = viewModel()) {
         return
     }
 
-    // 3. Main Experience (Guest or Authenticated User)
-    // Hardware Back Navigation
     BackHandler(enabled = selectedProperty != null) {
         viewModel.closePropertyDetail()
     }
@@ -332,7 +328,6 @@ fun LogementApp(viewModel: MainViewModel = viewModel()) {
         viewModel.navigateToTab(AppTab.HOME)
     }
 
-    // Dynamic Role-tailored Bottom Tabs
     val role = currentUser?.role ?: UserRole.USER
     val bottomTabs = if (!isAuthenticated) {
         listOf(
@@ -564,7 +559,7 @@ fun LogementApp(viewModel: MainViewModel = viewModel()) {
                             }
                         },
                         actions = {
-                            // Quick Visits Action
+
                             IconButton(
                                 onClick = { viewModel.navigateToTab(AppTab.VISITS) },
                                 modifier = Modifier.size(if (isCompactPhone) 34.dp else 40.dp).testTag("top_visits_shortcut")
@@ -590,7 +585,6 @@ fun LogementApp(viewModel: MainViewModel = viewModel()) {
                                 }
                             }
 
-                            // Quick Admin Shortcut (if user is ADMIN)
                             if (role == UserRole.ADMIN) {
                                 IconButton(
                                     onClick = { viewModel.navigateToTab(AppTab.ADMIN) },
@@ -618,7 +612,6 @@ fun LogementApp(viewModel: MainViewModel = viewModel()) {
                                 }
                             }
 
-                            // Quick Demo Role Switcher button
                             Surface(
                                 shape = RoundedCornerShape(CornerRadius.pill),
                                 color = MaterialTheme.colorScheme.primaryContainer,
@@ -705,7 +698,7 @@ fun LogementApp(viewModel: MainViewModel = viewModel()) {
                                     }
                                 }
                             } else {
-                                // Badge Profil de l'utilisateur connecté
+
                                 Surface(
                                     shape = RoundedCornerShape(CornerRadius.pill),
                                     color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.7f),
@@ -855,7 +848,7 @@ fun LogementApp(viewModel: MainViewModel = viewModel()) {
             }
         }
     ) { innerPadding ->
-        // Notification de compte en attente après inscription
+
         pendingRegistrationNotice?.let { notice ->
             AlertDialog(
                 onDismissRequest = { viewModel.dismissRegistrationNotice() },

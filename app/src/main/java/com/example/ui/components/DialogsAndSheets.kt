@@ -118,7 +118,7 @@ fun FilterBottomSheet(
                 .padding(bottom = Spacing.xxxl)
                 .verticalScroll(rememberScrollState())
         ) {
-            // Header
+
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween,
@@ -148,7 +148,6 @@ fun FilterBottomSheet(
 
             Spacer(modifier = Modifier.height(Spacing.md))
 
-            // Localisation à 3 niveaux depuis la base de données (Région -> Commune -> Fokontany -> Quartier)
             if (availableCommunes.isNotEmpty() || availableRegions.isNotEmpty() || communeQuickFilter.isNotBlank()) {
                 Text(text = "Localisation (Région / Commune / Fokontany / Quartier)", fontWeight = FontWeight.Bold, fontSize = 14.sp)
                 Spacer(modifier = Modifier.height(Spacing.xs))
@@ -332,7 +331,6 @@ fun FilterBottomSheet(
                 Spacer(modifier = Modifier.height(Spacing.lg))
             }
 
-            // Transaction Type (Location vs Vente)
             Text(text = "Type de projet", fontWeight = FontWeight.Bold, fontSize = 14.sp)
             Spacer(modifier = Modifier.height(Spacing.xs))
             Row(horizontalArrangement = Arrangement.spacedBy(Spacing.sm)) {
@@ -354,7 +352,6 @@ fun FilterBottomSheet(
 
             Spacer(modifier = Modifier.height(Spacing.lg))
 
-            // Property Type
             Text(text = "Type de bien", fontWeight = FontWeight.Bold, fontSize = 14.sp)
             Spacer(modifier = Modifier.height(Spacing.xs))
             Row(
@@ -384,7 +381,6 @@ fun FilterBottomSheet(
 
             Spacer(modifier = Modifier.height(Spacing.lg))
 
-            // Bedrooms filter
             Text(text = "Nombre minimum de chambres", fontWeight = FontWeight.Bold, fontSize = 14.sp)
             Spacer(modifier = Modifier.height(Spacing.xs))
             Row(
@@ -414,7 +410,6 @@ fun FilterBottomSheet(
 
             Spacer(modifier = Modifier.height(Spacing.lg))
 
-            // Max Budget (Adaptive for Location vs Vente in Madagascar Ariary)
             val isSale = selectedTransaction == TransactionType.SALE
             val unitLabel = if (isSale) "Ar" else "Ar / mois"
             Row(
@@ -438,7 +433,7 @@ fun FilterBottomSheet(
                 )
             }
             Spacer(modifier = Modifier.height(Spacing.xs))
-            // Quick preset chips for budget
+
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -489,7 +484,6 @@ fun FilterBottomSheet(
 
             Spacer(modifier = Modifier.height(Spacing.lg))
 
-            // Parking Checkbox
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -507,7 +501,6 @@ fun FilterBottomSheet(
 
             Spacer(modifier = Modifier.height(Spacing.xl))
 
-            // Apply CTA Button
             Button(
                 onClick = {
                     onApplyFilter(
@@ -744,9 +737,6 @@ fun ReportDialog(
     )
 }
 
-/**
- * Dialogue de récupération de mot de passe sécurisé
- */
 @Composable
 fun ForgotPasswordDialog(
     onDismiss: () -> Unit,
@@ -756,7 +746,7 @@ fun ForgotPasswordDialog(
     var email by remember { mutableStateOf("") }
     var newPassword by remember { mutableStateOf("") }
     var confirmPassword by remember { mutableStateOf("") }
-    var step by remember { mutableStateOf(1) } // 1: Demande, 2: Nouveau mot de passe
+    var step by remember { mutableStateOf(1) }
     var statusMessage by remember { mutableStateOf<String?>(null) }
     var isSuccess by remember { mutableStateOf(false) }
     var isLoading by remember { mutableStateOf(false) }
@@ -865,7 +855,7 @@ fun ForgotPasswordDialog(
                             statusMessage = msg
                             isSuccess = ok
                             if (ok) {
-                                // Close dialog after 1.5s
+
                                 onDismiss()
                             }
                         }
@@ -888,4 +878,3 @@ fun ForgotPasswordDialog(
         }
     )
 }
-

@@ -145,7 +145,6 @@ fun HomeScreen(
 
     val coroutineScope = rememberCoroutineScope()
 
-    // Vérifier si un filtre personnalisé est actif
     val isFilteringActive = searchFilter.query.isNotBlank() ||
             searchFilter.isLocationFilterActive ||
             searchFilter.category != PropertyCategory.ALL ||
@@ -157,7 +156,6 @@ fun HomeScreen(
             searchFilter.minBedrooms != null ||
             searchFilter.hasParking != null
 
-    // Biens affichés : filtrés en direct si recherche/filtre actif, sinon populaires (mémorisé pour éviter tri répété)
     val displayProperties = remember(isFilteringActive, filteredProperties, publishedProperties) {
         if (isFilteringActive) {
             filteredProperties
@@ -166,7 +164,6 @@ fun HomeScreen(
         }
     }
 
-    // Configuration des diapositives en haut selon le rôle (mémorisée pour éviter réallocations)
     val userRole = currentUser?.role
     val slides = remember(userRole) {
         when (userRole) {
@@ -346,7 +343,6 @@ fun HomeScreen(
 
     val pagerState = rememberPagerState(pageCount = { slides.size })
 
-    // Défilement automatique fluide toutes les 5 secondes
     LaunchedEffect(pagerState) {
         while (true) {
             delay(5000)
@@ -368,7 +364,7 @@ fun HomeScreen(
                 .testTag("home_screen_scroll"),
             contentPadding = PaddingValues(bottom = Spacing.xxxl)
         ) {
-        // Welcome Header Bar épuré (sans logo ni bouton de connexion en doublon avec l'entête)
+
         item {
             val isSmallScreen = maxWidth < 400.dp
             Row(
@@ -430,9 +426,6 @@ fun HomeScreen(
             }
         }
 
-        // =========================================================================
-        // BARRE DE RECHERCHE EN HAUT AVEC FILTRES RAPIDES (Appartement, Maison, Budget)
-        // =========================================================================
         item {
             Column(
                 modifier = Modifier
@@ -440,7 +433,7 @@ fun HomeScreen(
                     .padding(horizontal = Spacing.lg)
                     .padding(bottom = Spacing.md)
             ) {
-                // Barre de recherche géographique à 3 niveaux (Commune -> Fokontany -> Quartier) avec autocomplétion DB
+
                 val isAdvancedFilterActive = searchFilter.maxPrice != null ||
                     searchFilter.propertyType != null ||
                     searchFilter.transactionType != null ||
@@ -469,7 +462,6 @@ fun HomeScreen(
 
                 Spacer(modifier = Modifier.height(Spacing.xs))
 
-                // Ligne 1 : Catégories de biens (Tous, Maisons, Appartements, Terrains) & Budget
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -508,7 +500,6 @@ fun HomeScreen(
                         )
                     }
 
-                    // Filtre rapide : Budget
                     val isBudgetActive = searchFilter.maxPrice != null
                     FilterChip(
                         selected = isBudgetActive,
@@ -557,7 +548,6 @@ fun HomeScreen(
 
                 Spacer(modifier = Modifier.height(Spacing.xs))
 
-                // Ligne 2 : Mode de transaction et Disponibilité (Disponibles, À vendre, À louer uniquement)
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -586,8 +576,6 @@ fun HomeScreen(
                     }
                 }
 
-
-                // Bannière de statut si recherche active
                 if (isFilteringActive) {
                     Spacer(modifier = Modifier.height(Spacing.xs))
                     Card(
@@ -625,7 +613,6 @@ fun HomeScreen(
             }
         }
 
-        // Section Slides en haut de la page d'accueil
         item {
             Box(
                 modifier = Modifier
@@ -648,7 +635,6 @@ fun HomeScreen(
                             modifier = Modifier.fillMaxSize()
                         )
 
-                        // Dégradé sombre pour lisibilité optimale
                         Box(
                             modifier = Modifier
                                 .fillMaxSize()
@@ -663,7 +649,6 @@ fun HomeScreen(
                                 )
                         )
 
-                        // Contenu de la diapositive
                         Column(
                             modifier = Modifier
                                 .fillMaxSize()
@@ -731,7 +716,6 @@ fun HomeScreen(
                     }
                 }
 
-                // Boutons de navigation Flèches Gauche / Droite
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -780,7 +764,6 @@ fun HomeScreen(
                     }
                 }
 
-                // Indicateurs de pagination (Dots) en bas à droite
                 Row(
                     modifier = Modifier
                         .align(Alignment.BottomEnd)
@@ -808,9 +791,6 @@ fun HomeScreen(
             }
         }
 
-        // =========================================================================
-        // ESPACES PROFESSIONNELS & GESTION (Accès rapide aux portails métier)
-        // =========================================================================
         item {
             Column(
                 modifier = Modifier
@@ -845,7 +825,7 @@ fun HomeScreen(
                         .padding(horizontal = Spacing.lg, vertical = Spacing.xs),
                     horizontalArrangement = Arrangement.spacedBy(Spacing.sm)
                 ) {
-                    // Carte Portail Admin
+
                     Card(
                         shape = RoundedCornerShape(CornerRadius.lg),
                         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
@@ -912,7 +892,6 @@ fun HomeScreen(
                         }
                     }
 
-                    // Carte Espace Propriétaire
                     Card(
                         shape = RoundedCornerShape(CornerRadius.lg),
                         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
@@ -979,7 +958,6 @@ fun HomeScreen(
                         }
                     }
 
-                    // Carte Espace Agent Immobilier
                     Card(
                         shape = RoundedCornerShape(CornerRadius.lg),
                         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
@@ -1049,7 +1027,6 @@ fun HomeScreen(
             }
         }
 
-        // Bannière d'exploration géographique Madagascar (Google Maps)
         item {
             Card(
                 shape = RoundedCornerShape(CornerRadius.lg),
@@ -1132,7 +1109,6 @@ fun HomeScreen(
             }
         }
 
-        // Section: Listings Header
         item {
             Spacer(modifier = Modifier.height(Spacing.xs))
             SectionHeader(
@@ -1202,7 +1178,7 @@ fun HomeScreen(
                 }
             }
         } else {
-            // Affichage 1 colonne sur les écrans mobiles verticaux (< 600dp)
+
             items(displayProperties, key = { it.property.id }) { item ->
                 Box(
                     modifier = Modifier
@@ -1223,10 +1199,7 @@ fun HomeScreen(
                 }
             }
         }
-        
-        // =====================================================================
-        // FOOTER PROFESSIONNEL MADAIMMO
-        // =====================================================================
+
         item {
             Card(
                 shape = RoundedCornerShape(CornerRadius.lg),
@@ -1281,9 +1254,6 @@ fun HomeScreen(
     }
 }
 
-    // =========================================================================
-    // DIALOGUE SÉLECTEUR DE BUDGET RAPIDE
-    // =========================================================================
     if (showBudgetDialog) {
         var tempCustomPrice by remember {
             mutableStateOf(searchFilter.maxPrice?.toInt()?.toString() ?: "")
@@ -1307,7 +1277,6 @@ fun HomeScreen(
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
 
-                    // Paliers pour location
                     Text(text = "Locations mensuelles :", fontSize = 12.sp, fontWeight = FontWeight.Bold)
                     Row(
                         modifier = Modifier.fillMaxWidth(),
@@ -1333,7 +1302,6 @@ fun HomeScreen(
                         }
                     }
 
-                    // Paliers pour achat
                     Text(text = "Achat / Vente :", fontSize = 12.sp, fontWeight = FontWeight.Bold)
                     Row(
                         modifier = Modifier.fillMaxWidth(),
@@ -1358,7 +1326,6 @@ fun HomeScreen(
                         }
                     }
 
-                    // Montant sur-mesure
                     OutlinedTextField(
                         value = tempCustomPrice,
                         onValueChange = { tempCustomPrice = it.filter { ch -> ch.isDigit() } },
@@ -1397,7 +1364,6 @@ fun HomeScreen(
         )
     }
 
-    // Feuille complète de filtres
     if (showFilterSheet) {
         FilterBottomSheet(
             sheetState = sheetState,

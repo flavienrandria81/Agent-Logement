@@ -15,11 +15,6 @@ import org.junit.Assert.*
 import org.junit.Before
 import org.junit.Test
 
-/**
- * Tests unitaires validant l'organisation des listes immobilières selon la catégorie,
- * le mode de transaction et le statut (Disponibles, Vendus, Loués, Historique),
- * ainsi que le passage automatique au statut Vendu/Loué et la non-régression des autorisations.
- */
 class PropertyStatusAndCategoriesTest {
 
     private lateinit var propertyDao: TestPropertyDao
@@ -137,7 +132,7 @@ class PropertyStatusAndCategoriesTest {
 
     @Test
     fun testCategoryFilteringHouses() = runBlocking {
-        // Catégorie Maisons : doit inclure HOUSE et VILLA, statut PUBLISHED par défaut
+
         val houses = repository.filterProperties(category = "HOUSES").first()
         assertEquals(2, houses.size)
         assertTrue(houses.all { it.propertyType in listOf(PropertyType.HOUSE, PropertyType.VILLA) })
@@ -146,7 +141,7 @@ class PropertyStatusAndCategoriesTest {
 
     @Test
     fun testCategoryFilteringApartments() = runBlocking {
-        // Catégorie Appartements : doit inclure APARTMENT et STUDIO
+
         val apartments = repository.filterProperties(category = "APARTMENTS").first()
         assertEquals(2, apartments.size)
         assertTrue(apartments.all { it.propertyType in listOf(PropertyType.APARTMENT, PropertyType.STUDIO) })
@@ -155,7 +150,7 @@ class PropertyStatusAndCategoriesTest {
 
     @Test
     fun testCategoryFilteringLands() = runBlocking {
-        // Catégorie Terrains : LAND uniquement
+
         val lands = repository.filterProperties(category = "LANDS").first()
         assertEquals(1, lands.size)
         assertEquals(PropertyType.LAND, lands.first().propertyType)
@@ -163,7 +158,7 @@ class PropertyStatusAndCategoriesTest {
 
     @Test
     fun testTransactionModesForCategory() = runBlocking {
-        // Maisons À VENDRE
+
         val housesForSale = repository.filterProperties(
             category = "HOUSES",
             transaction = TransactionType.SALE
@@ -171,7 +166,6 @@ class PropertyStatusAndCategoriesTest {
         assertEquals(1, housesForSale.size)
         assertEquals("Villa Contemporaine Ambatobe", housesForSale.first().title)
 
-        // Maisons À LOUER
         val housesForRent = repository.filterProperties(
             category = "HOUSES",
             transaction = TransactionType.RENT
@@ -182,7 +176,7 @@ class PropertyStatusAndCategoriesTest {
 
     @Test
     fun testAvailablePropertiesExcludesSoldAndRented() = runBlocking {
-        // Les biens disponibles ne doivent contenir ni Vendu (id=6), ni Loué (id=7)
+
         val available = repository.getPublishedProperties().first()
         val availableIds = available.map { it.id }
         assertFalse(availableIds.contains(6L))
@@ -205,7 +199,7 @@ class PropertyStatusAndCategoriesTest {
 
     @Test
     fun testHistoryRetention() = runBlocking {
-        // L'historique conserve les biens dont la transaction est finalisée (Vendus + Loués)
+
         val history = repository.getHistoryProperties().first()
         assertEquals(2, history.size)
         val historyIds = history.map { it.id }.toSet()
@@ -216,24 +210,21 @@ class PropertyStatusAndCategoriesTest {
 
     @Test
     fun testFinalizeSaleTransitionsPropertyAndRemovesFromAvailable() = runBlocking {
-        // 1. Avant finalisation, houseForSale (id=1) est disponible
+
         val initialAvailableSales = repository.filterProperties(
             category = "HOUSES",
             transaction = TransactionType.SALE
         ).first()
         assertTrue(initialAvailableSales.any { it.id == 1L })
 
-        // 2. Finalisation de la vente
         repository.updatePropertyStatus(1L, PropertyStatus.SOLD)
 
-        // 3. Après finalisation, la maison ne doit plus être dans la liste des biens à vendre disponibles
         val updatedAvailableSales = repository.filterProperties(
             category = "HOUSES",
             transaction = TransactionType.SALE
         ).first()
         assertFalse(updatedAvailableSales.any { it.id == 1L })
 
-        // 4. Elle doit être présente dans les biens vendus et dans l'historique
         val soldList = repository.getSoldProperties().first()
         assertTrue(soldList.any { it.id == 1L })
 
@@ -243,24 +234,21 @@ class PropertyStatusAndCategoriesTest {
 
     @Test
     fun testFinalizeRentalTransitionsPropertyAndRemovesFromAvailable() = runBlocking {
-        // 1. Avant finalisation, aptForRent (id=3) est disponible
+
         val initialAvailableRentals = repository.filterProperties(
             category = "APARTMENTS",
             transaction = TransactionType.RENT
         ).first()
         assertTrue(initialAvailableRentals.any { it.id == 3L })
 
-        // 2. Finalisation de la location
         repository.updatePropertyStatus(3L, PropertyStatus.RENTED)
 
-        // 3. Après finalisation, l'appartement ne doit plus être dans la liste des biens à louer disponibles
         val updatedAvailableRentals = repository.filterProperties(
             category = "APARTMENTS",
             transaction = TransactionType.RENT
         ).first()
         assertFalse(updatedAvailableRentals.any { it.id == 3L })
 
-        // 4. Il doit être présent dans les biens loués et dans l'historique
         val rentedList = repository.getRentedProperties().first()
         assertTrue(rentedList.any { it.id == 3L })
 
@@ -270,7 +258,7 @@ class PropertyStatusAndCategoriesTest {
 
     @Test
     fun testReopenPropertyTransitionsBackToPublished() = runBlocking {
-        // Remettre en disponibilité le bien vendu (id=6)
+
         repository.updatePropertyStatus(6L, PropertyStatus.PUBLISHED)
 
         val available = repository.getPublishedProperties().first()
@@ -322,9 +310,6 @@ class PropertyStatusAndCategoriesTest {
         assertFalse(AvailabilityFilter.HISTORY.matches(houseForSale))
     }
 
-    // =========================================================================
-    // Test DAO implementation
-    // =========================================================================
     private class TestPropertyDao(
         private val list: MutableList<Property>
     ) : PropertyDao {

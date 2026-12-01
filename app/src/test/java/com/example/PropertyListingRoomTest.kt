@@ -14,10 +14,6 @@ import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
-/**
- * Tests unitaires validant les entités Room, les types et la structure de données
- * des annonces immobilières (prix, localisation, type, description, images).
- */
 class PropertyListingRoomTest {
 
     private val owner = User(
@@ -63,7 +59,6 @@ class PropertyListingRoomTest {
             viewCount = 42
         )
 
-        // Validation des attributs obligatoires
         assertEquals("Superbe Villa avec vue panoramique", property.title)
         assertTrue(property.description.contains("piscine") && property.description.contains("jardin"))
         assertEquals(450_000_000.0, property.price, 0.001)
@@ -73,14 +68,12 @@ class PropertyListingRoomTest {
         assertEquals(TransactionType.SALE, property.transactionType)
         assertEquals("Vente", property.transactionType.label)
 
-        // Localisation (Location)
         assertEquals("Antananarivo", property.city)
         assertEquals("Ivandry", property.district)
         assertEquals("Lot II M 45 Ivandry", property.address)
         assertEquals(-18.8792, property.latitude, 0.0001)
         assertEquals(47.5079, property.longitude, 0.0001)
 
-        // Spécifications & compteur de vues
         assertEquals(4, property.bedrooms)
         assertEquals(3, property.bathrooms)
         assertEquals(280.0, property.area, 0.01)
@@ -90,7 +83,7 @@ class PropertyListingRoomTest {
 
     @Test
     fun testPropertyTypeAndTransactionTypeCoverage() {
-        // Vérification de tous les types immobiliers
+
         val types = PropertyType.entries
         assertTrue(types.contains(PropertyType.APARTMENT))
         assertTrue(types.contains(PropertyType.HOUSE))
@@ -103,7 +96,6 @@ class PropertyListingRoomTest {
         assertEquals("Maison", PropertyType.HOUSE.label)
         assertEquals("Terrain", PropertyType.LAND.label)
 
-        // Types de transaction
         val transactions = TransactionType.entries
         assertTrue(transactions.contains(TransactionType.RENT))
         assertTrue(transactions.contains(TransactionType.SALE))
