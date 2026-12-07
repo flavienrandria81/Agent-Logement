@@ -1,8 +1,6 @@
 package com.example.ui.components
 
-import androidx.compose.foundation.background
 import androidx.compose.foundation.border
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -15,40 +13,31 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.TrendingUp
+import androidx.compose.material.icons.automirrored.filled.ShowChart
+import androidx.compose.material.icons.filled.AccountBalanceWallet
 import androidx.compose.material.icons.filled.Apartment
-import androidx.compose.material.icons.filled.Archive
 import androidx.compose.material.icons.filled.CalendarMonth
 import androidx.compose.material.icons.filled.Category
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.CheckCircleOutline
 import androidx.compose.material.icons.filled.Clear
-import androidx.compose.material.icons.filled.Delete
-import androidx.compose.material.icons.filled.Edit
-import androidx.compose.material.icons.filled.HighlightOff
+import androidx.compose.material.icons.filled.EventNote
+import androidx.compose.material.icons.filled.HomeWork
 import androidx.compose.material.icons.filled.HourglassTop
 import androidx.compose.material.icons.filled.MonetizationOn
 import androidx.compose.material.icons.filled.PendingActions
 import androidx.compose.material.icons.filled.PieChart
+import androidx.compose.material.icons.filled.Publish
 import androidx.compose.material.icons.filled.QuestionAnswer
-import androidx.compose.material.icons.automirrored.filled.ShowChart
-import androidx.compose.material.icons.filled.Visibility
-import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material.icons.filled.SwapHoriz
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -62,27 +51,22 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.example.data.model.InquiryStatus
-import com.example.data.model.InquiryType
+import com.example.data.analytics.DashboardAnalyticsEngine
 import com.example.data.model.OwnerStats
-import com.example.data.model.Property
+import com.example.data.model.PaymentReceipt
+import com.example.data.model.PaymentTransaction
+import com.example.data.model.PropertyContract
 import com.example.data.model.PropertyInquiryWithDetails
-import com.example.data.model.PropertyStatus
-import com.example.data.model.PropertyType
 import com.example.data.model.PropertyWithDetails
-import com.example.data.model.TransactionType
+import com.example.data.model.RentSchedule
 import com.example.data.model.VisitRequestWithDetails
-import com.example.data.model.VisitStatus
 import com.example.ui.theme.BorderWidth
 import com.example.ui.theme.CornerRadius
 import com.example.ui.theme.DesignColors
 import com.example.ui.theme.Elevation
 import com.example.ui.theme.IconSize
 import com.example.ui.theme.Spacing
-import java.text.NumberFormat
-import java.text.SimpleDateFormat
-import java.util.Date
-import java.util.Locale
+import com.example.util.CurrencyFormatter
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
@@ -91,17 +75,65 @@ fun OwnerDashboardAnalytics(
     myProperties: List<PropertyWithDetails>,
     inquiries: List<PropertyInquiryWithDetails>,
     visits: List<VisitRequestWithDetails>,
+    contracts: List<PropertyContract> = emptyList(),
+    rentSchedules: List<RentSchedule> = emptyList(),
+    paymentTransactions: List<PaymentTransaction> = emptyList(),
+    paymentReceipts: List<PaymentReceipt> = emptyList(),
+    currentOwnerId: Long? = null,
     modifier: Modifier = Modifier
 ) {
     val periods = listOf(ChartTimeFilter.DAY, ChartTimeFilter.WEEK, ChartTimeFilter.MONTH, ChartTimeFilter.ALL)
+    var periodListings by remember { mutableStateOf(ChartTimeFilter.ALL) }
     var periodInquiries by remember { mutableStateOf(ChartTimeFilter.ALL) }
     var periodVisits by remember { mutableStateOf(ChartTimeFilter.ALL) }
+    var periodFinance by remember { mutableStateOf(ChartTimeFilter.ALL) }
+
+    val resolvedOwnerId = currentOwnerId
+        ?: myProperties.firstOrNull()?.property?.ownerId
+        ?: contracts.firstOrNull()?.ownerId
+        ?: rentSchedules.firstOrNull()?.ownerId
+        ?: 0L
+
+    val snapshot = remember(
+        resolvedOwnerId,
+        myProperties,
+        inquiries,
+        visits,
+        contracts,
+        rentSchedules,
+        paymentTransactions,
+        paymentReceipts,
+        periodListings,
+        periodInquiries,
+        periodVisits,
+        periodFinance
+    ) {
+        DashboardAnalyticsEngine.computeOwnerSnapshot(
+            ownerId = resolvedOwnerId,
+            myProperties = myProperties,
+            inquiries = inquiries,
+            visits = visits,
+            contracts = contracts,
+            rentSchedules = rentSchedules,
+            paymentTransactions = paymentTransactions,
+            paymentReceipts = paymentReceipts,
+            periodListingsDays = periodListings.days,
+            isAllListings = periodListings == ChartTimeFilter.ALL,
+            periodInquiriesDays = periodInquiries.days,
+            isAllInquiries = periodInquiries == ChartTimeFilter.ALL,
+            periodVisitsDays = periodVisits.days,
+            isAllVisits = periodVisits == ChartTimeFilter.ALL,
+            periodFinanceDays = periodFinance.days,
+            isAllFinance = periodFinance == ChartTimeFilter.ALL
+        )
+    }
 
     Column(
-        modifier = modifier.fillMaxWidth(),
+        modifier = modifier
+            .fillMaxWidth()
+            .testTag("owner_analytics_dashboard"),
         verticalArrangement = Arrangement.spacedBy(Spacing.md)
     ) {
-
         Text(
             text = "Indicateurs de Performance Propriétaire",
             style = MaterialTheme.typography.titleMedium,
@@ -116,73 +148,75 @@ fun OwnerDashboardAnalytics(
             maxItemsInEachRow = 2
         ) {
             val itemWidth = Modifier.weight(1f)
+            val propStatus = snapshot.propertyStatusCounts
+            val vc = snapshot.visitStatusCounts
 
             OwnerStatCard(
                 title = "Total de mes biens",
-                value = "${ownerStats.totalProperties}",
+                value = "${propStatus.total}",
                 icon = Icons.Default.Apartment,
                 color = DesignColors.Primary,
                 modifier = itemWidth
             )
             OwnerStatCard(
-                title = "Annonces publiées",
-                value = "${ownerStats.publishedCount}",
+                title = "Biens disponibles",
+                value = "${propStatus.available}",
                 icon = Icons.Default.CheckCircle,
                 color = DesignColors.Success,
                 modifier = itemWidth
             )
             OwnerStatCard(
+                title = "Biens loués / vendus",
+                value = "${propStatus.rented} / ${propStatus.sold}",
+                icon = Icons.Default.HomeWork,
+                color = Color(0xFF2563EB),
+                modifier = itemWidth
+            )
+            OwnerStatCard(
                 title = "En attente modération",
-                value = "${ownerStats.pendingCount}",
+                value = "${propStatus.pending}",
                 icon = Icons.Default.HourglassTop,
                 color = DesignColors.Warning,
                 modifier = itemWidth
             )
             OwnerStatCard(
-                title = "Annonces refusées",
-                value = "${ownerStats.rejectedCount}",
-                icon = Icons.Default.HighlightOff,
-                color = DesignColors.Error,
-                modifier = itemWidth
-            )
-            OwnerStatCard(
-                title = "Demandes de location",
-                value = "${ownerStats.rentalInquiriesCount}",
-                icon = Icons.Default.MonetizationOn,
-                color = Color(0xFF0284C7),
-                modifier = itemWidth
-            )
-            OwnerStatCard(
-                title = "Demandes d'achat",
-                value = "${ownerStats.purchaseInquiriesCount}",
-                icon = Icons.Default.MonetizationOn,
-                color = Color(0xFF10B981),
-                modifier = itemWidth
-            )
-            OwnerStatCard(
                 title = "Visites demandées",
-                value = "${ownerStats.visitRequestsCount}",
+                value = "${vc.total}",
                 icon = Icons.Default.CalendarMonth,
                 color = Color(0xFF8B5CF6),
                 modifier = itemWidth
             )
             OwnerStatCard(
-                title = "Demandes en attente",
-                value = "${ownerStats.pendingRequestsCount}",
-                icon = Icons.Default.PendingActions,
+                title = "Contrats actifs / clos",
+                value = "${snapshot.activeContractsCount} / ${snapshot.completedContractsCount}",
+                icon = Icons.Default.SwapHoriz,
+                color = Color(0xFF0284C7),
+                modifier = itemWidth
+            )
+            OwnerStatCard(
+                title = "Revenus encaissés",
+                value = CurrencyFormatter.formatAriary(snapshot.totalCollectedIncomeMga),
+                icon = Icons.Default.AccountBalanceWallet,
+                color = Color(0xFF059669),
+                modifier = itemWidth
+            )
+            OwnerStatCard(
+                title = "Loyers à percevoir",
+                value = CurrencyFormatter.formatAriary(snapshot.pendingSchedulesAmountMga),
+                icon = Icons.Default.EventNote,
                 color = Color(0xFFF59E0B),
                 modifier = itemWidth
             )
             OwnerStatCard(
                 title = "Demandes acceptées",
-                value = "${ownerStats.acceptedRequestsCount}",
+                value = "${snapshot.acceptedInquiriesCount}",
                 icon = Icons.Default.CheckCircleOutline,
                 color = Color(0xFF059669),
                 modifier = itemWidth
             )
             OwnerStatCard(
                 title = "Demandes refusées",
-                value = "${ownerStats.rejectedRequestsCount}",
+                value = "${snapshot.rejectedInquiriesCount}",
                 icon = Icons.Default.Clear,
                 color = Color(0xFFDC2626),
                 modifier = itemWidth
@@ -198,23 +232,20 @@ fun OwnerDashboardAnalytics(
             color = MaterialTheme.colorScheme.onBackground
         )
 
-        val pub = myProperties.count { it.property.status == PropertyStatus.PUBLISHED }
-        val pend = myProperties.count { it.property.status == PropertyStatus.PENDING }
-        val rej = myProperties.count { it.property.status == PropertyStatus.REJECTED }
-        val arch = myProperties.count { it.property.status == PropertyStatus.ARCHIVED || it.property.status == PropertyStatus.DRAFT }
-        val done = myProperties.count { it.property.status == PropertyStatus.RENTED || it.property.status == PropertyStatus.SOLD }
-
-        val ownerStatusSlices = listOf(
-            DonutSliceData("Publiées", pub.toFloat(), Color(0xFF10B981)),
-            DonutSliceData("En attente", pend.toFloat(), Color(0xFFF59E0B)),
-            DonutSliceData("Refusées", rej.toFloat(), Color(0xFFEF4444)),
-            DonutSliceData("Louées/Vendues", done.toFloat(), Color(0xFF3B82F6)),
-            DonutSliceData("Archivées", arch.toFloat(), Color(0xFF6B7280))
-        ).filter { it.value > 0f }
-
+        val propStatus = snapshot.propertyStatusCounts
+        val ownerStatusSlices = remember(propStatus) {
+            listOf(
+                DonutSliceData("Disponibles", propStatus.available.toFloat(), Color(0xFF10B981)),
+                DonutSliceData("Loués", propStatus.rented.toFloat(), Color(0xFF2563EB)),
+                DonutSliceData("Vendus", propStatus.sold.toFloat(), Color(0xFFD97706)),
+                DonutSliceData("En attente", propStatus.pending.toFloat(), Color(0xFFF59E0B)),
+                DonutSliceData("Refusées", propStatus.rejected.toFloat(), Color(0xFFEF4444)),
+                DonutSliceData("Archivées", propStatus.archivedOrDraft.toFloat(), Color(0xFF6B7280))
+            ).filter { it.value > 0f }
+        }
         ChartContainer(
-            title = "1. Mes annonces par statut",
-            subtitle = "Répartition du statut de validation et disponibilité de vos biens",
+            title = "1. Répartition : disponibles, loués et vendus",
+            subtitle = "${propStatus.available} disponibles · ${propStatus.rented} loués · ${propStatus.sold} vendus",
             icon = Icons.Default.PieChart,
             isEmpty = ownerStatusSlices.isEmpty(),
             emptyMessage = "Aucun bien enregistré dans votre espace."
@@ -222,20 +253,35 @@ fun OwnerDashboardAnalytics(
             InteractiveDonutChart(slices = ownerStatusSlices, centerLabel = "Biens")
         }
 
-        val aptCount = myProperties.count { it.property.propertyType == PropertyType.APARTMENT || it.property.propertyType == PropertyType.STUDIO }
-        val houseCount = myProperties.count { it.property.propertyType == PropertyType.HOUSE || it.property.propertyType == PropertyType.VILLA }
-        val landCount = myProperties.count { it.property.propertyType == PropertyType.LAND }
-        val comCount = myProperties.count { it.property.propertyType == PropertyType.COMMERCIAL }
-
-        val ownerTypeSlices = listOf(
-            DonutSliceData("Appartements", aptCount.toFloat(), Color(0xFF2563EB)),
-            DonutSliceData("Maisons/Villas", houseCount.toFloat(), Color(0xFF059669)),
-            DonutSliceData("Terrains", landCount.toFloat(), Color(0xFFD97706)),
-            DonutSliceData("Commerce", comCount.toFloat(), Color(0xFF7C3AED))
-        ).filter { it.value > 0f }
-
+        val listingPoints = remember(snapshot.listingsSeries) { snapshot.listingsSeries.toTimePoints() }
         ChartContainer(
-            title = "2. Mes biens par type",
+            title = "2. Évolution de mes annonces immobilières",
+            subtitle = "Annonces créées et publiées dans votre patrimoine",
+            icon = Icons.Default.Publish,
+            periods = periods,
+            selectedPeriod = periodListings,
+            onPeriodSelected = { periodListings = it },
+            isEmpty = listingPoints.isEmpty() || listingPoints.all { it.value == 0f },
+            emptyMessage = "Aucune annonce enregistrée sur cette période."
+        ) {
+            InteractiveLineChart(
+                points = listingPoints,
+                lineColor = Color(0xFF10B981),
+                unit = "annonces"
+            )
+        }
+
+        val catCounts = snapshot.propertyCategoryCounts
+        val ownerTypeSlices = remember(catCounts) {
+            listOf(
+                DonutSliceData("Appartements", catCounts.apartments.toFloat(), Color(0xFF2563EB)),
+                DonutSliceData("Maisons/Villas", catCounts.houses.toFloat(), Color(0xFF059669)),
+                DonutSliceData("Terrains", catCounts.lands.toFloat(), Color(0xFFD97706)),
+                DonutSliceData("Commerce", catCounts.commercial.toFloat(), Color(0xFF7C3AED))
+            ).filter { it.value > 0f }
+        }
+        ChartContainer(
+            title = "3. Mes biens par catégorie",
             subtitle = "Typologie de votre patrimoine immobilier",
             icon = Icons.Default.Category,
             isEmpty = ownerTypeSlices.isEmpty(),
@@ -244,101 +290,161 @@ fun OwnerDashboardAnalytics(
             InteractiveDonutChart(slices = ownerTypeSlices, centerLabel = "Total")
         }
 
-        val rentCount = myProperties.count { it.property.transactionType == TransactionType.RENT }
-        val saleCount = myProperties.count { it.property.transactionType == TransactionType.SALE }
-
-        val ownerTxBars = listOf(
-            BarItemData("Location", rentCount.toFloat(), "$rentCount biens", Color(0xFF0284C7)),
-            BarItemData("Vente", saleCount.toFloat(), "$saleCount biens", Color(0xFF10B981))
-        )
-
+        val ownerTxBars = remember(snapshot.rentPropertiesCount, snapshot.salePropertiesCount) {
+            listOf(
+                BarItemData("Location", snapshot.rentPropertiesCount.toFloat(), "${snapshot.rentPropertiesCount} biens", Color(0xFF0284C7)),
+                BarItemData("Vente", snapshot.salePropertiesCount.toFloat(), "${snapshot.salePropertiesCount} biens", Color(0xFF10B981))
+            )
+        }
         ChartContainer(
-            title = "3. Mes biens en location et en vente",
+            title = "4. Mes biens en location et en vente",
             subtitle = "Proportion entre biens à louer et biens à vendre",
-            icon = Icons.Default.MonetizationOn,
-            isEmpty = myProperties.isEmpty(),
+            icon = Icons.Default.HomeWork,
+            isEmpty = snapshot.propertyStatusCounts.total == 0,
             emptyMessage = "Aucune annonce enregistrée."
         ) {
             InteractiveBarChart(bars = ownerTxBars)
         }
 
-        val now = System.currentTimeMillis()
-        val inqCutoff = now - (periodInquiries.days.toLong() * 86_400_000L)
-        val filteredInqs = inquiries.filter {
-            periodInquiries == ChartTimeFilter.ALL || it.inquiry.createdAt >= inqCutoff
-        }
-        val inqPoints = computeOwnerTimePoints(filteredInqs.map { it.inquiry.createdAt }, periodInquiries)
-
-        ChartContainer(
-            title = "4. Évolution des demandes reçues",
-            subtitle = "Dossiers de location et offres d'achat reçus dans le temps",
-            icon = Icons.AutoMirrored.Filled.ShowChart,
-            periods = periods,
-            selectedPeriod = periodInquiries,
-            onPeriodSelected = { periodInquiries = it },
-            isEmpty = inqPoints.all { it.value == 0f },
-            emptyMessage = "Aucune demande reçue sur cette période."
-        ) {
-            InteractiveLineChart(
-                points = inqPoints,
-                lineColor = Color(0xFF0284C7),
-                unit = "demandes"
+        val vc = snapshot.visitStatusCounts
+        val visitPoints = remember(snapshot.visitsSeries) { snapshot.visitsSeries.toTimePoints() }
+        val visitStatusBars = remember(vc) {
+            listOf(
+                BarItemData("En attente", vc.pending.toFloat(), "${vc.pending}", Color(0xFFF59E0B)),
+                BarItemData("Confirmées", vc.accepted.toFloat(), "${vc.accepted}", Color(0xFF0284C7)),
+                BarItemData("Effectuées", vc.completed.toFloat(), "${vc.completed}", Color(0xFF10B981)),
+                BarItemData("Annul./Ref.", vc.declinedOrCancelled.toFloat(), "${vc.declinedOrCancelled}", Color(0xFFEF4444))
             )
         }
-
-        val visitCutoff = now - (periodVisits.days.toLong() * 86_400_000L)
-        val filteredVisits = visits.filter {
-            periodVisits == ChartTimeFilter.ALL || it.request.createdAt >= visitCutoff
-        }
-        val visitPoints = computeOwnerTimePoints(filteredVisits.map { it.request.createdAt }, periodVisits)
-
         ChartContainer(
-            title = "5. Visites demandées par période",
-            subtitle = "Fréquence des demandes de visite de vos logements",
+            title = "5. Demandes de visite reçues",
+            subtitle = "Total : ${vc.total} visites (${vc.completed} effectuées · ${vc.pending} en attente)",
             icon = Icons.Default.CalendarMonth,
             periods = periods,
             selectedPeriod = periodVisits,
             onPeriodSelected = { periodVisits = it },
-            isEmpty = visitPoints.all { it.value == 0f },
-            emptyMessage = "Aucune demande de visite sur cette période."
+            isEmpty = vc.total == 0,
+            emptyMessage = "Aucune demande de visite reçue pour vos biens."
         ) {
-            InteractiveLineChart(
-                points = visitPoints,
-                lineColor = Color(0xFFF59E0B),
-                unit = "visites"
-            )
+            Column(verticalArrangement = Arrangement.spacedBy(Spacing.md)) {
+                InteractiveBarChart(bars = visitStatusBars)
+                if (visitPoints.any { it.value > 0f }) {
+                    InteractiveLineChart(
+                        points = visitPoints,
+                        lineColor = Color(0xFFF59E0B),
+                        unit = "visites"
+                    )
+                }
+            }
         }
 
-        val ownerPriceBrackets = computeOwnerPriceBrackets(myProperties)
-
+        val rentalAndSalesPoints = remember(snapshot.rentalsAndSalesSeries) {
+            snapshot.rentalsAndSalesSeries.toTimePoints()
+        }
         ChartContainer(
-            title = "6. Distribution des prix de mes biens",
+            title = "6. Évolution des locations et ventes",
+            subtitle = "${snapshot.realizedRentalsCount} locations · ${snapshot.realizedSalesCount} ventes réalisées",
+            icon = Icons.Default.SwapHoriz,
+            periods = periods,
+            selectedPeriod = periodFinance,
+            onPeriodSelected = { periodFinance = it },
+            isEmpty = (rentalAndSalesPoints.isEmpty() || rentalAndSalesPoints.all { it.value == 0f }) &&
+                snapshot.realizedRentalsCount == 0 && snapshot.realizedSalesCount == 0,
+            emptyMessage = "Aucune location ni vente finalisée sur cette période."
+        ) {
+            Column(verticalArrangement = Arrangement.spacedBy(Spacing.md)) {
+                if (rentalAndSalesPoints.any { it.value > 0f }) {
+                    InteractiveLineChart(
+                        points = rentalAndSalesPoints,
+                        lineColor = Color(0xFF0284C7),
+                        unit = "opérations"
+                    )
+                }
+                InteractiveBarChart(
+                    bars = listOf(
+                        BarItemData("Locations", snapshot.realizedRentalsCount.toFloat(), "${snapshot.realizedRentalsCount} loués", Color(0xFF2563EB)),
+                        BarItemData("Ventes", snapshot.realizedSalesCount.toFloat(), "${snapshot.realizedSalesCount} vendus", Color(0xFF10B981))
+                    )
+                )
+            }
+        }
+
+        val paymentPoints = remember(snapshot.paymentHistorySeries) {
+            snapshot.paymentHistorySeries.toTimePoints()
+        }
+        val totalSchedules = snapshot.paidSchedulesCount + snapshot.dueSchedulesCount +
+            snapshot.lateSchedulesCount + snapshot.pendingValidationSchedulesCount + snapshot.upcomingSchedulesCount
+        ChartContainer(
+            title = "7. Historique des paiements & revenus locatifs",
+            subtitle = "Encaissés : ${CurrencyFormatter.formatAriary(snapshot.totalCollectedIncomeMga)} · À percevoir : ${CurrencyFormatter.formatAriary(snapshot.pendingSchedulesAmountMga)}",
+            icon = Icons.Default.AccountBalanceWallet,
+            periods = periods,
+            selectedPeriod = periodFinance,
+            onPeriodSelected = { periodFinance = it },
+            isEmpty = (paymentPoints.isEmpty() || paymentPoints.all { it.value == 0f }) && totalSchedules == 0,
+            emptyMessage = "Aucun paiement ni échéance locative enregistré."
+        ) {
+            Column(verticalArrangement = Arrangement.spacedBy(Spacing.md)) {
+                if (paymentPoints.any { it.value > 0f }) {
+                    InteractiveLineChart(
+                        points = paymentPoints,
+                        lineColor = Color(0xFF059669),
+                        unit = "Ar",
+                        valueFormatter = { CurrencyFormatter.formatAriary(it.toDouble()) }
+                    )
+                }
+                if (totalSchedules > 0) {
+                    InteractiveBarChart(
+                        bars = listOf(
+                            BarItemData("Payées", snapshot.paidSchedulesCount.toFloat(), "${snapshot.paidSchedulesCount}", Color(0xFF10B981)),
+                            BarItemData("Dues", snapshot.dueSchedulesCount.toFloat(), "${snapshot.dueSchedulesCount}", Color(0xFF0284C7)),
+                            BarItemData("En retard", snapshot.lateSchedulesCount.toFloat(), "${snapshot.lateSchedulesCount}", Color(0xFFEF4444)),
+                            BarItemData("À valider", snapshot.pendingValidationSchedulesCount.toFloat(), "${snapshot.pendingValidationSchedulesCount}", Color(0xFFF59E0B))
+                        )
+                    )
+                }
+            }
+        }
+
+        val inqPoints = remember(snapshot.inquiriesSeries) { snapshot.inquiriesSeries.toTimePoints() }
+        val ownerDecisionsBars = remember(snapshot) {
+            listOf(
+                BarItemData("En attente", snapshot.pendingInquiriesCount.toFloat(), "${snapshot.pendingInquiriesCount} en cours", Color(0xFFF59E0B)),
+                BarItemData("Acceptées", snapshot.acceptedInquiriesCount.toFloat(), "${snapshot.acceptedInquiriesCount} validées", Color(0xFF10B981)),
+                BarItemData("Refusées", snapshot.rejectedInquiriesCount.toFloat(), "${snapshot.rejectedInquiriesCount} refusées", Color(0xFFEF4444))
+            )
+        }
+        ChartContainer(
+            title = "8. Statistiques des transactions & candidatures",
+            subtitle = "${snapshot.activeContractsCount} contrats actifs · ${snapshot.completedContractsCount} clos · ${snapshot.rentalInquiriesCount + snapshot.purchaseInquiriesCount} dossiers",
+            icon = Icons.Default.QuestionAnswer,
+            periods = periods,
+            selectedPeriod = periodInquiries,
+            onPeriodSelected = { periodInquiries = it },
+            isEmpty = snapshot.rentalInquiriesCount == 0 && snapshot.purchaseInquiriesCount == 0 && snapshot.activeContractsCount == 0 && snapshot.completedContractsCount == 0,
+            emptyMessage = "Aucune candidature ni transaction enregistrée pour l'instant."
+        ) {
+            Column(verticalArrangement = Arrangement.spacedBy(Spacing.md)) {
+                InteractiveBarChart(bars = ownerDecisionsBars)
+                if (inqPoints.any { it.value > 0f }) {
+                    InteractiveLineChart(
+                        points = inqPoints,
+                        lineColor = Color(0xFF0284C7),
+                        unit = "demandes"
+                    )
+                }
+            }
+        }
+
+        val ownerPriceBrackets = remember(myProperties) { computeOwnerPriceBrackets(myProperties) }
+        ChartContainer(
+            title = "9. Distribution des prix de mes biens",
             subtitle = "Répartition tarifaire de vos annonces actuelles",
             icon = Icons.Default.MonetizationOn,
-            isEmpty = ownerPriceBrackets.all { it.second == 0 },
+            isEmpty = myProperties.isEmpty(),
             emptyMessage = "Aucun bien répertorié."
         ) {
             PriceDistributionChart(brackets = ownerPriceBrackets, color = DesignColors.Primary)
-        }
-
-        val pendInqs = inquiries.count { it.inquiry.status == InquiryStatus.PENDING }
-        val accInqs = inquiries.count { it.inquiry.status == InquiryStatus.ACCEPTED }
-        val rejInqs = inquiries.count { it.inquiry.status == InquiryStatus.REJECTED }
-
-        val ownerDecisionsBars = listOf(
-            BarItemData("En attente", pendInqs.toFloat(), "$pendInqs en cours", Color(0xFFF59E0B)),
-            BarItemData("Acceptées", accInqs.toFloat(), "$accInqs validées", Color(0xFF10B981)),
-            BarItemData("Refusées", rejInqs.toFloat(), "$rejInqs refusées", Color(0xFFEF4444))
-        )
-
-        ChartContainer(
-            title = "7. Demandes acceptées, en attente et refusées",
-            subtitle = "Taux de traitement de vos candidatures locataires et acquéreurs",
-            icon = Icons.Default.QuestionAnswer,
-            isEmpty = pendInqs == 0 && accInqs == 0 && rejInqs == 0,
-            emptyMessage = "Aucune candidature reçue pour l'instant."
-        ) {
-            InteractiveBarChart(bars = ownerDecisionsBars)
         }
     }
 }
@@ -393,30 +499,11 @@ fun OwnerStatCard(
     }
 }
 
-private fun computeOwnerTimePoints(timestamps: List<Long>, filter: ChartTimeFilter): List<TimePoint> {
-    if (timestamps.isEmpty()) {
-        return listOf(TimePoint("P-3", 0f), TimePoint("P-2", 0f), TimePoint("P-1", 0f), TimePoint("Actuel", 0f))
-    }
-    val now = System.currentTimeMillis()
-    val sdf = SimpleDateFormat("dd MMM", Locale.FRANCE)
-    val numSegments = 5
-    val segmentDuration = (filter.days.toLong() * 86_400_000L) / numSegments
-    val result = mutableListOf<TimePoint>()
-
-    for (i in 0 until numSegments) {
-        val segStart = now - ((numSegments - i) * segmentDuration)
-        val segEnd = segStart + segmentDuration
-        val count = timestamps.count { it in segStart..segEnd }
-        result.add(TimePoint(label = sdf.format(Date(segEnd)), value = count.toFloat(), timestamp = segEnd))
-    }
-    return result
-}
-
 private fun computeOwnerPriceBrackets(properties: List<PropertyWithDetails>): List<Pair<String, Int>> {
     val b1 = properties.count { it.property.price < 2_000_000.0 }
-    val b2 = properties.count { it.property.price in 2_000_000.0..5_000_000.0 }
-    val b3 = properties.count { it.property.price in 5_000_000.0..100_000_000.0 }
-    val b4 = properties.count { it.property.price in 100_000_000.0..400_000_000.0 }
+    val b2 = properties.count { it.property.price >= 2_000_000.0 && it.property.price < 5_000_000.0 }
+    val b3 = properties.count { it.property.price >= 5_000_000.0 && it.property.price < 100_000_000.0 }
+    val b4 = properties.count { it.property.price >= 100_000_000.0 && it.property.price <= 400_000_000.0 }
     val b5 = properties.count { it.property.price > 400_000_000.0 }
 
     return listOf(

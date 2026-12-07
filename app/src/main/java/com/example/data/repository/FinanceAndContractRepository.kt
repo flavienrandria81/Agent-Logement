@@ -91,16 +91,38 @@ class FinanceAndContractRepository(
     fun getAllPaymentTransactions(): Flow<List<PaymentTransaction>> =
         extensionDao.getAllPaymentTransactions().flowOn(Dispatchers.IO)
 
+    fun getPaymentTransactionsForUser(user: User?): Flow<List<PaymentTransaction>> {
+        if (user == null) return kotlinx.coroutines.flow.flowOf(emptyList())
+        return when (user.role) {
+            UserRole.ADMIN -> extensionDao.getAllPaymentTransactions()
+            UserRole.OWNER -> extensionDao.getPaymentTransactionsForOwner(user.id)
+            UserRole.AGENT -> extensionDao.getPaymentTransactionsForAgent(user.id)
+            UserRole.USER -> extensionDao.getPaymentTransactionsForClient(user.id)
+        }.flowOn(Dispatchers.IO)
+    }
+
     fun getReceiptsForUser(user: User?): Flow<List<PaymentReceipt>> {
         if (user == null) return kotlinx.coroutines.flow.flowOf(emptyList())
         return when (user.role) {
-            UserRole.ADMIN, UserRole.OWNER, UserRole.AGENT -> extensionDao.getAllPaymentReceipts()
+            UserRole.ADMIN -> extensionDao.getAllPaymentReceipts()
+            UserRole.OWNER -> extensionDao.getPaymentReceiptsForOwner(user.id)
+            UserRole.AGENT -> extensionDao.getPaymentReceiptsForAgent(user.id)
             UserRole.USER -> extensionDao.getPaymentReceiptsForUser(user.id)
         }.flowOn(Dispatchers.IO)
     }
 
     fun getFinancialAuditLogs(): Flow<List<FinancialAuditLog>> =
         extensionDao.getRecentFinancialAuditLogs(250).flowOn(Dispatchers.IO)
+
+    fun getFinancialAuditLogsForUser(user: User?): Flow<List<FinancialAuditLog>> {
+        if (user == null) return kotlinx.coroutines.flow.flowOf(emptyList())
+        return when (user.role) {
+            UserRole.ADMIN -> extensionDao.getRecentFinancialAuditLogs(250)
+            UserRole.OWNER -> extensionDao.getFinancialAuditLogsForOwner(user.id, 250)
+            UserRole.AGENT -> extensionDao.getFinancialAuditLogsForAgent(user.id, 250)
+            UserRole.USER -> kotlinx.coroutines.flow.flowOf(emptyList())
+        }.flowOn(Dispatchers.IO)
+    }
 
     fun getCommissionConfig(): Flow<CommissionConfig?> =
         extensionDao.getCommissionConfig().flowOn(Dispatchers.IO)

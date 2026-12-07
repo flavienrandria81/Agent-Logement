@@ -427,13 +427,22 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), null)
 
-    val allVisits: StateFlow<List<VisitRequest>> = repository.getAllVisits()
+    val allVisits: StateFlow<List<VisitRequest>> = currentUser
+        .flatMapLatest { user ->
+            if (user?.role == UserRole.ADMIN) repository.getAllVisits() else flowOf(emptyList())
+        }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
 
-    val allMessages: StateFlow<List<Message>> = repository.getAllMessages()
+    val allMessages: StateFlow<List<Message>> = currentUser
+        .flatMapLatest { user ->
+            if (user?.role == UserRole.ADMIN) repository.getAllMessages() else flowOf(emptyList())
+        }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
 
-    val allInquiries: StateFlow<List<PropertyInquiry>> = repository.getAllInquiries()
+    val allInquiries: StateFlow<List<PropertyInquiry>> = currentUser
+        .flatMapLatest { user ->
+            if (user?.role == UserRole.ADMIN) repository.getAllInquiries() else flowOf(emptyList())
+        }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
 
     val inquiriesWithDetails: StateFlow<List<PropertyInquiryWithDetails>> = combine(_currentUserId, currentUser) { id, user ->
@@ -1967,8 +1976,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
 
     val paymentTransactions: StateFlow<List<PaymentTransaction>> = currentUser.flatMapLatest { user ->
-        if (user == null) flowOf(emptyList())
-        else repository.financeAndContractRepository.getAllPaymentTransactions()
+        repository.financeAndContractRepository.getPaymentTransactionsForUser(user)
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
 
     val paymentReceipts: StateFlow<List<PaymentReceipt>> = currentUser.flatMapLatest { user ->
@@ -1976,11 +1984,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
 
     val financialAuditLogs: StateFlow<List<FinancialAuditLog>> = currentUser.flatMapLatest { user ->
-        if (user?.role == UserRole.ADMIN || user?.role == UserRole.OWNER || user?.role == UserRole.AGENT) {
-            repository.financeAndContractRepository.getFinancialAuditLogs()
-        } else {
-            flowOf(emptyList())
-        }
+        repository.financeAndContractRepository.getFinancialAuditLogsForUser(user)
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
 
     val commissionConfig: StateFlow<CommissionConfig?> =

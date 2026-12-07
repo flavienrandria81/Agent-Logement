@@ -106,6 +106,7 @@ class RealEstateRepository(context: Context) {
     )
     val financeAndContractRepository: FinanceAndContractRepository = FinanceAndContractRepository(database)
     val identityVerificationRepository: IdentityVerificationRepository = IdentityVerificationRepository(appContext, database)
+    val analyticsRepository: AnalyticsRepository by lazy { AnalyticsRepository(database, this) }
 
     suspend fun ensureDatabaseReady() = withContext(Dispatchers.IO) {
         DatabaseInitializer.seedDatabaseIfEmpty(database)
@@ -177,10 +178,12 @@ class RealEstateRepository(context: Context) {
             properties.map { prop ->
                 val images = imagesByProp[prop.id].orEmpty()
                 val owner = usersById[prop.ownerId]
+                val agent = prop.managedByAgentId?.let { usersById[it] }
                 PropertyWithDetails(
                     property = prop,
                     images = images,
-                    owner = owner
+                    owner = owner,
+                    agent = agent
                 )
             }
         }.flowOn(Dispatchers.IO)
@@ -1007,7 +1010,8 @@ class RealEstateRepository(context: Context) {
     fun getVisitsWithDetails(userId: Long, role: UserRole): Flow<List<VisitRequestWithDetails>> {
         val visitsFlow = when (role) {
             UserRole.USER -> interactionDao.getVisitsByUser(userId)
-            UserRole.OWNER, UserRole.AGENT -> interactionDao.getVisitsForOwner(userId)
+            UserRole.OWNER -> interactionDao.getVisitsForOwner(userId)
+            UserRole.AGENT -> interactionDao.getVisitsForAgent(userId)
             UserRole.ADMIN -> interactionDao.getAllVisits()
         }
 

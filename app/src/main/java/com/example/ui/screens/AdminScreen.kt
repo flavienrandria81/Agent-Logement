@@ -522,6 +522,10 @@ fun AdminScreen(
                         allUsers = allUsers,
                         allVisits = allVisits,
                         allInquiries = allInquiries,
+                        contracts = contracts,
+                        paymentTransactions = paymentTransactions,
+                        paymentReceipts = paymentReceipts,
+                        commissions = commissions,
                         reports = allReports,
                         modifier = Modifier.fillMaxWidth()
                     )

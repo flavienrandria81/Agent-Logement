@@ -837,6 +837,20 @@ class ExtensionModulesTest {
             }
 
             override fun getAllPaymentTransactions(): Flow<List<PaymentTransaction>> = transactionsFlow
+            override fun getPaymentTransactionsForOwner(ownerId: Long): Flow<List<PaymentTransaction>> =
+                transactionsFlow.map { list ->
+                    val ownerContractIds = contractsFlow.value.filter { it.ownerId == ownerId }.map { it.id }.toSet()
+                    val ownerPropIds = propertiesFlow.value.filter { it.ownerId == ownerId }.map { it.id }.toSet()
+                    list.filter { it.contractId in ownerContractIds || it.propertyId in ownerPropIds }
+                }
+            override fun getPaymentTransactionsForAgent(agentId: Long): Flow<List<PaymentTransaction>> =
+                transactionsFlow.map { list ->
+                    val agentContractIds = contractsFlow.value.filter { it.agentId == agentId }.map { it.id }.toSet()
+                    val agentPropIds = propertiesFlow.value.filter { it.managedByAgentId == agentId }.map { it.id }.toSet()
+                    list.filter { it.contractId in agentContractIds || it.propertyId in agentPropIds }
+                }
+            override fun getPaymentTransactionsForClient(userId: Long): Flow<List<PaymentTransaction>> =
+                transactionsFlow.map { list -> list.filter { it.payerUserId == userId } }
             override fun getTransactionsForContract(contractId: Long): Flow<List<PaymentTransaction>> =
                 transactionsFlow.map { list -> list.filter { it.contractId == contractId } }
             override suspend fun getPaymentTransactionById(transactionId: Long): PaymentTransaction? =
@@ -868,6 +882,18 @@ class ExtensionModulesTest {
             override fun getAllPaymentReceipts(): Flow<List<PaymentReceipt>> = receiptsFlow
             override fun getPaymentReceiptsForUser(userId: Long): Flow<List<PaymentReceipt>> =
                 receiptsFlow.map { list -> list.filter { it.payerUserId == userId } }
+            override fun getPaymentReceiptsForOwner(ownerId: Long): Flow<List<PaymentReceipt>> =
+                receiptsFlow.map { list ->
+                    val ownerContractIds = contractsFlow.value.filter { it.ownerId == ownerId }.map { it.id }.toSet()
+                    val ownerPropIds = propertiesFlow.value.filter { it.ownerId == ownerId }.map { it.id }.toSet()
+                    list.filter { it.contractId in ownerContractIds || it.propertyId in ownerPropIds }
+                }
+            override fun getPaymentReceiptsForAgent(agentId: Long): Flow<List<PaymentReceipt>> =
+                receiptsFlow.map { list ->
+                    val agentContractIds = contractsFlow.value.filter { it.agentId == agentId }.map { it.id }.toSet()
+                    val agentPropIds = propertiesFlow.value.filter { it.managedByAgentId == agentId }.map { it.id }.toSet()
+                    list.filter { it.contractId in agentContractIds || it.propertyId in agentPropIds }
+                }
             override suspend fun getReceiptByTransactionId(transactionId: Long): PaymentReceipt? =
                 receiptsFlow.value.firstOrNull { it.transactionId == transactionId }
             override suspend fun countReceiptsSync(): Int = receiptsFlow.value.size
@@ -878,6 +904,16 @@ class ExtensionModulesTest {
             }
 
             override fun getRecentFinancialAuditLogs(limit: Int): Flow<List<FinancialAuditLog>> = auditLogsFlow
+            override fun getFinancialAuditLogsForOwner(ownerId: Long, limit: Int): Flow<List<FinancialAuditLog>> =
+                auditLogsFlow.map { list ->
+                    val ownerContractIds = contractsFlow.value.filter { it.ownerId == ownerId }.map { it.id }.toSet()
+                    list.filter { it.contractId in ownerContractIds }.take(limit)
+                }
+            override fun getFinancialAuditLogsForAgent(agentId: Long, limit: Int): Flow<List<FinancialAuditLog>> =
+                auditLogsFlow.map { list ->
+                    val agentContractIds = contractsFlow.value.filter { it.agentId == agentId }.map { it.id }.toSet()
+                    list.filter { it.contractId in agentContractIds }.take(limit)
+                }
             override fun getFinancialAuditLogsForContract(contractId: Long): Flow<List<FinancialAuditLog>> =
                 auditLogsFlow.map { list -> list.filter { it.contractId == contractId } }
             override suspend fun insertFinancialAuditLog(log: FinancialAuditLog): Long {

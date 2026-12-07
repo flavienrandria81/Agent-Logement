@@ -35,8 +35,11 @@ interface InteractionDao {
     @Query("SELECT * FROM visit_requests WHERE userId = :userId ORDER BY createdAt DESC")
     fun getVisitsByUser(userId: Long): Flow<List<VisitRequest>>
 
-    @Query("SELECT vr.* FROM visit_requests vr INNER JOIN properties p ON vr.propertyId = p.id WHERE (p.ownerId = :ownerId OR p.managedByAgentId = :ownerId) ORDER BY vr.createdAt DESC")
+    @Query("SELECT vr.* FROM visit_requests vr INNER JOIN properties p ON vr.propertyId = p.id WHERE p.ownerId = :ownerId ORDER BY vr.createdAt DESC")
     fun getVisitsForOwner(ownerId: Long): Flow<List<VisitRequest>>
+
+    @Query("SELECT vr.* FROM visit_requests vr INNER JOIN properties p ON vr.propertyId = p.id WHERE p.managedByAgentId = :agentId ORDER BY vr.createdAt DESC")
+    fun getVisitsForAgent(agentId: Long): Flow<List<VisitRequest>>
 
     @Query("SELECT * FROM visit_requests ORDER BY createdAt DESC")
     fun getAllVisits(): Flow<List<VisitRequest>>
@@ -233,7 +236,7 @@ interface InteractionDao {
     @Query("""
         SELECT pc.* FROM property_contracts pc
         INNER JOIN properties p ON pc.propertyId = p.id
-        WHERE p.managedByAgentId = :agentId
+        WHERE pc.agentId = :agentId OR p.managedByAgentId = :agentId
         ORDER BY pc.createdAt DESC
     """)
     fun getContractsForAgent(agentId: Long): Flow<List<com.example.data.model.PropertyContract>>

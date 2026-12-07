@@ -334,7 +334,7 @@ fun MyPropertiesScreen(
                         onClick = { selectedTabIndex = 0 },
                         text = {
                             Text(
-                                text = if (isAgent) "Tableau de bord (9 KPIs • 7 graphiques)" else "Tableau de bord (10 KPIs • 7 graphiques)",
+                                text = "Tableau de bord (10 KPIs • 9 graphiques)",
                                 fontWeight = if (selectedTabIndex == 0) FontWeight.Bold else FontWeight.Medium,
                                 fontSize = 12.sp
                             )
@@ -461,14 +461,24 @@ fun MyPropertiesScreen(
                                 managedProperties = myProperties,
                                 inquiries = inquiries,
                                 visits = visits,
-                                agency = agency
+                                contracts = contracts,
+                                paymentTransactions = paymentTransactions,
+                                paymentReceipts = paymentReceipts,
+                                commissions = commissions,
+                                agency = agency,
+                                currentAgentId = currentUser?.id
                             )
                         } else {
                             OwnerDashboardAnalytics(
                                 ownerStats = ownerStats,
                                 myProperties = myProperties,
                                 inquiries = inquiries,
-                                visits = visits
+                                visits = visits,
+                                contracts = contracts,
+                                rentSchedules = rentSchedules,
+                                paymentTransactions = paymentTransactions,
+                                paymentReceipts = paymentReceipts,
+                                currentOwnerId = currentUser?.id
                             )
                         }
                     }

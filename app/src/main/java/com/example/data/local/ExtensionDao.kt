@@ -73,6 +73,27 @@ interface ExtensionDao {
     @Query("SELECT * FROM payment_transactions ORDER BY submittedAt DESC")
     fun getAllPaymentTransactions(): Flow<List<PaymentTransaction>>
 
+    @Query("""
+        SELECT pt.* FROM payment_transactions pt
+        INNER JOIN property_contracts pc ON pt.contractId = pc.id
+        INNER JOIN properties p ON pt.propertyId = p.id
+        WHERE pc.ownerId = :ownerId OR p.ownerId = :ownerId
+        ORDER BY pt.submittedAt DESC
+    """)
+    fun getPaymentTransactionsForOwner(ownerId: Long): Flow<List<PaymentTransaction>>
+
+    @Query("""
+        SELECT pt.* FROM payment_transactions pt
+        INNER JOIN property_contracts pc ON pt.contractId = pc.id
+        INNER JOIN properties p ON pt.propertyId = p.id
+        WHERE pc.agentId = :agentId OR p.managedByAgentId = :agentId
+        ORDER BY pt.submittedAt DESC
+    """)
+    fun getPaymentTransactionsForAgent(agentId: Long): Flow<List<PaymentTransaction>>
+
+    @Query("SELECT * FROM payment_transactions WHERE payerUserId = :userId ORDER BY submittedAt DESC")
+    fun getPaymentTransactionsForClient(userId: Long): Flow<List<PaymentTransaction>>
+
     @Query("SELECT * FROM payment_transactions WHERE contractId = :contractId ORDER BY submittedAt DESC")
     fun getTransactionsForContract(contractId: Long): Flow<List<PaymentTransaction>>
 
@@ -110,6 +131,24 @@ interface ExtensionDao {
     @Query("SELECT * FROM payment_receipts WHERE payerUserId = :userId ORDER BY issuedAt DESC")
     fun getPaymentReceiptsForUser(userId: Long): Flow<List<PaymentReceipt>>
 
+    @Query("""
+        SELECT pr.* FROM payment_receipts pr
+        INNER JOIN property_contracts pc ON pr.contractId = pc.id
+        INNER JOIN properties p ON pr.propertyId = p.id
+        WHERE pc.ownerId = :ownerId OR p.ownerId = :ownerId
+        ORDER BY pr.issuedAt DESC
+    """)
+    fun getPaymentReceiptsForOwner(ownerId: Long): Flow<List<PaymentReceipt>>
+
+    @Query("""
+        SELECT pr.* FROM payment_receipts pr
+        INNER JOIN property_contracts pc ON pr.contractId = pc.id
+        INNER JOIN properties p ON pr.propertyId = p.id
+        WHERE pc.agentId = :agentId OR p.managedByAgentId = :agentId
+        ORDER BY pr.issuedAt DESC
+    """)
+    fun getPaymentReceiptsForAgent(agentId: Long): Flow<List<PaymentReceipt>>
+
     @Query("SELECT * FROM payment_receipts WHERE transactionId = :transactionId LIMIT 1")
     suspend fun getReceiptByTransactionId(transactionId: Long): PaymentReceipt?
 
@@ -121,6 +160,23 @@ interface ExtensionDao {
 
     @Query("SELECT * FROM financial_audit_logs ORDER BY timestamp DESC LIMIT :limit")
     fun getRecentFinancialAuditLogs(limit: Int = 200): Flow<List<FinancialAuditLog>>
+
+    @Query("""
+        SELECT fal.* FROM financial_audit_logs fal
+        INNER JOIN property_contracts pc ON fal.contractId = pc.id
+        WHERE pc.ownerId = :ownerId
+        ORDER BY fal.timestamp DESC LIMIT :limit
+    """)
+    fun getFinancialAuditLogsForOwner(ownerId: Long, limit: Int = 200): Flow<List<FinancialAuditLog>>
+
+    @Query("""
+        SELECT fal.* FROM financial_audit_logs fal
+        INNER JOIN property_contracts pc ON fal.contractId = pc.id
+        INNER JOIN properties p ON pc.propertyId = p.id
+        WHERE pc.agentId = :agentId OR p.managedByAgentId = :agentId
+        ORDER BY fal.timestamp DESC LIMIT :limit
+    """)
+    fun getFinancialAuditLogsForAgent(agentId: Long, limit: Int = 200): Flow<List<FinancialAuditLog>>
 
     @Query("SELECT * FROM financial_audit_logs WHERE contractId = :contractId ORDER BY timestamp DESC")
     fun getFinancialAuditLogsForContract(contractId: Long): Flow<List<FinancialAuditLog>>

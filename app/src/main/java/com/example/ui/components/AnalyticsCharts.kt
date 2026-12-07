@@ -101,6 +101,9 @@ data class TimePoint(
     val timestamp: Long = 0L
 )
 
+fun List<com.example.data.analytics.AnalyticsTimePoint>.toTimePoints(): List<TimePoint> =
+    map { TimePoint(label = it.label, value = it.value, timestamp = it.timestamp) }
+
 @Composable
 fun ChartContainer(
     title: String,
@@ -226,6 +229,7 @@ fun InteractiveLineChart(
     points: List<TimePoint>,
     lineColor: Color = DesignColors.Primary,
     unit: String = "annonces",
+    valueFormatter: (Float) -> String = { "${it.toLong()} $unit" },
     modifier: Modifier = Modifier
 ) {
     if (points.isEmpty()) return
@@ -251,7 +255,7 @@ fun InteractiveLineChart(
                     .padding(bottom = Spacing.xs)
             ) {
                 Text(
-                    text = "${pt.label} : ${pt.value.toInt()} $unit",
+                    text = "${pt.label} : ${valueFormatter(pt.value)}",
                     style = MaterialTheme.typography.bodySmall,
                     fontSize = 11.sp,
                     color = MaterialTheme.colorScheme.inverseOnSurface,
@@ -365,6 +369,7 @@ fun InteractiveLineChart(
 fun InteractiveDonutChart(
     slices: List<DonutSliceData>,
     centerLabel: String = "Total",
+    valueFormatter: (Float) -> String = { "${it.toLong()}" },
     modifier: Modifier = Modifier
 ) {
     val total = slices.sumOf { it.value.toDouble() }.toFloat()
@@ -426,9 +431,9 @@ fun InteractiveDonutChart(
             Column(horizontalAlignment = Alignment.CenterHorizontally) {
                 Text(
                     text = if (selectedIndex in slices.indices) {
-                        "${slices[selectedIndex].value.toInt()}"
+                        valueFormatter(slices[selectedIndex].value)
                     } else {
-                        "${total.toInt()}"
+                        valueFormatter(total)
                     },
                     style = MaterialTheme.typography.titleMedium,
                     fontWeight = FontWeight.Bold,
@@ -485,7 +490,7 @@ fun InteractiveDonutChart(
                             )
                         }
                         Text(
-                            text = "${slice.value.toInt()} ($pct%)",
+                            text = "${valueFormatter(slice.value)} ($pct%)",
                             style = MaterialTheme.typography.bodySmall,
                             fontSize = 11.sp,
                             fontWeight = FontWeight.SemiBold,
