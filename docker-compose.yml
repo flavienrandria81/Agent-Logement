@@ -1,0 +1,38 @@
+services:
+  postgres:
+    image: postgres:16-alpine
+    container_name: madaimmo-postgres
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB:-madaimmo}
+      POSTGRES_USER: ${POSTGRES_USER:-madaimmo}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-madaimmo_dev_password}
+    ports:
+      - "${POSTGRES_PORT:-5432}:5432"
+    volumes:
+      - madaimmo_pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-madaimmo} -d ${POSTGRES_DB:-madaimmo}"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  backend:
+    build:
+      context: .
+      dockerfile: backend/Dockerfile
+    container_name: madaimmo-backend
+    restart: unless-stopped
+    depends_on:
+      postgres:
+        condition: service_healthy
+    environment:
+      PORT: ${KTOR_PORT:-8080}
+      DB_URL: jdbc:postgresql://postgres:5432/${POSTGRES_DB:-madaimmo}
+      DB_USER: ${POSTGRES_USER:-madaimmo}
+      DB_PASSWORD: ${POSTGRES_PASSWORD:-madaimmo_dev_password}
+    ports:
+      - "${KTOR_PORT:-8080}:8080"
+
+volumes:
+  madaimmo_pgdata:
