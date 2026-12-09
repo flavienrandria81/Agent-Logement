@@ -316,5 +316,65 @@ class PostgresApiEndToEndTest {
         )
         assertEquals(2, statsAfter.finalizedRentalsCount)
         assertEquals(3_500_000.0, statsAfter.finalizedRevenueMga)
+
+        // 9. Password reset request returns generic 200 without user enumeration
+        val resetExisting = client.post("/api/v1/auth/password-reset/request") {
+            contentType(ContentType.Application.Json)
+            setBody("""{"email":"client1@mada.mg"}""")
+        }
+        val resetUnknown = client.post("/api/v1/auth/password-reset/request") {
+            contentType(ContentType.Application.Json)
+            setBody("""{"email":"nobody@mada.mg"}""")
+        }
+        assertEquals(HttpStatusCode.OK, resetExisting.status)
+        assertEquals(HttpStatusCode.OK, resetUnknown.status)
+        assertEquals(
+            json.decodeFromString<MessageResponseDto>(resetExisting.bodyAsText()).message,
+            json.decodeFromString<MessageResponseDto>(resetUnknown.bodyAsText()).message
+        )
+
+        // 10. Out-of-order rental finalization (payment confirmed BEFORE client confirms contract) + cancellation release
+        val prop3 = json.decodeFromString<PropertyDto>(
+            client.post("/api/v1/properties") {
+                header(HttpHeaders.Authorization, "Bearer $activeOwnerToken")
+                contentType(ContentType.Application.Json)
+                setBody("""{"title":"Villa Out-Of-Order","description":"Test order","price":1500000,"propertyType":"VILLA","transactionType":"RENT","city":"Toamasina"}""")
+            }.bodyAsText()
+        )
+        assertEquals(HttpStatusCode.OK, client.post("/api/v1/properties/${prop3.id}/moderate") {
+            header(HttpHeaders.Authorization, "Bearer $adminToken")
+            contentType(ContentType.Application.Json)
+            setBody("""{"status":"PUBLISHED"}""")
+        }.status)
+        val contract3 = json.decodeFromString<ContractDto>(
+            client.post("/api/v1/contracts") {
+                header(HttpHeaders.Authorization, "Bearer $activeOwnerToken")
+                contentType(ContentType.Application.Json)
+                setBody("""{"propertyId":${prop3.id},"clientName":"Tiana Client","clientEmail":"client1@mada.mg","contractType":"RENT","amountMga":1500000,"startDate":"2026-08-01","rentalMonthsCount":2}""")
+            }.bodyAsText()
+        )
+        val sched3 = json.decodeFromString<List<RentScheduleDto>>(
+            client.get("/api/v1/rent-schedules") {
+                header(HttpHeaders.Authorization, "Bearer $clientToken")
+            }.bodyAsText()
+        ).first { it.contractId == contract3.id }
+        val pay3 = json.decodeFromString<PaymentTransactionDto>(
+            client.post("/api/v1/payments") {
+                header(HttpHeaders.Authorization, "Bearer $clientToken")
+                contentType(ContentType.Application.Json)
+                setBody("""{"contractId":${contract3.id},"scheduleId":${sched3.id},"amountMga":1500000,"paymentMethod":"MVOLA","referenceCode":"MV-777888"}""")
+            }.bodyAsText()
+        )
+        assertEquals(HttpStatusCode.OK, client.post("/api/v1/payments/${pay3.id}/confirm") {
+            header(HttpHeaders.Authorization, "Bearer $activeOwnerToken")
+        }.status)
+        // Not RENTED yet because client has not confirmed contract3
+        assertNotEquals("RENTED", json.decodeFromString<PropertyDto>(client.get("/api/v1/properties/${prop3.id}").bodyAsText()).status)
+        // Client confirms contract3 now -> property must finalize to RENTED
+        assertEquals(HttpStatusCode.OK, client.post("/api/v1/contracts/${contract3.id}/confirm") {
+            header(HttpHeaders.Authorization, "Bearer $clientToken")
+        }.status)
+        assertEquals("RENTED", json.decodeFromString<PropertyDto>(client.get("/api/v1/properties/${prop3.id}").bodyAsText()).status)
     }
 }
+

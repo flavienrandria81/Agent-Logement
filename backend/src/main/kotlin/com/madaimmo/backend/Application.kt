@@ -100,6 +100,9 @@ fun Application.module(
             } else {
                 services.authAndUserService.isUserActive(userId)
             }
+        },
+        livePrincipalResolver = { userId ->
+            services?.authAndUserService?.resolveActivePrincipal(userId)
         }
     )
 

@@ -196,6 +196,19 @@ class ExposedInteractionService : InteractionService {
             throw ForbiddenException("Seul le propriétaire, l'agent mandaté ou l'administrateur peut traiter cette offre.")
         }
 
+        val currentStatus = row[PropertyInquiriesTable.status]
+        if (currentStatus in setOf("COMPLETED", "CANCELLED")) {
+            throw ConflictException("Une offre déjà finalisée ou annulée ($currentStatus) ne peut plus être modifiée.")
+        }
+        if (newStatus == "ACCEPTED") {
+            val propStatus = PropertiesTable.selectAll()
+                .where { PropertiesTable.id eq row[PropertyInquiriesTable.propertyId].value }
+                .singleOrNull()
+                ?.get(PropertiesTable.status)
+            if (propStatus != null && propStatus !in setOf("PUBLISHED", "RESERVED")) {
+                throw ConflictException("Impossible d'accepter une offre sur un bien déjà finalisé ou archivé ($propStatus).")
+            }
+        }
         if (newStatus == "REJECTED" && request.rejectionReason.isNullOrBlank()) {
             throw BadRequestException("Un motif de refus est recommandé/requis lors du rejet d'une offre.")
         }
@@ -422,23 +435,46 @@ class ExposedInteractionService : InteractionService {
         val prop = PropertiesTable.selectAll()
             .where { (PropertiesTable.id eq request.propertyId) and PropertiesTable.deletedAt.isNull() }
             .singleOrNull() ?: throw NotFoundException("Bien immobilier #${request.propertyId} introuvable.")
-        val recipientExists = UsersTable.selectAll().where { UsersTable.id eq request.recipientId }.any()
-        if (!recipientExists) throw NotFoundException("Destinataire #${request.recipientId} introuvable.")
+        val recipientRow = UsersTable.selectAll()
+            .where { (UsersTable.id eq request.recipientId) and UsersTable.deletedAt.isNull() }
+            .singleOrNull() ?: throw NotFoundException("Destinataire #${request.recipientId} introuvable.")
+        if (recipientRow[UsersTable.isSuspended] || recipientRow[UsersTable.accountStatus] == "REJECTED") {
+            throw ForbiddenException("Le destinataire sélectionné n'est pas joignable.")
+        }
+
+        val ownerId = prop[PropertiesTable.ownerId].value
+        val agentId = prop[PropertiesTable.managedByAgentId]?.value
+        val participantIds = setOf(principal.userId, request.recipientId)
+        val involvesManagerOrAdmin = principal.role == "ADMIN" ||
+            recipientRow[UsersTable.role] == "ADMIN" ||
+            ownerId in participantIds ||
+            (agentId != null && agentId in participantIds)
+        if (!involvesManagerOrAdmin) {
+            throw ForbiddenException("Une conversation sur ce bien doit impliquer son propriétaire, son agent mandaté ou un administrateur.")
+        }
+        val callerIsManagerOrAdmin = principal.role == "ADMIN" || principal.userId == ownerId || principal.userId == agentId
+        if (prop[PropertiesTable.status] !in setOf("PUBLISHED", "RESERVED") && !callerIsManagerOrAdmin) {
+            throw ConflictException("Ce bien n'accepte pas de nouveaux messages dans son statut actuel (${prop[PropertiesTable.status]}).")
+        }
 
         val myConversations = ConversationParticipantsTable.selectAll()
             .where { ConversationParticipantsTable.userId eq principal.userId }
             .map { it[ConversationParticipantsTable.conversationId].value }
             .toSet()
 
-        val candidateConvId = ConversationsTable.selectAll()
-            .where { (ConversationsTable.propertyId eq request.propertyId) and (ConversationsTable.id inList myConversations) }
-            .map { it[ConversationsTable.id].value }
-            .firstOrNull { convId ->
-                ConversationParticipantsTable.selectAll().where {
-                    (ConversationParticipantsTable.conversationId eq convId) and
-                        (ConversationParticipantsTable.userId eq request.recipientId)
-                }.any()
-            }
+        val candidateConvId = if (myConversations.isEmpty()) {
+            null
+        } else {
+            ConversationsTable.selectAll()
+                .where { (ConversationsTable.propertyId eq request.propertyId) and (ConversationsTable.id inList myConversations) }
+                .map { it[ConversationsTable.id].value }
+                .firstOrNull { convId ->
+                    ConversationParticipantsTable.selectAll().where {
+                        (ConversationParticipantsTable.conversationId eq convId) and
+                            (ConversationParticipantsTable.userId eq request.recipientId)
+                    }.any()
+                }
+        }
 
         val now = DateTimeUtils.nowUtc()
         val convId = candidateConvId ?: ConversationsTable.insertAndGetId {

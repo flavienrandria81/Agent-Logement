@@ -40,7 +40,8 @@ object DatabaseModule {
         )
             .addMigrations(
                 com.example.data.local.DatabaseMigrations.MIGRATION_13_14,
-                com.example.data.local.DatabaseMigrations.MIGRATION_14_15
+                com.example.data.local.DatabaseMigrations.MIGRATION_14_15,
+                com.example.data.local.DatabaseMigrations.MIGRATION_15_16
             )
             .build()
     }

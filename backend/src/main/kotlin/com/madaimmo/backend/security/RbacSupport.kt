@@ -1,10 +1,10 @@
 package com.madaimmo.backend.security
 
 import com.madaimmo.backend.config.ForbiddenException
+import com.madaimmo.backend.config.MadaJwtPrincipal
 import com.madaimmo.backend.config.UnauthorizedException
 import io.ktor.server.application.ApplicationCall
 import io.ktor.server.auth.authentication
-import io.ktor.server.auth.jwt.JWTPrincipal
 import io.ktor.server.request.httpMethod
 import io.ktor.server.request.path
 import io.ktor.server.request.userAgent
@@ -40,11 +40,12 @@ object NoOpSecurityAuditLogger : SecurityAuditLogger {
 }
 
 fun ApplicationCall.optionalAuthPrincipal(): AuthPrincipal? {
-    val jwt = authentication.principal<JWTPrincipal>() ?: return null
+    val jwt = authentication.principal<MadaJwtPrincipal>() ?: return null
+    jwt.livePrincipal?.let { return it }
     val userId = jwt.payload.subject?.toLongOrNull() ?: return null
-    val email = jwt.getClaim("email", String::class) ?: return null
-    val role = jwt.getClaim("role", String::class) ?: return null
-    val status = jwt.getClaim("status", String::class) ?: "ACTIVE"
+    val email = jwt.payload.getClaim("email").asString() ?: return null
+    val role = jwt.payload.getClaim("role").asString() ?: return null
+    val status = jwt.payload.getClaim("status").asString() ?: "ACTIVE"
     return AuthPrincipal(
         userId = userId,
         email = email,

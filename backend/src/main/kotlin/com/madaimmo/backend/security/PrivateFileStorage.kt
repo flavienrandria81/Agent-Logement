@@ -24,6 +24,35 @@ class PrivateFileStorage(
         Files.createDirectories(rootDir)
     }
 
+    fun decodeBase64WithinLimit(rawBase64: String): ByteArray {
+        val trimmed = rawBase64.trim()
+        if (trimmed.isBlank()) {
+            throw BadRequestException("Le contenu encodé Base64 est requis.")
+        }
+        val maxBase64Chars = ((maxFileSizeBytes + 2L) / 3L) * 4L
+        if (trimmed.length.toLong() > maxBase64Chars * 2L) {
+            throw BadRequestException("La taille du fichier dépasse la limite autorisée (${maxFileSizeBytes / (1024 * 1024)} Mo).")
+        }
+        val compact = buildString(trimmed.length) {
+            for (ch in trimmed) {
+                if (!ch.isWhitespace()) append(ch)
+            }
+        }
+        if (compact.isEmpty()) {
+            throw BadRequestException("Le contenu encodé Base64 est vide.")
+        }
+        val estimatedDecodedBytes = (compact.length.toLong() * 3L) / 4L
+        if (estimatedDecodedBytes > maxFileSizeBytes + 3L) {
+            throw BadRequestException("La taille du fichier dépasse la limite autorisée (${maxFileSizeBytes / (1024 * 1024)} Mo).")
+        }
+        val decoded = runCatching { java.util.Base64.getDecoder().decode(compact) }
+            .getOrElse { throw BadRequestException("Contenu Base64 invalide.") }
+        if (decoded.size.toLong() > maxFileSizeBytes) {
+            throw BadRequestException("La taille du fichier dépasse la limite autorisée (${maxFileSizeBytes / (1024 * 1024)} Mo).")
+        }
+        return decoded
+    }
+
     fun storePrivateDocument(
         subDirectory: String,
         originalFileName: String,

@@ -279,4 +279,176 @@ object DatabaseMigrations {
             }
         }
     }
+
+    val MIGRATION_15_16: Migration = object : Migration(15, 16) {
+        override fun migrate(db: SupportSQLiteDatabase) {
+            db.execSQL("PRAGMA foreign_keys=OFF")
+            try {
+                // 1. Rebuild payment_transactions with nullable scheduleId
+                db.execSQL(
+                    """
+                    CREATE TABLE IF NOT EXISTS payment_transactions_new (
+                        id INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL,
+                        scheduleId INTEGER DEFAULT NULL,
+                        contractId INTEGER NOT NULL,
+                        propertyId INTEGER NOT NULL,
+                        payerUserId INTEGER NOT NULL,
+                        beneficiaryUserId INTEGER NOT NULL,
+                        amountMga REAL NOT NULL,
+                        paymentMethod TEXT NOT NULL,
+                        referenceCode TEXT NOT NULL,
+                        note TEXT NOT NULL,
+                        status TEXT NOT NULL,
+                        submittedAt INTEGER NOT NULL,
+                        confirmedByUserId INTEGER DEFAULT NULL,
+                        confirmedAt INTEGER DEFAULT NULL,
+                        rejectionReason TEXT NOT NULL,
+                        serverId INTEGER DEFAULT NULL,
+                        syncStatus TEXT NOT NULL DEFAULT 'LOCAL_ONLY',
+                        lastSyncedAt INTEGER DEFAULT NULL,
+                        clientMutationUuid TEXT DEFAULT NULL,
+                        FOREIGN KEY(scheduleId) REFERENCES rent_schedules(id) ON DELETE SET NULL
+                    )
+                    """.trimIndent()
+                )
+                db.execSQL(
+                    """
+                    INSERT INTO payment_transactions_new (
+                        id, scheduleId, contractId, propertyId, payerUserId, beneficiaryUserId,
+                        amountMga, paymentMethod, referenceCode, note, status, submittedAt,
+                        confirmedByUserId, confirmedAt, rejectionReason, serverId, syncStatus,
+                        lastSyncedAt, clientMutationUuid
+                    )
+                    SELECT
+                        id, scheduleId, contractId, propertyId, payerUserId, beneficiaryUserId,
+                        amountMga, paymentMethod, referenceCode, note, status, submittedAt,
+                        confirmedByUserId, confirmedAt, rejectionReason, serverId, syncStatus,
+                        lastSyncedAt, clientMutationUuid
+                    FROM payment_transactions
+                    """.trimIndent()
+                )
+                db.execSQL("DROP TABLE payment_transactions")
+                db.execSQL("ALTER TABLE payment_transactions_new RENAME TO payment_transactions")
+                db.execSQL("CREATE INDEX IF NOT EXISTS index_payment_transactions_scheduleId ON payment_transactions(scheduleId)")
+                db.execSQL("CREATE INDEX IF NOT EXISTS index_payment_transactions_contractId ON payment_transactions(contractId)")
+                db.execSQL("CREATE INDEX IF NOT EXISTS index_payment_transactions_propertyId ON payment_transactions(propertyId)")
+                db.execSQL("CREATE INDEX IF NOT EXISTS index_payment_transactions_payerUserId ON payment_transactions(payerUserId)")
+                db.execSQL("CREATE INDEX IF NOT EXISTS index_payment_transactions_beneficiaryUserId ON payment_transactions(beneficiaryUserId)")
+                db.execSQL("CREATE INDEX IF NOT EXISTS index_payment_transactions_status ON payment_transactions(status)")
+                db.execSQL("CREATE INDEX IF NOT EXISTS index_payment_transactions_serverId ON payment_transactions(serverId)")
+
+                // 2. Rebuild payment_receipts with nullable scheduleId
+                db.execSQL(
+                    """
+                    CREATE TABLE IF NOT EXISTS payment_receipts_new (
+                        id INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL,
+                        receiptNumber TEXT NOT NULL,
+                        transactionId INTEGER NOT NULL,
+                        scheduleId INTEGER DEFAULT NULL,
+                        contractId INTEGER NOT NULL,
+                        propertyId INTEGER NOT NULL,
+                        payerUserId INTEGER NOT NULL,
+                        payerName TEXT NOT NULL,
+                        beneficiaryName TEXT NOT NULL,
+                        propertyTitle TEXT NOT NULL,
+                        periodLabel TEXT NOT NULL,
+                        amountMga REAL NOT NULL,
+                        paymentMethod TEXT NOT NULL,
+                        referenceCode TEXT NOT NULL,
+                        issuedAt INTEGER NOT NULL,
+                        serverId INTEGER DEFAULT NULL,
+                        syncStatus TEXT NOT NULL DEFAULT 'LOCAL_ONLY',
+                        lastSyncedAt INTEGER DEFAULT NULL,
+                        clientMutationUuid TEXT DEFAULT NULL,
+                        FOREIGN KEY(transactionId) REFERENCES payment_transactions(id) ON DELETE RESTRICT
+                    )
+                    """.trimIndent()
+                )
+                db.execSQL(
+                    """
+                    INSERT INTO payment_receipts_new (
+                        id, receiptNumber, transactionId, scheduleId, contractId, propertyId,
+                        payerUserId, payerName, beneficiaryName, propertyTitle, periodLabel,
+                        amountMga, paymentMethod, referenceCode, issuedAt, serverId, syncStatus,
+                        lastSyncedAt, clientMutationUuid
+                    )
+                    SELECT
+                        id, receiptNumber, transactionId, scheduleId, contractId, propertyId,
+                        payerUserId, payerName, beneficiaryName, propertyTitle, periodLabel,
+                        amountMga, paymentMethod, referenceCode, issuedAt, serverId, syncStatus,
+                        lastSyncedAt, clientMutationUuid
+                    FROM payment_receipts
+                    """.trimIndent()
+                )
+                db.execSQL("DROP TABLE payment_receipts")
+                db.execSQL("ALTER TABLE payment_receipts_new RENAME TO payment_receipts")
+                db.execSQL("CREATE UNIQUE INDEX IF NOT EXISTS index_payment_receipts_receiptNumber ON payment_receipts(receiptNumber)")
+                db.execSQL("CREATE INDEX IF NOT EXISTS index_payment_receipts_transactionId ON payment_receipts(transactionId)")
+                db.execSQL("CREATE INDEX IF NOT EXISTS index_payment_receipts_contractId ON payment_receipts(contractId)")
+                db.execSQL("CREATE INDEX IF NOT EXISTS index_payment_receipts_payerUserId ON payment_receipts(payerUserId)")
+                db.execSQL("CREATE INDEX IF NOT EXISTS index_payment_receipts_serverId ON payment_receipts(serverId)")
+
+                // 3. Rebuild commission_records with nullable agentId
+                db.execSQL(
+                    """
+                    CREATE TABLE IF NOT EXISTS commission_records_new (
+                        id INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL,
+                        contractId INTEGER NOT NULL,
+                        propertyId INTEGER NOT NULL,
+                        paymentTransactionId INTEGER DEFAULT NULL,
+                        agentId INTEGER DEFAULT NULL,
+                        ownerId INTEGER NOT NULL,
+                        transactionType TEXT NOT NULL,
+                        baseAmountMga REAL NOT NULL,
+                        ratePercent REAL NOT NULL,
+                        totalCommissionMga REAL NOT NULL,
+                        agentAmountMga REAL NOT NULL,
+                        platformAmountMga REAL NOT NULL,
+                        status TEXT NOT NULL,
+                        payoutReference TEXT NOT NULL,
+                        validatedByAdminId INTEGER DEFAULT NULL,
+                        validatedAt INTEGER DEFAULT NULL,
+                        paidByAdminId INTEGER DEFAULT NULL,
+                        paidAt INTEGER DEFAULT NULL,
+                        notes TEXT NOT NULL,
+                        createdAt INTEGER NOT NULL,
+                        serverId INTEGER DEFAULT NULL,
+                        syncStatus TEXT NOT NULL DEFAULT 'LOCAL_ONLY',
+                        lastSyncedAt INTEGER DEFAULT NULL,
+                        clientMutationUuid TEXT DEFAULT NULL,
+                        FOREIGN KEY(contractId) REFERENCES property_contracts(id) ON DELETE CASCADE
+                    )
+                    """.trimIndent()
+                )
+                db.execSQL(
+                    """
+                    INSERT INTO commission_records_new (
+                        id, contractId, propertyId, paymentTransactionId, agentId, ownerId,
+                        transactionType, baseAmountMga, ratePercent, totalCommissionMga,
+                        agentAmountMga, platformAmountMga, status, payoutReference,
+                        validatedByAdminId, validatedAt, paidByAdminId, paidAt, notes,
+                        createdAt, serverId, syncStatus, lastSyncedAt, clientMutationUuid
+                    )
+                    SELECT
+                        id, contractId, propertyId, paymentTransactionId, agentId, ownerId,
+                        transactionType, baseAmountMga, ratePercent, totalCommissionMga,
+                        agentAmountMga, platformAmountMga, status, payoutReference,
+                        validatedByAdminId, validatedAt, paidByAdminId, paidAt, notes,
+                        createdAt, serverId, syncStatus, lastSyncedAt, clientMutationUuid
+                    FROM commission_records
+                    """.trimIndent()
+                )
+                db.execSQL("DROP TABLE commission_records")
+                db.execSQL("ALTER TABLE commission_records_new RENAME TO commission_records")
+                db.execSQL("CREATE INDEX IF NOT EXISTS index_commission_records_contractId ON commission_records(contractId)")
+                db.execSQL("CREATE INDEX IF NOT EXISTS index_commission_records_propertyId ON commission_records(propertyId)")
+                db.execSQL("CREATE INDEX IF NOT EXISTS index_commission_records_agentId ON commission_records(agentId)")
+                db.execSQL("CREATE INDEX IF NOT EXISTS index_commission_records_status ON commission_records(status)")
+                db.execSQL("CREATE INDEX IF NOT EXISTS index_commission_records_serverId ON commission_records(serverId)")
+            } finally {
+                db.execSQL("PRAGMA foreign_keys=ON")
+            }
+        }
+    }
 }
+

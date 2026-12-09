@@ -36,7 +36,23 @@ class ExposedAuthAndUserService(
             .where { (UsersTable.id eq userId) and UsersTable.deletedAt.isNull() }
             .limit(1)
             .firstOrNull()
-            ?.let { !it[UsersTable.isSuspended] } ?: false
+            ?.let { !it[UsersTable.isSuspended] && it[UsersTable.accountStatus] != "REJECTED" } ?: false
+    }
+
+    override fun resolveActivePrincipal(userId: Long): AuthPrincipal? = transaction(db) {
+        UsersTable.selectAll()
+            .where { (UsersTable.id eq userId) and UsersTable.deletedAt.isNull() }
+            .limit(1)
+            .firstOrNull()
+            ?.takeIf { !it[UsersTable.isSuspended] && it[UsersTable.accountStatus] != "REJECTED" }
+            ?.let { row ->
+                AuthPrincipal(
+                    userId = row[UsersTable.id].value,
+                    email = row[UsersTable.email],
+                    role = row[UsersTable.role],
+                    accountStatus = row[UsersTable.accountStatus]
+                )
+            }
     }
 
     override fun log(
@@ -213,6 +229,22 @@ class ExposedAuthAndUserService(
             throw ForbiddenException("Ce compte a été suspendu par un administrateur.")
         }
 
+        if (row[UsersTable.accountStatus] == "REJECTED") {
+            log(
+                userId = row[UsersTable.id].value,
+                userEmail = cleanEmail,
+                userRole = row[UsersTable.role],
+                action = "REJECTED_ACCOUNT_LOGIN",
+                resource = "/api/v1/auth/login",
+                statusCode = 403,
+                details = "Tentative de connexion d'un compte refusé.",
+                isThreat = true,
+                ipAddress = ipAddress,
+                userAgent = userAgent
+            )
+            throw ForbiddenException("Votre demande de compte a été refusée par un administrateur.")
+        }
+
         return issueSessionTokens(row.toUserDto(), ipAddress, userAgent)
     }
 
@@ -243,6 +275,9 @@ class ExposedAuthAndUserService(
 
             if (userRow[UsersTable.isSuspended]) {
                 throw ForbiddenException("Compte suspendu.")
+            }
+            if (userRow[UsersTable.accountStatus] == "REJECTED") {
+                throw ForbiddenException("Compte refusé.")
             }
 
             val user = userRow.toUserDto()
@@ -315,10 +350,10 @@ class ExposedAuthAndUserService(
                 .where { (UsersTable.email.lowerCase() eq cleanEmail) and UsersTable.deletedAt.isNull() }
                 .limit(1)
                 .firstOrNull()
-                ?: throw NotFoundException("Aucun compte actif associé à cet email.")
+                ?: return@transaction
 
-            if (userRow[UsersTable.isSuspended]) {
-                throw ForbiddenException("Ce compte est suspendu.")
+            if (userRow[UsersTable.isSuspended] || userRow[UsersTable.accountStatus] == "REJECTED") {
+                return@transaction
             }
 
             val otp = PasswordHasher.generateNumericOtp(6)
@@ -341,7 +376,7 @@ class ExposedAuthAndUserService(
                 it[isThreat] = false
             }
         }
-        return MessageResponseDto("Si le compte existe, un code de réinitialisation sécurisé a été émis (valide 15 minutes).")
+        return MessageResponseDto("Si un compte actif existe pour cet email, un code de réinitialisation sécurisé a été émis (valide 15 minutes).")
     }
 
     override fun resetPassword(request: PasswordResetConfirmDto): MessageResponseDto {
@@ -541,6 +576,11 @@ class ExposedAuthAndUserService(
                 it[accountStatus] = newStatus
                 it[updatedAt] = now
             }
+            if (newStatus == "REJECTED") {
+                RefreshTokensTable.update({ (RefreshTokensTable.userId eq targetUserId) and RefreshTokensTable.revokedAt.isNull() }) {
+                    it[revokedAt] = now
+                }
+            }
             NotificationsTable.insert {
                 it[userId] = targetUserId
                 it[title] = if (newStatus == "ACTIVE") "Compte validé" else "Compte refusé"
@@ -589,9 +629,26 @@ class ExposedAuthAndUserService(
             if (row[UsersTable.id].value == principal.userId && targetRole != "ADMIN") {
                 throw BadRequestException("Un administrateur ne peut pas rétrograder son propre rôle.")
             }
+            val previousRole = row[UsersTable.role]
             UsersTable.update({ UsersTable.id eq targetUserId }) {
                 it[role] = targetRole
                 it[updatedAt] = now
+            }
+            if (previousRole != targetRole) {
+                RefreshTokensTable.update({ (RefreshTokensTable.userId eq targetUserId) and RefreshTokensTable.revokedAt.isNull() }) {
+                    it[revokedAt] = now
+                }
+                SecurityAuditLogsTable.insert {
+                    it[timestamp] = now
+                    it[userId] = principal.userId
+                    it[userEmail] = principal.email
+                    it[userRole] = principal.role
+                    it[action] = "ADMIN_USER_ROLE_CHANGED"
+                    it[resource] = "/api/v1/admin/users/$targetUserId/role"
+                    it[statusCode] = 200
+                    it[details] = "Rôle utilisateur ID=$targetUserId modifié ($previousRole -> $targetRole)."
+                    it[isThreat] = false
+                }
             }
             UsersTable.selectAll().where { UsersTable.id eq targetUserId }.single().toUserDto()
         }
@@ -650,8 +707,7 @@ class ExposedAuthAndUserService(
         if (request.documentNumber.isBlank() || request.contentBase64.isBlank()) {
             throw BadRequestException("Numéro de document et fichier encodé requis.")
         }
-        val bytes = runCatching { Base64.getDecoder().decode(request.contentBase64.trim()) }
-            .getOrElse { throw BadRequestException("Contenu Base64 invalide.") }
+        val bytes = fileStorage.decodeBase64WithinLimit(request.contentBase64)
         val stored = fileStorage.storePrivateDocument(
             subDirectory = "kyc/user_${principal.userId}",
             originalFileName = request.fileName,

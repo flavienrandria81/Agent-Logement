@@ -740,11 +740,14 @@ class FinanceAndContractRepository(
             ?: return@withContext Result.failure(ForbiddenException("Session invalide."))
         val tx = extensionDao.getPaymentTransactionById(transactionId)
             ?: return@withContext Result.failure(IllegalArgumentException("Transaction introuvable."))
-        val schedule = extensionDao.getRentScheduleById(tx.scheduleId)
-            ?: return@withContext Result.failure(IllegalArgumentException("Échéance introuvable."))
         val contract = interactionDao.getContractById(tx.contractId)
             ?: return@withContext Result.failure(IllegalArgumentException("Contrat introuvable."))
+        val schedule = tx.scheduleId?.let { extensionDao.getRentScheduleById(it) }
+        if (contract.contractType == com.example.data.model.TransactionType.RENT && schedule == null) {
+            return@withContext Result.failure(IllegalArgumentException("Échéance introuvable."))
+        }
         val property = propertyDao.getPropertyByIdSync(tx.propertyId)
+        val periodLabel = schedule?.periodLabel ?: "Acquisition / Acompte"
 
         val isAuthorized = actor.role == UserRole.ADMIN ||
             contract.ownerId == actor.id ||
@@ -789,25 +792,27 @@ class FinanceAndContractRepository(
                     confirmedAt = now,
                     rejectionReason = ""
                 )
-                extensionDao.updateRentScheduleStatus(
-                    scheduleId = schedule.id,
-                    status = RentScheduleStatus.PAID,
-                    paidAt = now
-                )
+                schedule?.let { sched ->
+                    extensionDao.updateRentScheduleStatus(
+                        scheduleId = sched.id,
+                        status = RentScheduleStatus.PAID,
+                        paidAt = now
+                    )
+                }
 
                 val seq = extensionDao.countReceiptsSync() + 1
                 val receiptNum = "QUITT-MDG-${Calendar.getInstance().get(Calendar.YEAR)}-${seq.toString().padStart(4, '0')}"
                 val receipt = PaymentReceipt(
                     receiptNumber = receiptNum,
                     transactionId = tx.id,
-                    scheduleId = schedule.id,
+                    scheduleId = schedule?.id,
                     contractId = contract.id,
                     propertyId = contract.propertyId,
                     payerUserId = tx.payerUserId,
                     payerName = payerUser?.fullName ?: contract.clientName,
                     beneficiaryName = actor.fullName,
                     propertyTitle = property?.title ?: "Bien #${contract.propertyId}",
-                    periodLabel = schedule.periodLabel,
+                    periodLabel = periodLabel,
                     amountMga = tx.amountMga,
                     paymentMethod = tx.paymentMethod,
                     referenceCode = tx.referenceCode,
@@ -818,7 +823,7 @@ class FinanceAndContractRepository(
                 extensionDao.insertFinancialAuditLog(
                     FinancialAuditLog(
                         contractId = contract.id,
-                        scheduleId = schedule.id,
+                        scheduleId = schedule?.id,
                         transactionId = tx.id,
                         actorUserId = actor.id,
                         actorRole = actor.role.name,
@@ -853,7 +858,7 @@ class FinanceAndContractRepository(
                             agentAmountMga = agentComm,
                             platformAmountMga = platformComm,
                             status = CommissionStatus.CALCULATED,
-                            notes = "Commission sur loyer confirmé (${schedule.periodLabel} • Réf ${tx.referenceCode}).",
+                            notes = "Commission sur loyer confirmé ($periodLabel • Réf ${tx.referenceCode}).",
                             createdAt = now
                         )
                     )
@@ -863,7 +868,7 @@ class FinanceAndContractRepository(
                     Notification(
                         userId = tx.payerUserId,
                         title = "Paiement confirmé • Quittance $receiptNum",
-                        message = "Votre règlement de ${CurrencyFormatter.formatAriary(tx.amountMga)} (${schedule.periodLabel}) est confirmé.",
+                        message = "Votre règlement de ${CurrencyFormatter.formatAriary(tx.amountMga)} ($periodLabel) est confirmé.",
                         type = NotificationType.PAYMENT,
                         relatedEntityId = receiptId
                     )
@@ -878,16 +883,18 @@ class FinanceAndContractRepository(
                     confirmedAt = now,
                     rejectionReason = cleanReject
                 )
-                val restoredStatus = if (schedule.dueDateMillis < now) RentScheduleStatus.LATE else RentScheduleStatus.DUE
-                extensionDao.updateRentScheduleStatus(
-                    scheduleId = schedule.id,
-                    status = restoredStatus,
-                    paidAt = null
-                )
+                schedule?.let { sched ->
+                    val restoredStatus = if (sched.dueDateMillis < now) RentScheduleStatus.LATE else RentScheduleStatus.DUE
+                    extensionDao.updateRentScheduleStatus(
+                        scheduleId = sched.id,
+                        status = restoredStatus,
+                        paidAt = null
+                    )
+                }
                 extensionDao.insertFinancialAuditLog(
                     FinancialAuditLog(
                         contractId = contract.id,
-                        scheduleId = schedule.id,
+                        scheduleId = schedule?.id,
                         transactionId = tx.id,
                         actorUserId = actor.id,
                         actorRole = actor.role.name,
@@ -901,9 +908,9 @@ class FinanceAndContractRepository(
                     Notification(
                         userId = tx.payerUserId,
                         title = "Déclaration de paiement rejetée",
-                        message = "Votre paiement (${schedule.periodLabel}) a été refusé : $cleanReject",
+                        message = "Votre paiement ($periodLabel) a été refusé : $cleanReject",
                         type = NotificationType.PAYMENT,
-                        relatedEntityId = schedule.id
+                        relatedEntityId = schedule?.id ?: tx.id
                     )
                 )
                 null
@@ -975,15 +982,17 @@ class FinanceAndContractRepository(
         val finalNotes = notes.trim().ifBlank { commission.notes }
         inTx {
             extensionDao.markCommissionValidated(commissionId, adminUserId, now, finalNotes)
-            interactionDao.insertNotification(
-                Notification(
-                    userId = commission.agentId,
-                    title = "Commission validée",
-                    message = "Votre commission de ${commission.formattedAgentMga} a été validée par l'administration.",
-                    type = NotificationType.COMMISSION,
-                    relatedEntityId = commissionId
+            commission.agentId?.let { agentUserId ->
+                interactionDao.insertNotification(
+                    Notification(
+                        userId = agentUserId,
+                        title = "Commission validée",
+                        message = "Votre commission de ${commission.formattedAgentMga} a été validée par l'administration.",
+                        type = NotificationType.COMMISSION,
+                        relatedEntityId = commissionId
+                    )
                 )
-            )
+            }
             securityDao.insertLog(
                 SecurityAuditLog(
                     userId = adminUserId,
@@ -1028,15 +1037,17 @@ class FinanceAndContractRepository(
                 extensionDao.markCommissionValidated(commissionId, adminUserId, now, finalNotes)
             }
             extensionDao.markCommissionPaid(commissionId, adminUserId, now, cleanRef, finalNotes)
-            interactionDao.insertNotification(
-                Notification(
-                    userId = commission.agentId,
-                    title = "Commission versée (${commission.formattedAgentMga})",
-                    message = "Versement effectué sous la référence $cleanRef.",
-                    type = NotificationType.COMMISSION,
-                    relatedEntityId = commissionId
+            commission.agentId?.let { agentUserId ->
+                interactionDao.insertNotification(
+                    Notification(
+                        userId = agentUserId,
+                        title = "Commission versée (${commission.formattedAgentMga})",
+                        message = "Versement effectué sous la référence $cleanRef.",
+                        type = NotificationType.COMMISSION,
+                        relatedEntityId = commissionId
+                    )
                 )
-            )
+            }
             securityDao.insertLog(
                 SecurityAuditLog(
                     userId = adminUserId,

@@ -1306,6 +1306,12 @@ fun PublishScreen(
                         val resolvedQuartier = quartier.trim().ifBlank { resolvedFokontany }
                         val resolvedCity = resolvedCommune
                         val resolvedDistrict = resolvedFokontany
+                        val (resolvedLat, resolvedLon) = LocationSuggestionEngine.resolveCoordinatesForLocation(
+                            items = allLocationHierarchyItems,
+                            commune = resolvedCommune,
+                            district = selectedAdminDistrict,
+                            region = selectedRegion
+                        )
                         viewModel.saveEditedProperty(
                             propertyId = editingProperty!!.id,
                             title = title,
@@ -1321,6 +1327,8 @@ fun PublishScreen(
                             quartier = resolvedQuartier,
                             region = selectedRegion.trim(),
                             adminDistrict = selectedAdminDistrict.trim(),
+                            latitude = resolvedLat,
+                            longitude = resolvedLon,
                             area = area,
                             bedrooms = bedrooms,
                             bathrooms = bathrooms,

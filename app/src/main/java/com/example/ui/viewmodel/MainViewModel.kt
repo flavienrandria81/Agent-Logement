@@ -854,9 +854,14 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
-    fun resetPassword(email: String, newPassword: String, onResult: (Boolean, String) -> Unit) {
+    fun resetPassword(
+        email: String,
+        newPassword: String,
+        resetCode: String = "",
+        onResult: (Boolean, String) -> Unit
+    ) {
         viewModelScope.launch {
-            val result = authRepository.resetPassword(email, newPassword)
+            val result = authRepository.resetPassword(email, newPassword, resetCode)
             result.onSuccess {
                 val msg = "Mot de passe réinitialisé avec succès ! Vous pouvez maintenant vous connecter."
                 _uiMessage.value = msg
@@ -1559,6 +1564,8 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         quartier: String = address,
         region: String = "",
         adminDistrict: String = "",
+        latitude: Double? = null,
+        longitude: Double? = null,
         area: Double,
         bedrooms: Int,
         bathrooms: Int,
@@ -1586,6 +1593,8 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 quartier = quartier,
                 region = region,
                 adminDistrict = adminDistrict,
+                latitude = latitude,
+                longitude = longitude,
                 area = area,
                 bedrooms = bedrooms,
                 bathrooms = bathrooms,

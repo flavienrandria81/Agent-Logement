@@ -26,9 +26,13 @@ import com.example.data.model.User
 import com.example.data.model.UserRole
 import com.example.data.remote.AuthResponseDto
 import com.example.data.remote.AuthTokensDto
+import com.example.data.remote.CommissionRecordDto
+import com.example.data.remote.ContractDto
 import com.example.data.remote.InquiryDto
 import com.example.data.remote.MadaImmoApiClient
 import com.example.data.remote.OwnerSummaryDto
+import com.example.data.remote.PaymentReceiptDto
+import com.example.data.remote.PaymentTransactionDto
 import com.example.data.remote.PropertyDto
 import com.example.data.remote.SyncManager
 import com.example.data.remote.SyncPullResponseDto
@@ -580,4 +584,351 @@ class MigrationAndSyncIntegrationTest {
         assertNull(roomDb.extensionDao().getBaseCommissionForContractSync(directContract.id))
         assertNull(roomDb.extensionDao().getCommissionForPaymentSync(firstTx.id))
     }
+
+    @Test
+    fun migration15To16PreservesAllFinanceRowsAndAllowsNullableForeignKeys() {
+        val dbFile = tempFolder.newFile("legacy_v15.db")
+        val legacySqlite = SQLiteDatabase.openOrCreateDatabase(dbFile, null)
+        legacySqlite.use { db ->
+            db.execSQL("CREATE TABLE property_contracts (id INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, contractReference TEXT NOT NULL, propertyId INTEGER NOT NULL)")
+            db.execSQL("CREATE TABLE rent_schedules (id INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, contractId INTEGER NOT NULL, installmentNumber INTEGER NOT NULL)")
+            db.execSQL(
+                """
+                CREATE TABLE payment_transactions (
+                    id INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL,
+                    scheduleId INTEGER NOT NULL,
+                    contractId INTEGER NOT NULL,
+                    propertyId INTEGER NOT NULL,
+                    payerUserId INTEGER NOT NULL,
+                    beneficiaryUserId INTEGER NOT NULL,
+                    amountMga REAL NOT NULL,
+                    paymentMethod TEXT NOT NULL,
+                    referenceCode TEXT NOT NULL,
+                    note TEXT NOT NULL,
+                    status TEXT NOT NULL,
+                    submittedAt INTEGER NOT NULL,
+                    confirmedByUserId INTEGER DEFAULT NULL,
+                    confirmedAt INTEGER DEFAULT NULL,
+                    rejectionReason TEXT NOT NULL,
+                    serverId INTEGER DEFAULT NULL,
+                    syncStatus TEXT NOT NULL DEFAULT 'LOCAL_ONLY',
+                    lastSyncedAt INTEGER DEFAULT NULL,
+                    clientMutationUuid TEXT DEFAULT NULL,
+                    FOREIGN KEY(scheduleId) REFERENCES rent_schedules(id) ON DELETE CASCADE
+                )
+                """.trimIndent()
+            )
+            db.execSQL(
+                """
+                CREATE TABLE payment_receipts (
+                    id INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL,
+                    receiptNumber TEXT NOT NULL,
+                    transactionId INTEGER NOT NULL,
+                    scheduleId INTEGER NOT NULL,
+                    contractId INTEGER NOT NULL,
+                    propertyId INTEGER NOT NULL,
+                    payerUserId INTEGER NOT NULL,
+                    payerName TEXT NOT NULL,
+                    beneficiaryName TEXT NOT NULL,
+                    propertyTitle TEXT NOT NULL,
+                    periodLabel TEXT NOT NULL,
+                    amountMga REAL NOT NULL,
+                    paymentMethod TEXT NOT NULL,
+                    referenceCode TEXT NOT NULL,
+                    issuedAt INTEGER NOT NULL,
+                    serverId INTEGER DEFAULT NULL,
+                    syncStatus TEXT NOT NULL DEFAULT 'LOCAL_ONLY',
+                    lastSyncedAt INTEGER DEFAULT NULL,
+                    clientMutationUuid TEXT DEFAULT NULL,
+                    FOREIGN KEY(transactionId) REFERENCES payment_transactions(id) ON DELETE RESTRICT
+                )
+                """.trimIndent()
+            )
+            db.execSQL(
+                """
+                CREATE TABLE commission_records (
+                    id INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL,
+                    contractId INTEGER NOT NULL,
+                    propertyId INTEGER NOT NULL,
+                    paymentTransactionId INTEGER DEFAULT NULL,
+                    agentId INTEGER NOT NULL,
+                    ownerId INTEGER NOT NULL,
+                    transactionType TEXT NOT NULL,
+                    baseAmountMga REAL NOT NULL,
+                    ratePercent REAL NOT NULL,
+                    totalCommissionMga REAL NOT NULL,
+                    agentAmountMga REAL NOT NULL,
+                    platformAmountMga REAL NOT NULL,
+                    status TEXT NOT NULL,
+                    payoutReference TEXT NOT NULL,
+                    validatedByAdminId INTEGER DEFAULT NULL,
+                    validatedAt INTEGER DEFAULT NULL,
+                    paidByAdminId INTEGER DEFAULT NULL,
+                    paidAt INTEGER DEFAULT NULL,
+                    notes TEXT NOT NULL,
+                    createdAt INTEGER NOT NULL,
+                    serverId INTEGER DEFAULT NULL,
+                    syncStatus TEXT NOT NULL DEFAULT 'LOCAL_ONLY',
+                    lastSyncedAt INTEGER DEFAULT NULL,
+                    clientMutationUuid TEXT DEFAULT NULL,
+                    FOREIGN KEY(contractId) REFERENCES property_contracts(id) ON DELETE CASCADE
+                )
+                """.trimIndent()
+            )
+            db.execSQL("INSERT INTO property_contracts (id, contractReference, propertyId) VALUES (1, 'CTR-001', 1)")
+            db.execSQL("INSERT INTO rent_schedules (id, contractId, installmentNumber) VALUES (1, 1, 1)")
+            db.execSQL(
+                """
+                INSERT INTO payment_transactions (
+                    id, scheduleId, contractId, propertyId, payerUserId, beneficiaryUserId,
+                    amountMga, paymentMethod, referenceCode, note, status, submittedAt, rejectionReason
+                ) VALUES (1, 1, 1, 1, 2, 3, 1500000.0, 'MVOLA', 'MV-01', '', 'CONFIRMED', 1000, '')
+                """.trimIndent()
+            )
+            db.execSQL(
+                """
+                INSERT INTO payment_receipts (
+                    id, receiptNumber, transactionId, scheduleId, contractId, propertyId,
+                    payerUserId, payerName, beneficiaryName, propertyTitle, periodLabel,
+                    amountMga, paymentMethod, referenceCode, issuedAt
+                ) VALUES (1, 'QUITT-1', 1, 1, 1, 1, 2, 'Client', 'Owner', 'Villa', 'Mois 1', 1500000.0, 'MVOLA', 'MV-01', 1000)
+                """.trimIndent()
+            )
+            db.execSQL(
+                """
+                INSERT INTO commission_records (
+                    id, contractId, propertyId, agentId, ownerId, transactionType,
+                    baseAmountMga, ratePercent, totalCommissionMga, agentAmountMga, platformAmountMga,
+                    status, payoutReference, notes, createdAt
+                ) VALUES (1, 1, 1, 4, 3, 'RENT', 1500000.0, 10.0, 150000.0, 105000.0, 45000.0, 'CALCULATED', '', '', 1000)
+                """.trimIndent()
+            )
+            db.version = 15
+        }
+
+        val helper = FrameworkSQLiteOpenHelperFactory().create(
+            SupportSQLiteOpenHelper.Configuration.builder(context)
+                .name(dbFile.absolutePath)
+                .callback(object : SupportSQLiteOpenHelper.Callback(16) {
+                    override fun onCreate(db: SupportSQLiteDatabase) {}
+                    override fun onUpgrade(db: SupportSQLiteDatabase, oldVersion: Int, newVersion: Int) {
+                        if (oldVersion == 15 && newVersion == 16) {
+                            DatabaseMigrations.MIGRATION_15_16.migrate(db)
+                        }
+                    }
+                })
+                .build()
+        )
+
+        helper.writableDatabase.use { migratedDb ->
+            migratedDb.query("SELECT id, scheduleId, amountMga FROM payment_transactions WHERE id = 1").use { c ->
+                assertTrue(c.moveToFirst())
+                assertEquals(1L, c.getLong(1))
+                assertEquals(1500000.0, c.getDouble(2), 0.01)
+            }
+            migratedDb.execSQL(
+                """
+                INSERT INTO payment_transactions (
+                    scheduleId, contractId, propertyId, payerUserId, beneficiaryUserId,
+                    amountMga, paymentMethod, referenceCode, note, status, submittedAt, rejectionReason
+                ) VALUES (NULL, 1, 1, 2, 3, 250000000.0, 'BANK_TRANSFER', 'VIR-SALE', '', 'CONFIRMED', 2000, '')
+                """.trimIndent()
+            )
+            migratedDb.execSQL(
+                """
+                INSERT INTO payment_receipts (
+                    receiptNumber, transactionId, scheduleId, contractId, propertyId,
+                    payerUserId, payerName, beneficiaryName, propertyTitle, periodLabel,
+                    amountMga, paymentMethod, referenceCode, issuedAt
+                ) VALUES ('QUITT-SALE-1', 2, NULL, 1, 1, 2, 'Client', 'Owner', 'Villa', 'Acquisition', 250000000.0, 'BANK_TRANSFER', 'VIR-SALE', 2000)
+                """.trimIndent()
+            )
+            migratedDb.execSQL(
+                """
+                INSERT INTO commission_records (
+                    contractId, propertyId, agentId, ownerId, transactionType,
+                    baseAmountMga, ratePercent, totalCommissionMga, agentAmountMga, platformAmountMga,
+                    status, payoutReference, notes, createdAt
+                ) VALUES (1, 1, NULL, 3, 'SALE', 250000000.0, 5.0, 12500000.0, 0.0, 12500000.0, 'CALCULATED', '', 'Plateforme', 2000)
+                """.trimIndent()
+            )
+            migratedDb.query("SELECT scheduleId FROM payment_transactions WHERE referenceCode = 'VIR-SALE'").use { c ->
+                assertTrue(c.moveToFirst())
+                assertTrue(c.isNull(0))
+            }
+            migratedDb.query("SELECT agentId FROM commission_records WHERE transactionType = 'SALE'").use { c ->
+                assertTrue(c.moveToFirst())
+                assertTrue(c.isNull(0))
+            }
+        }
+        helper.close()
+    }
+
+    @Test
+    fun syncManagerPreservesSalePaymentsAndPlatformCommissionsAndSkipsUnsyncedOwnerPush() = runBlocking {
+        val tokenStorage = DataStoreTokenStorage(context)
+        val localUnsyncedOwner = User(
+            id = 88L,
+            firstName = "Local",
+            lastName = "Owner",
+            email = "localonly@mada.mg",
+            role = UserRole.OWNER,
+            accountStatus = AccountStatus.ACTIVE,
+            serverId = null,
+            syncStatus = "LOCAL_ONLY"
+        )
+        roomDb.userDao().insertUser(localUnsyncedOwner)
+        roomDb.propertyDao().insertProperty(
+            Property(
+                id = 89L,
+                ownerId = localUnsyncedOwner.id,
+                title = "Bien avec proprio non sync",
+                description = "Doit attendre serverId du propriétaire",
+                price = 100_000_000.0,
+                propertyType = PropertyType.LAND,
+                transactionType = TransactionType.SALE,
+                status = PropertyStatus.PENDING,
+                commune = "Antsirabe",
+                fokontany = "Centre",
+                city = "Antsirabe",
+                district = "Centre",
+                latitude = -19.8659,
+                longitude = 47.0333,
+                syncStatus = "PENDING_CREATE",
+                clientMutationUuid = "mut-unsynced-owner"
+            )
+        )
+
+        var propertyPostAttempted = false
+        val now = System.currentTimeMillis()
+        val mockEngine = MockEngine { request ->
+            val path = request.url.encodedPath
+            when (path) {
+                "/api/v1/properties" -> {
+                    propertyPostAttempted = true
+                    respond("{}", HttpStatusCode.Created, headersOf(HttpHeaders.ContentType, "application/json"))
+                }
+                "/api/v1/sync/pull" -> respond(
+                    content = json.encodeToString(
+                        SyncPullResponseDto(
+                            serverTimestampMillis = now,
+                            properties = listOf(
+                                PropertyDto(
+                                    id = 9100L,
+                                    ownerId = 610L,
+                                    title = "Terrain Vente Directe",
+                                    description = "Sans agent",
+                                    price = 150_000_000.0,
+                                    propertyType = "LAND",
+                                    transactionType = "SALE",
+                                    status = "SOLD",
+                                    city = "Antananarivo",
+                                    commune = "Antananarivo",
+                                    createdAtMillis = now,
+                                    updatedAtMillis = now
+                                )
+                            ),
+                            contracts = listOf(
+                                ContractDto(
+                                    id = 9200L,
+                                    contractReference = "CTR-SALE-9200",
+                                    propertyId = 9100L,
+                                    ownerId = 610L,
+                                    clientUserId = 611L,
+                                    agentId = null,
+                                    clientName = "Acheteur Sale",
+                                    clientEmail = "acheteur@mada.mg",
+                                    contractType = "SALE",
+                                    amountMga = 150_000_000.0,
+                                    startDate = "2026-09-01",
+                                    status = "COMPLETED",
+                                    createdAtMillis = now,
+                                    updatedAtMillis = now
+                                )
+                            ),
+                            payments = listOf(
+                                PaymentTransactionDto(
+                                    id = 9300L,
+                                    scheduleId = null,
+                                    contractId = 9200L,
+                                    propertyId = 9100L,
+                                    payerUserId = 611L,
+                                    beneficiaryUserId = 610L,
+                                    amountMga = 150_000_000.0,
+                                    paymentMethod = "BANK_TRANSFER",
+                                    referenceCode = "VIR-9300",
+                                    status = "CONFIRMED",
+                                    submittedAtMillis = now,
+                                    confirmedAtMillis = now
+                                )
+                            ),
+                            receipts = listOf(
+                                PaymentReceiptDto(
+                                    id = 9400L,
+                                    receiptNumber = "QUITT-MDG-2026-9400",
+                                    transactionId = 9300L,
+                                    scheduleId = null,
+                                    contractId = 9200L,
+                                    propertyId = 9100L,
+                                    payerUserId = 611L,
+                                    payerName = "Acheteur Sale",
+                                    beneficiaryName = "Propriétaire",
+                                    propertyTitle = "Terrain Vente Directe",
+                                    periodLabel = "Acquisition",
+                                    amountMga = 150_000_000.0,
+                                    paymentMethod = "BANK_TRANSFER",
+                                    referenceCode = "VIR-9300",
+                                    issuedAtMillis = now
+                                )
+                            ),
+                            commissions = listOf(
+                                CommissionRecordDto(
+                                    id = 9500L,
+                                    contractId = 9200L,
+                                    propertyId = 9100L,
+                                    paymentTransactionId = 9300L,
+                                    agentId = null,
+                                    ownerId = 610L,
+                                    transactionType = "SALE",
+                                    baseAmountMga = 150_000_000.0,
+                                    ratePercent = 2.0,
+                                    totalCommissionMga = 3_000_000.0,
+                                    agentAmountMga = 0.0,
+                                    platformAmountMga = 3_000_000.0,
+                                    status = "CALCULATED",
+                                    notes = "Plateforme uniquement",
+                                    createdAtMillis = now
+                                )
+                            )
+                        )
+                    ),
+                    status = HttpStatusCode.OK,
+                    headers = headersOf(HttpHeaders.ContentType, "application/json")
+                )
+                else -> respond("{}", HttpStatusCode.NotFound)
+            }
+        }
+
+        val apiClient = MadaImmoApiClient(tokenStorage = tokenStorage, baseUrl = "http://localhost:8080", engine = mockEngine)
+        tokenStorage.saveTokens(AuthTokens("tok", "ref"), localUnsyncedOwner)
+        val syncManager = SyncManager(database = roomDb, apiClient = apiClient, tokenStorage = tokenStorage)
+        val report = syncManager.syncAll(localUnsyncedOwner)
+
+        assertTrue("Property without owner serverId must not push raw local ID to backend", !propertyPostAttempted)
+        assertEquals(0, report.pushedCount)
+        assertEquals(5, report.pulledCount)
+
+        val syncedSalePay = roomDb.interactionDao().getPaymentTransactionByServerIdSync(9300L)
+        assertNotNull("SALE payment with null scheduleId must be persisted in Room", syncedSalePay)
+        assertNull(syncedSalePay?.scheduleId)
+
+        val syncedSaleReceipt = roomDb.interactionDao().getPaymentReceiptByServerIdOrNumberSync(9400L, "QUITT-MDG-2026-9400")
+        assertNotNull("SALE receipt with null scheduleId must be persisted in Room", syncedSaleReceipt)
+        assertNull(syncedSaleReceipt?.scheduleId)
+
+        val syncedPlatformComm = roomDb.extensionDao().getCommissionForPaymentSync(syncedSalePay!!.id)
+        assertNotNull("Platform-only commission with null agentId must be persisted in Room", syncedPlatformComm)
+        assertNull(syncedPlatformComm?.agentId)
+    }
 }
+

@@ -283,8 +283,8 @@ fun LogementApp(viewModel: MainViewModel = viewModel()) {
                         onRequestReset = { email, callback ->
                             viewModel.requestPasswordReset(email, callback)
                         },
-                        onConfirmReset = { email, newPwd, callback ->
-                            viewModel.resetPassword(email, newPwd, callback)
+                        onConfirmReset = { email, newPwd, resetCode, callback ->
+                            viewModel.resetPassword(email, newPwd, resetCode, callback)
                         }
                     )
                 }

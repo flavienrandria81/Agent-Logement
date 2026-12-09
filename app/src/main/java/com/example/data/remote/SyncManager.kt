@@ -98,8 +98,12 @@ class SyncManager(
                 .indexOfFirst { it.isPrimary }
                 .takeIf { it >= 0 } ?: 0
 
-            val ownerServerId = userDao.getUserByIdSync(prop.ownerId)?.serverId ?: prop.ownerId
-            val agentServerId = prop.managedByAgentId?.let { userDao.getUserByIdSync(it)?.serverId ?: it }
+            val ownerServerId = userDao.getUserByIdSync(prop.ownerId)?.serverId ?: continue
+            val agentServerId = if (prop.managedByAgentId != null) {
+                userDao.getUserByIdSync(prop.managedByAgentId)?.serverId ?: continue
+            } else {
+                null
+            }
 
             val remoteResult = if (prop.serverId == null) {
                 apiClient.createProperty(
@@ -510,7 +514,11 @@ class SyncManager(
 
             for (dto in pull.payments) {
                 val localContract = interactionDao.getContractByServerIdSync(dto.contractId) ?: continue
-                val localScheduleId = dto.scheduleId?.let { interactionDao.getRentScheduleByServerIdSync(it)?.id } ?: continue
+                val localScheduleId = if (dto.scheduleId != null) {
+                    interactionDao.getRentScheduleByServerIdSync(dto.scheduleId)?.id ?: continue
+                } else {
+                    null
+                }
                 val localPayerId = ensureLocalUser(dto.payerUserId, null, null, UserRole.USER, now)
                 val localBeneficiaryId = ensureLocalUser(dto.beneficiaryUserId, null, null, UserRole.OWNER, now)
                 val existing = interactionDao.getPaymentTransactionByServerIdSync(dto.id)
@@ -571,9 +579,8 @@ class SyncManager(
             }
 
             for (dto in pull.commissions) {
-                val agentServerId = dto.agentId ?: continue
                 val localContract = interactionDao.getContractByServerIdSync(dto.contractId) ?: continue
-                val localAgentId = ensureLocalUser(agentServerId, null, null, UserRole.AGENT, now)
+                val localAgentId = dto.agentId?.let { ensureLocalUser(it, null, null, UserRole.AGENT, now) }
                 val existing = interactionDao.getCommissionByServerIdSync(dto.id)
                 interactionDao.insertCommissionRecordSync(
                     CommissionRecord(

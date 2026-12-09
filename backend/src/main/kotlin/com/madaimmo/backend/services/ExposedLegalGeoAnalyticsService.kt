@@ -203,8 +203,7 @@ class ExposedLegalGeoAnalyticsService(
         if (!DocumentCategoriesTable.selectAll().where { DocumentCategoriesTable.code eq catCode }.any()) {
             throw NotFoundException("Catégorie '$catCode' introuvable.")
         }
-        val bytes = runCatching { Base64.getDecoder().decode(request.contentBase64.trim()) }
-            .getOrElse { throw BadRequestException("Encodage Base64 du document invalide.") }
+        val bytes = fileStorage.decodeBase64WithinLimit(request.contentBase64)
         val stored = fileStorage.storePrivateDocument(
             subDirectory = "legal/property_$propertyId/$catCode",
             originalFileName = request.fileName,

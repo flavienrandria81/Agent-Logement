@@ -662,6 +662,8 @@ class RealEstateRepository(context: Context) {
         quartier: String = address,
         region: String = "",
         adminDistrict: String = "",
+        latitude: Double? = null,
+        longitude: Double? = null,
         area: Double,
         bedrooms: Int,
         bathrooms: Int,
@@ -722,13 +724,17 @@ class RealEstateRepository(context: Context) {
             quartier = resolvedQuartier,
             region = resolvedRegion,
             adminDistrict = resolvedAdminDistrict,
+            latitude = latitude ?: existing.latitude,
+            longitude = longitude ?: existing.longitude,
             area = area,
             bedrooms = bedrooms,
             bathrooms = bathrooms,
             rooms = rooms,
             floor = floor,
             parking = parking,
-            updatedAt = System.currentTimeMillis()
+            updatedAt = System.currentTimeMillis(),
+            syncStatus = if (existing.serverId != null) "PENDING_UPDATE" else "PENDING_CREATE",
+            clientMutationUuid = existing.clientMutationUuid ?: java.util.UUID.randomUUID().toString()
         )
 
         val imageEntities = images.mapIndexed { index, url ->
@@ -1834,7 +1840,8 @@ class RealEstateRepository(context: Context) {
         phone: String,
         role: UserRole,
         agencyId: Long? = null,
-        token: String? = null
+        token: String? = null,
+        temporaryPassword: String? = null
     ): Result<Long> = withContext(Dispatchers.IO) {
         val check = if (!token.isNullOrBlank()) {
             securityManager.verifyAdminAccess(token, "ADMIN_CREATE_USER", "/api/admin/users")
@@ -1849,6 +1856,11 @@ class RealEstateRepository(context: Context) {
         if (existing != null) {
             return@withContext Result.failure(IllegalArgumentException("Un utilisateur existe déjà avec cet email"))
         }
+        val rawTempPassword = temporaryPassword?.trim()?.takeIf { it.length >= 6 } ?: run {
+            val alphabet = "ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz23456789!@#$"
+            val rng = java.security.SecureRandom()
+            buildString(16) { repeat(16) { append(alphabet[rng.nextInt(alphabet.length)]) } }
+        }
         val newUser = User(
             firstName = firstName.trim(),
             lastName = lastName.trim(),
@@ -1857,7 +1869,7 @@ class RealEstateRepository(context: Context) {
             role = role,
             accountStatus = com.example.data.model.AccountStatus.ACTIVE,
             agencyId = if (role == UserRole.AGENT) agencyId else null,
-            passwordHash = com.example.data.auth.JwtManager.hashPassword("password123")
+            passwordHash = com.example.data.auth.JwtManager.hashPassword(rawTempPassword)
         )
         val newId = userDao.insertUser(newUser)
         securityManager.recordSecurityLog(

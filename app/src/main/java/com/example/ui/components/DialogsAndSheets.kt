@@ -741,9 +741,10 @@ fun ReportDialog(
 fun ForgotPasswordDialog(
     onDismiss: () -> Unit,
     onRequestReset: (String, (Boolean, String) -> Unit) -> Unit,
-    onConfirmReset: (String, String, (Boolean, String) -> Unit) -> Unit
+    onConfirmReset: (String, String, String, (Boolean, String) -> Unit) -> Unit
 ) {
     var email by remember { mutableStateOf("") }
+    var resetCode by remember { mutableStateOf("") }
     var newPassword by remember { mutableStateOf("") }
     var confirmPassword by remember { mutableStateOf("") }
     var step by remember { mutableStateOf(1) }
@@ -795,9 +796,18 @@ fun ForgotPasswordDialog(
                     )
                 } else {
                     Text(
-                        text = "Votre identité pour $email a été validée. Définissez votre nouveau mot de passe sécurisé :",
+                        text = "Saisissez le code de réinitialisation (si envoyé par le serveur) et définissez votre nouveau mot de passe pour $email :",
                         fontSize = 13.sp,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    OutlinedTextField(
+                        value = resetCode,
+                        onValueChange = { resetCode = it; statusMessage = null },
+                        label = { Text("Code de vérification (serveur)") },
+                        singleLine = true,
+                        shape = RoundedCornerShape(CornerRadius.md),
+                        colors = madaOutlinedTextFieldColors(),
+                        modifier = Modifier.fillMaxWidth().testTag("forgot_pwd_code_input")
                     )
                     OutlinedTextField(
                         value = newPassword,
@@ -850,7 +860,7 @@ fun ForgotPasswordDialog(
                             return@Button
                         }
                         isLoading = true
-                        onConfirmReset(email.trim(), newPassword) { ok, msg ->
+                        onConfirmReset(email.trim(), newPassword, resetCode.trim()) { ok, msg ->
                             isLoading = false
                             statusMessage = msg
                             isSuccess = ok

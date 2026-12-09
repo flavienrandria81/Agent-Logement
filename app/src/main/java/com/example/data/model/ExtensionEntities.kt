@@ -122,14 +122,14 @@ data class RentSchedule(
             entity = RentSchedule::class,
             parentColumns = ["id"],
             childColumns = ["scheduleId"],
-            onDelete = ForeignKey.CASCADE
+            onDelete = ForeignKey.SET_NULL
         )
     ]
 )
 data class PaymentTransaction(
     @PrimaryKey(autoGenerate = true)
     val id: Long = 0,
-    val scheduleId: Long,
+    val scheduleId: Long? = null,
     val contractId: Long,
     val propertyId: Long,
     val payerUserId: Long,
@@ -175,7 +175,7 @@ data class PaymentReceipt(
     val id: Long = 0,
     val receiptNumber: String,
     val transactionId: Long,
-    val scheduleId: Long,
+    val scheduleId: Long? = null,
     val contractId: Long,
     val propertyId: Long,
     val payerUserId: Long,
@@ -339,7 +339,7 @@ data class CommissionRecord(
     val contractId: Long,
     val propertyId: Long,
     val paymentTransactionId: Long? = null,
-    val agentId: Long,
+    val agentId: Long? = null,
     val ownerId: Long,
     val transactionType: TransactionType,
     val baseAmountMga: Double,

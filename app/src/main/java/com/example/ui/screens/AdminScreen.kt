@@ -1531,12 +1531,12 @@ fun AdminScreen(
                         items(commissions, key = { it.id }) { commission ->
                             val prop = allProperties.find { it.property.id == commission.propertyId }?.property
                             val contract = contracts.find { it.id == commission.contractId }
-                            val agent = allUsers.find { it.id == commission.agentId }
+                            val agent = commission.agentId?.let { id -> allUsers.find { it.id == id } }
                             CommissionCard(
                                 commission = commission,
                                 property = prop,
                                 contract = contract,
-                                agentName = agent?.fullName ?: "Agent #${commission.agentId}",
+                                agentName = agent?.fullName ?: commission.agentId?.let { "Agent #$it" } ?: "Plateforme",
                                 isAdmin = true,
                                 onValidateClick = { viewModel.validateCommission(commission.id) },
                                 onMarkPaidClick = { commissionToMarkPaid = commission }

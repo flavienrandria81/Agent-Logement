@@ -277,9 +277,32 @@ class ExposedFinanceService : FinanceService {
             it[updatedAt] = now
         }
 
+        val propertyId = contract[PropertyContractsTable.propertyId].value
+        val prop = PropertiesTable.selectAll().where { PropertiesTable.id eq propertyId }.single()
+        val hasConfirmedPayment = PaymentTransactionsTable.selectAll().where {
+            (PaymentTransactionsTable.contractId eq contractId) and
+                (PaymentTransactionsTable.status eq "CONFIRMED")
+        }.any()
+
+        if (contract[PropertyContractsTable.contractType] == "RENT" &&
+            newStatus == "ACTIVE" &&
+            hasConfirmedPayment &&
+            prop[PropertiesTable.status] !in setOf("RENTED", "SOLD")
+        ) {
+            val prevPropStatus = prop[PropertiesTable.status]
+            PropertiesTable.update({ PropertiesTable.id eq propertyId }) {
+                it[status] = "RENTED"
+                it[finalizedTransactionType] = "RENT"
+                it[transactionDate] = now
+                it[finalPrice] = contract[PropertyContractsTable.amount]
+                it[updatedAt] = now
+            }
+            recordPropertyAudit(propertyId, principal, "FINALIZED_RENTAL", prevPropStatus, "RENTED")
+        }
+
         ContractEventsTable.insert {
             it[ContractEventsTable.contractId] = contractId
-            it[propertyId] = contract[PropertyContractsTable.propertyId].value
+            it[ContractEventsTable.propertyId] = propertyId
             it[actorUserId] = principal.userId
             it[actorName] = loadUserFullName(principal.userId)
             it[actorRole] = principal.role
@@ -310,6 +333,10 @@ class ExposedFinanceService : FinanceService {
         val propertyId = contract[PropertyContractsTable.propertyId].value
         val contractType = contract[PropertyContractsTable.contractType]
         val now = DateTimeUtils.nowUtc()
+
+        if (prevStatus == "COMPLETED" && newStatus == "CANCELLED") {
+            throw ConflictException("Un contrat déjà finalisé ne peut pas être annulé.")
+        }
 
         if (newStatus == "COMPLETED") {
             if (contract[PropertyContractsTable.clientConfirmedAt] == null) {
@@ -342,6 +369,43 @@ class ExposedFinanceService : FinanceService {
                 it[updatedAt] = now
             }
             recordPropertyAudit(propertyId, principal, "FINALIZED_SALE", prevStatus, "SOLD")
+        } else if (newStatus == "COMPLETED" && contractType == "RENT") {
+            val currentPropStatus = PropertiesTable.selectAll()
+                .where { PropertiesTable.id eq propertyId }
+                .single()[PropertiesTable.status]
+            if (currentPropStatus !in setOf("RENTED", "SOLD")) {
+                PropertiesTable.update({ PropertiesTable.id eq propertyId }) {
+                    it[status] = "RENTED"
+                    it[finalizedTransactionType] = "RENT"
+                    it[transactionDate] = now
+                    it[finalPrice] = contract[PropertyContractsTable.amount]
+                    it[updatedAt] = now
+                }
+                recordPropertyAudit(propertyId, principal, "FINALIZED_RENTAL", currentPropStatus, "RENTED")
+            }
+        } else if (newStatus == "CANCELLED") {
+            RentSchedulesTable.update({
+                (RentSchedulesTable.contractId eq contractId) and
+                    (RentSchedulesTable.status inList listOf("UPCOMING", "DUE", "LATE", "PENDING_CONFIRMATION"))
+            }) {
+                it[status] = "WAIVED"
+                it[updatedAt] = now
+            }
+            val currentPropStatus = PropertiesTable.selectAll()
+                .where { PropertiesTable.id eq propertyId }
+                .single()[PropertiesTable.status]
+            val hasOtherActiveContract = PropertyContractsTable.selectAll().where {
+                (PropertyContractsTable.propertyId eq propertyId) and
+                    (PropertyContractsTable.id neq contractId) and
+                    (PropertyContractsTable.status eq "ACTIVE")
+            }.any()
+            if (currentPropStatus == "RESERVED" && !hasOtherActiveContract) {
+                PropertiesTable.update({ PropertiesTable.id eq propertyId }) {
+                    it[status] = "PUBLISHED"
+                    it[updatedAt] = now
+                }
+                recordPropertyAudit(propertyId, principal, "CONTRACT_CANCELLED_PROPERTY_RELEASED", "RESERVED", "PUBLISHED")
+            }
         }
 
         ContractEventsTable.insert {
@@ -383,9 +447,9 @@ class ExposedFinanceService : FinanceService {
                     (PropertyContractsTable.clientUserId eq principal.userId)
             }.map { it[PropertyContractsTable.id].value }
             PaymentTransactionsTable.selectAll().where {
-                (PaymentTransactionsTable.payerUserId eq principal.userId) or
-                    (PaymentTransactionsTable.beneficiaryUserId eq principal.userId) or
-                    (PaymentTransactionsTable.contractId inList accessibleContracts)
+                val direct = (PaymentTransactionsTable.payerUserId eq principal.userId) or
+                    (PaymentTransactionsTable.beneficiaryUserId eq principal.userId)
+                if (accessibleContracts.isEmpty()) direct else direct or (PaymentTransactionsTable.contractId inList accessibleContracts)
             }
         }
         query.orderBy(PaymentTransactionsTable.submittedAt, SortOrder.DESC).map(::mapPayment)
@@ -696,8 +760,8 @@ class ExposedFinanceService : FinanceService {
                     (PropertyContractsTable.clientUserId eq principal.userId)
             }.map { it[PropertyContractsTable.id].value }
             PaymentReceiptsTable.selectAll().where {
-                (PaymentReceiptsTable.payerUserId eq principal.userId) or
-                    (PaymentReceiptsTable.contractId inList accessibleContracts)
+                val direct = PaymentReceiptsTable.payerUserId eq principal.userId
+                if (accessibleContracts.isEmpty()) direct else direct or (PaymentReceiptsTable.contractId inList accessibleContracts)
             }
         }
         query.orderBy(PaymentReceiptsTable.issuedAt, SortOrder.DESC).map(::mapReceipt)
@@ -712,6 +776,7 @@ class ExposedFinanceService : FinanceService {
                     (PropertyContractsTable.agentId eq principal.userId) or
                     (PropertyContractsTable.clientUserId eq principal.userId)
             }.map { it[PropertyContractsTable.id].value }
+            if (contractIds.isEmpty()) return@transaction emptyList()
             FinancialAuditLogsTable.selectAll().where { FinancialAuditLogsTable.contractId inList contractIds }
         }
         query.orderBy(FinancialAuditLogsTable.timestamp, SortOrder.DESC).map {

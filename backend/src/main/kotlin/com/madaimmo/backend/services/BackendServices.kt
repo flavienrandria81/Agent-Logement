@@ -12,6 +12,7 @@ data class BinaryDownloadResult(
 
 interface AuthAndUserService : SecurityAuditLogger {
     fun isUserActive(userId: Long): Boolean
+    fun resolveActivePrincipal(userId: Long): AuthPrincipal? = null
     fun register(request: RegisterRequestDto, ipAddress: String?, userAgent: String?): UserDto
     fun login(request: LoginRequestDto, ipAddress: String?, userAgent: String?): AuthResponseDto
     fun refresh(request: RefreshTokenRequestDto, ipAddress: String?, userAgent: String?): AuthResponseDto

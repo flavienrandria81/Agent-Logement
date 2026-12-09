@@ -1,6 +1,8 @@
 package com.madaimmo.backend.config
 
+import com.auth0.jwt.interfaces.Payload
 import com.madaimmo.backend.models.dto.ApiErrorResponse
+import com.madaimmo.backend.security.AuthPrincipal
 import com.madaimmo.backend.security.JwtService
 import io.ktor.http.HttpHeaders
 import io.ktor.http.HttpMethod
@@ -9,7 +11,7 @@ import io.ktor.serialization.kotlinx.json.json
 import io.ktor.server.application.Application
 import io.ktor.server.application.install
 import io.ktor.server.auth.Authentication
-import io.ktor.server.auth.jwt.JWTPrincipal
+import io.ktor.server.auth.Principal
 import io.ktor.server.auth.jwt.jwt
 import io.ktor.server.plugins.BadRequestException as KtorBadRequestException
 import io.ktor.server.plugins.ContentTransformationException
@@ -31,6 +33,11 @@ class ForbiddenException(message: String) : RuntimeException(message)
 class NotFoundException(message: String) : RuntimeException(message)
 class ConflictException(message: String) : RuntimeException(message)
 
+class MadaJwtPrincipal(
+    val payload: Payload,
+    val livePrincipal: AuthPrincipal? = null
+) : Principal
+
 fun Application.configurePlugins(
     appConfig: AppConfig = AppConfig(
         environment = "development",
@@ -38,7 +45,8 @@ fun Application.configurePlugins(
         database = DatabaseConfig("", "", "", "", 2)
     ),
     jwtService: JwtService = JwtService(appConfig.jwt),
-    activeUserValidator: ((Long) -> Boolean)? = null
+    activeUserValidator: ((Long) -> Boolean)? = null,
+    livePrincipalResolver: ((Long) -> AuthPrincipal?)? = null
 ) {
     val logger = LoggerFactory.getLogger("MadaImmoPlugins")
 
@@ -100,7 +108,8 @@ fun Application.configurePlugins(
                 if (!isUserStillValid || email.isBlank() || role.isBlank()) {
                     null
                 } else {
-                    JWTPrincipal(credential.payload)
+                    val live = livePrincipalResolver?.invoke(userId)
+                    MadaJwtPrincipal(credential.payload, live)
                 }
             }
             challenge { _, _ ->

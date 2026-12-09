@@ -192,6 +192,7 @@ class ExposedPropertyService(
         if (txType !in VALID_TX_TYPES) throw BadRequestException("Type de transaction invalide : $txType.")
 
         MadagascarGeoValidator.validateCoordinates(request.latitude, request.longitude)
+        validateImageUrls(request.imageUrls)
         val mutationUuid = DateTimeUtils.parseUuidOrNull(request.clientMutationUuid)
 
         return transaction(db) {
@@ -284,6 +285,9 @@ class ExposedPropertyService(
         propertyId: Long,
         request: UpdatePropertyRequestDto
     ): PropertyDto {
+        if (principal.role != "ADMIN" && principal.accountStatus != "ACTIVE") {
+            throw ForbiddenException("Votre compte doit être actif pour modifier un bien.")
+        }
         val propType = request.propertyType.trim().uppercase()
         val txType = request.transactionType.trim().uppercase()
         if (propType !in VALID_PROPERTY_TYPES) throw BadRequestException("Type de bien invalide.")
@@ -292,6 +296,7 @@ class ExposedPropertyService(
             throw BadRequestException("Titre, description et prix positif requis.")
         }
         MadagascarGeoValidator.validateCoordinates(request.latitude, request.longitude)
+        validateImageUrls(request.imageUrls)
 
         return transaction(db) {
             val existing = PropertiesTable.selectAll()
@@ -659,6 +664,9 @@ class ExposedPropertyService(
                 if (ownerRow[UsersTable.isSuspended]) {
                     throw BadRequestException("Le propriétaire sélectionné est suspendu.")
                 }
+                if (ownerRow[UsersTable.accountStatus] != "ACTIVE") {
+                    throw BadRequestException("Le compte du propriétaire sélectionné (ID=$targetOwnerId) doit être approuvé (ACTIVE).")
+                }
                 targetOwnerId to principal.userId
             }
             "ADMIN" -> {
@@ -671,18 +679,39 @@ class ExposedPropertyService(
                 if (ownerRow[UsersTable.role] != "OWNER") {
                     throw BadRequestException("ownerId=$targetOwnerId doit avoir le rôle OWNER.")
                 }
+                if (ownerRow[UsersTable.isSuspended] || ownerRow[UsersTable.accountStatus] == "REJECTED") {
+                    throw BadRequestException("Le propriétaire sélectionné (ID=$targetOwnerId) est suspendu ou refusé.")
+                }
                 val agentId = request.managedByAgentId?.also { aid ->
                     val agentRow = UsersTable.selectAll()
                         .where { (UsersTable.id eq aid) and UsersTable.deletedAt.isNull() }
                         .singleOrNull()
                         ?: throw BadRequestException("Agent introuvable (ID=$aid).")
-                    if (agentRow[UsersTable.role] != "AGENT") {
-                        throw BadRequestException("managedByAgentId=$aid doit avoir le rôle AGENT.")
+                    if (agentRow[UsersTable.role] != "AGENT" || agentRow[UsersTable.isSuspended]) {
+                        throw BadRequestException("managedByAgentId=$aid doit être un AGENT actif.")
                     }
                 }
                 targetOwnerId to agentId
             }
             else -> throw ForbiddenException("Rôle non autorisé à publier.")
+        }
+    }
+
+    private fun validateImageUrls(imageUrls: List<String>) {
+        imageUrls.forEach { raw ->
+            val trimmed = raw.trim()
+            if (trimmed.isNotEmpty()) {
+                val lower = trimmed.lowercase()
+                val allowed = lower.startsWith("https://") ||
+                    lower.startsWith("http://") ||
+                    lower.startsWith("content://") ||
+                    lower.startsWith("file://") ||
+                    lower.startsWith("android.resource://") ||
+                    lower.startsWith("/")
+                if (!allowed) {
+                    throw BadRequestException("URL d'image non autorisée : schéma invalide.")
+                }
+            }
         }
     }
 
