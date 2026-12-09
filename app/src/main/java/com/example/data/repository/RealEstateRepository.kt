@@ -108,6 +108,12 @@ class RealEstateRepository(context: Context) {
     val identityVerificationRepository: IdentityVerificationRepository = IdentityVerificationRepository(appContext, database)
     val analyticsRepository: AnalyticsRepository by lazy { AnalyticsRepository(database, this) }
 
+    private val tokenStorage by lazy { com.example.di.DatabaseModule.provideTokenStorage(appContext) }
+    private val apiClient by lazy { com.example.di.DatabaseModule.provideApiClient(appContext) }
+    private val syncManager by lazy { com.example.di.DatabaseModule.provideSyncManager(appContext) }
+
+    private suspend fun safeAccessToken(): String? = runCatching { tokenStorage.getAccessToken() }.getOrNull()
+
     suspend fun ensureDatabaseReady() = withContext(Dispatchers.IO) {
         DatabaseInitializer.seedDatabaseIfEmpty(database)
         DatabaseInitializer.ensureExtensionSeedData(database)
@@ -118,6 +124,53 @@ class RealEstateRepository(context: Context) {
     fun getUserById(id: Long): Flow<User?> = userDao.getUserById(id)
     suspend fun getUserByIdSync(id: Long): User? = withContext(Dispatchers.IO) { userDao.getUserByIdSync(id) }
     fun getAllUsers(): Flow<List<User>> = userDao.getAllUsers()
+    fun getActiveOwners(): Flow<List<User>> = userDao.getActiveOwners()
+
+    suspend fun syncWithBackend(user: User?): com.example.data.remote.SyncReport = withContext(Dispatchers.IO) {
+        runCatching { syncManager.syncAll(user) }
+            .getOrElse { com.example.data.remote.SyncReport(errorMessage = it.message) }
+    }
+
+    suspend fun refreshOwnersFromBackend(): Result<List<User>> = withContext(Dispatchers.IO) {
+        if (safeAccessToken().isNullOrBlank()) {
+            return@withContext Result.success(emptyList())
+        }
+        val remote = apiClient.listOwners()
+        if (remote.isFailure) {
+            return@withContext Result.failure(remote.exceptionOrNull() ?: IllegalStateException("Erreur réseau"))
+        }
+        val now = System.currentTimeMillis()
+        val updatedOwners = mutableListOf<User>()
+        database.withTransaction {
+            for (dto in remote.getOrThrow()) {
+                val cleanEmail = dto.email.trim().lowercase()
+                val existing = userDao.getUserByServerIdSync(dto.id) ?: userDao.getUserByEmail(cleanEmail)
+                val parts = dto.fullName.trim().split(" ", limit = 2)
+                val firstName = parts.getOrNull(0)?.ifBlank { "Propriétaire" } ?: "Propriétaire"
+                val lastName = parts.getOrNull(1).orEmpty()
+                if (existing == null) {
+                    val u = User(
+                        firstName = firstName,
+                        lastName = lastName,
+                        email = cleanEmail,
+                        phone = dto.phone,
+                        passwordHash = "",
+                        role = UserRole.OWNER,
+                        accountStatus = AccountStatus.ACTIVE,
+                        serverId = dto.id,
+                        syncStatus = "SYNCED",
+                        lastSyncedAt = now
+                    )
+                    val newId = userDao.insertUser(u)
+                    updatedOwners.add(u.copy(id = newId))
+                } else {
+                    userDao.updateUserSyncState(existing.id, dto.id, "SYNCED", now)
+                    updatedOwners.add(existing.copy(serverId = dto.id, syncStatus = "SYNCED", lastSyncedAt = now))
+                }
+            }
+        }
+        Result.success(updatedOwners)
+    }
 
     fun getAgencyById(id: Long): Flow<Agency?> = userDao.getAgencyById(id)
     fun getAllAgencies(): Flow<List<Agency>> = userDao.getAllAgencies()
@@ -435,14 +488,44 @@ class RealEstateRepository(context: Context) {
         parking: Boolean,
         images: List<String>,
         primaryImageIndex: Int = 0,
-        submitForValidation: Boolean
+        submitForValidation: Boolean,
+        ownerId: Long? = null
     ): Result<Long> = withContext(Dispatchers.IO) {
         val user = userDao.getUserByIdSync(userId) ?: return@withContext Result.failure(Exception("Utilisateur non trouvé"))
         if (user.role == UserRole.USER) {
             return@withContext Result.failure(Exception("Seuls les propriétaires et agents peuvent publier un bien"))
         }
-        if (user.role != UserRole.ADMIN && user.accountStatus != com.example.data.model.AccountStatus.ACTIVE) {
+        if (user.role != UserRole.ADMIN && user.accountStatus != AccountStatus.ACTIVE) {
             return@withContext Result.failure(Exception("Votre compte est en attente d'approbation par un administrateur."))
+        }
+
+        val (resolvedOwner, resolvedAgentId) = when (user.role) {
+            UserRole.OWNER -> user to null
+            UserRole.AGENT -> {
+                if (ownerId == null || ownerId <= 0L) {
+                    return@withContext Result.failure(
+                        IllegalArgumentException("Un agent doit sélectionner le propriétaire mandatant (OWNER) du bien.")
+                    )
+                }
+                if (ownerId == userId) {
+                    return@withContext Result.failure(
+                        IllegalArgumentException("L'agent ne peut pas être défini comme propriétaire de son propre mandat.")
+                    )
+                }
+                val designatedOwner = userDao.getUserByIdSync(ownerId)
+                    ?: return@withContext Result.failure(IllegalArgumentException("Propriétaire mandatant introuvable."))
+                if (designatedOwner.role != UserRole.OWNER || designatedOwner.accountStatus != AccountStatus.ACTIVE || designatedOwner.isSuspended) {
+                    return@withContext Result.failure(IllegalArgumentException("Le compte sélectionné n'est pas un propriétaire actif."))
+                }
+                designatedOwner to userId
+            }
+            UserRole.ADMIN -> {
+                val explicitOwner = ownerId?.takeIf { it > 0L }?.let { oid ->
+                    userDao.getUserByIdSync(oid)?.takeIf { it.role == UserRole.OWNER && !it.isSuspended }
+                }
+                (explicitOwner ?: user) to null
+            }
+            UserRole.USER -> return@withContext Result.failure(ForbiddenException("Action interdite."))
         }
 
         val initialStatus = when {
@@ -463,9 +546,10 @@ class RealEstateRepository(context: Context) {
             providedDistrict = adminDistrict
         )
 
+        val mutationUuid = java.util.UUID.randomUUID().toString()
         val property = Property(
-            ownerId = if (user.role == UserRole.OWNER) userId else userId,
-            managedByAgentId = if (user.role == UserRole.AGENT) userId else null,
+            ownerId = resolvedOwner.id,
+            managedByAgentId = resolvedAgentId,
             title = title,
             description = description,
             price = price,
@@ -487,7 +571,9 @@ class RealEstateRepository(context: Context) {
             bathrooms = bathrooms,
             rooms = rooms,
             floor = floor,
-            parking = parking
+            parking = parking,
+            syncStatus = "PENDING_CREATE",
+            clientMutationUuid = mutationUuid
         )
 
         val imageEntities = images.mapIndexed { index, url ->
@@ -500,6 +586,59 @@ class RealEstateRepository(context: Context) {
         }
 
         val propId = propertyDao.insertPropertyWithImages(property, imageEntities)
+
+        if (!safeAccessToken().isNullOrBlank()) {
+            val hasMadaCoords = latitude in -26.0..-11.5 && longitude in 42.5..51.0
+            val remoteResult = apiClient.createProperty(
+                com.example.data.remote.CreatePropertyRequestDto(
+                    ownerId = resolvedOwner.serverId ?: resolvedOwner.id,
+                    managedByAgentId = resolvedAgentId?.let { user.serverId ?: it },
+                    title = title,
+                    description = description,
+                    price = price,
+                    currency = property.currency,
+                    propertyType = propertyType.name,
+                    transactionType = transactionType.name,
+                    address = address,
+                    city = property.city,
+                    district = property.district,
+                    region = resolvedRegion,
+                    adminDistrict = resolvedAdminDistrict,
+                    commune = resolvedCommune,
+                    fokontany = resolvedFokontany,
+                    quartier = resolvedQuartier,
+                    latitude = latitude.takeIf { hasMadaCoords },
+                    longitude = longitude.takeIf { hasMadaCoords },
+                    area = area,
+                    bedrooms = bedrooms,
+                    bathrooms = bathrooms,
+                    rooms = rooms,
+                    floor = floor,
+                    parking = parking,
+                    imageUrls = images,
+                    primaryImageIndex = primaryImageIndex,
+                    submitForValidation = submitForValidation,
+                    clientMutationUuid = mutationUuid
+                )
+            )
+            if (remoteResult.isSuccess) {
+                val dto = remoteResult.getOrThrow()
+                propertyDao.updatePropertySyncState(
+                    id = propId,
+                    serverId = dto.id,
+                    syncStatus = "SYNCED",
+                    lastSyncedAt = System.currentTimeMillis(),
+                    mutationUuid = mutationUuid
+                )
+            } else {
+                val err = remoteResult.exceptionOrNull()
+                if (!com.example.data.remote.MadaImmoApiClient.isConnectivityFailure(err)) {
+                    propertyDao.deleteProperty(propId)
+                    return@withContext Result.failure(err ?: IllegalStateException("Erreur serveur lors de la création."))
+                }
+            }
+        }
+
         Result.success(propId)
     }
 
@@ -862,15 +1001,44 @@ class RealEstateRepository(context: Context) {
             )
         }
 
+        val mutationUuid = java.util.UUID.randomUUID().toString()
         val req = VisitRequest(
             userId = userId,
             propertyId = propertyId,
             requestedDate = cleanDate,
             requestedTime = cleanTime,
             message = message.trim(),
-            status = VisitStatus.PENDING
+            status = VisitStatus.PENDING,
+            syncStatus = "PENDING_CREATE",
+            clientMutationUuid = mutationUuid
         )
         val id = interactionDao.insertVisitRequest(req)
+
+        if (!safeAccessToken().isNullOrBlank() && property.serverId != null) {
+            val remote = apiClient.createVisit(
+                com.example.data.remote.CreateVisitRequestDto(
+                    propertyId = property.serverId,
+                    requestedDate = cleanDate,
+                    requestedTime = cleanTime,
+                    message = message.trim(),
+                    clientMutationUuid = mutationUuid
+                )
+            )
+            if (remote.isSuccess) {
+                interactionDao.updateVisitSyncState(
+                    id = id,
+                    serverId = remote.getOrThrow().id,
+                    syncStatus = "SYNCED",
+                    lastSyncedAt = System.currentTimeMillis()
+                )
+            } else {
+                val err = remote.exceptionOrNull()
+                if (!com.example.data.remote.MadaImmoApiClient.isConnectivityFailure(err)) {
+                    interactionDao.deleteVisitRequest(id)
+                    return@withContext Result.failure(err ?: IllegalStateException("Erreur lors de la demande de visite."))
+                }
+            }
+        }
 
         val targetNotifyId = property.managedByAgentId ?: property.ownerId
         interactionDao.insertNotification(
@@ -1058,6 +1226,7 @@ class RealEstateRepository(context: Context) {
         val user = userDao.getUserByIdSync(userId) ?: return@withContext Result.failure(Exception("Utilisateur non trouvé"))
         val property = propertyDao.getPropertyByIdSync(propertyId) ?: return@withContext Result.failure(Exception("Bien introuvable"))
 
+        val mutationUuid = java.util.UUID.randomUUID().toString()
         val inquiry = PropertyInquiry(
             userId = userId,
             propertyId = propertyId,
@@ -1069,9 +1238,40 @@ class RealEstateRepository(context: Context) {
             proposedPrice = proposedPrice,
             monthlyIncome = monthlyIncome,
             guarantorAvailable = guarantorAvailable,
-            status = InquiryStatus.PENDING
+            status = InquiryStatus.PENDING,
+            syncStatus = "PENDING_CREATE",
+            clientMutationUuid = mutationUuid
         )
         val id = interactionDao.insertInquiry(inquiry)
+
+        if (!safeAccessToken().isNullOrBlank() && property.serverId != null) {
+            val remote = apiClient.createInquiry(
+                com.example.data.remote.CreateInquiryRequestDto(
+                    propertyId = property.serverId,
+                    inquiryType = inquiryType.name,
+                    applicantPhone = inquiry.applicantPhone,
+                    message = message,
+                    proposedPrice = proposedPrice,
+                    monthlyIncome = monthlyIncome,
+                    guarantorAvailable = guarantorAvailable,
+                    clientMutationUuid = mutationUuid
+                )
+            )
+            if (remote.isSuccess) {
+                interactionDao.updateInquirySyncState(
+                    id = id,
+                    serverId = remote.getOrThrow().id,
+                    syncStatus = "SYNCED",
+                    lastSyncedAt = System.currentTimeMillis()
+                )
+            } else {
+                val err = remote.exceptionOrNull()
+                if (!com.example.data.remote.MadaImmoApiClient.isConnectivityFailure(err)) {
+                    interactionDao.deleteInquiry(id)
+                    return@withContext Result.failure(err ?: IllegalStateException("Erreur lors de l'envoi de l'offre."))
+                }
+            }
+        }
 
         val targetNotifyId = property.managedByAgentId ?: property.ownerId
         val typeLabel = if (inquiryType == InquiryType.RENTAL) "demande de location" else "offre d'achat"
@@ -1139,24 +1339,34 @@ class RealEstateRepository(context: Context) {
             return@withContext Result.failure(Exception("Action non autorisée"))
         }
 
+        if (inquiry.serverId != null && !safeAccessToken().isNullOrBlank()) {
+            val remote = apiClient.updateInquiryStatus(inquiry.serverId, status.name, reason)
+            val err = remote.exceptionOrNull()
+            if (remote.isFailure && !com.example.data.remote.MadaImmoApiClient.isConnectivityFailure(err)) {
+                return@withContext Result.failure(err ?: IllegalStateException("Erreur serveur lors de la mise à jour de l'offre."))
+            }
+        }
+
         interactionDao.updateInquiryStatus(inquiryId, status, userId, reason)
 
-        if (status == InquiryStatus.ACCEPTED) {
-            if (inquiry.inquiryType == InquiryType.RENTAL) {
-                propertyLifecycleRepository.markPropertyAsRented(
-                    actorUserId = userId,
+        // Une offre acceptée réserve le bien sans finaliser automatiquement la vente/location.
+        // La finalisation réelle dépend du contrat actif et des paiements confirmés.
+        if (status == InquiryStatus.ACCEPTED && property.status == PropertyStatus.PUBLISHED) {
+            val now = System.currentTimeMillis()
+            propertyDao.updatePropertyStatus(property.id, PropertyStatus.RESERVED, updatedAt = now)
+            interactionDao.insertChangeLog(
+                PropertyChangeLog(
                     propertyId = property.id,
-                    finalPrice = inquiry.proposedPrice ?: property.price,
-                    reason = "Candidature de location acceptée (${inquiry.applicantName})"
+                    propertyTitle = property.title,
+                    authorName = user.fullName,
+                    authorRole = user.role.name,
+                    actionType = "OFFRE_ACCEPTEE_RESERVATION",
+                    description = "Offre acceptée (${inquiry.applicantName}) : bien passé au statut Réservé en attente de finalisation contractuelle et financière.",
+                    oldValue = property.status.name,
+                    newValue = PropertyStatus.RESERVED.name,
+                    timestamp = now
                 )
-            } else {
-                propertyLifecycleRepository.markPropertyAsSold(
-                    actorUserId = userId,
-                    propertyId = property.id,
-                    finalPrice = inquiry.proposedPrice ?: property.price,
-                    reason = "Offre d'achat acceptée (${inquiry.applicantName})"
-                )
-            }
+            )
         }
 
         val statusLabel = when (status) {

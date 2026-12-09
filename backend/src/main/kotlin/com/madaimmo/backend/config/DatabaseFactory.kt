@@ -40,7 +40,7 @@ class DatabaseFactory(private val config: DatabaseConfig) : DatabaseHealthChecke
             password = config.password
             maximumPoolSize = config.maximumPoolSize
             isAutoCommit = false
-            transactionIsolation = "TRANSACTION_REPEATABLE_READ"
+            transactionIsolation = "TRANSACTION_READ_COMMITTED"
             validate()
         }
 

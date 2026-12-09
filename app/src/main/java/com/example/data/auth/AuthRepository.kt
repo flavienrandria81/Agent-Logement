@@ -2,20 +2,31 @@ package com.example.data.auth
 
 import android.content.Context
 import com.example.data.local.AppDatabase
+import com.example.data.model.AccountStatus
 import com.example.data.model.User
 import com.example.data.model.UserRole
+import com.example.data.remote.ApiHttpException
+import com.example.data.remote.AuthResponseDto
+import com.example.data.remote.MadaImmoApiClient
+import com.example.data.remote.ProfileUpdateRequestDto
+import com.example.data.remote.RegisterRequestDto
+import com.example.data.remote.UserDto
+import com.example.di.DatabaseModule
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.withContext
 
-class AuthRepository(context: Context) {
-    private val database = AppDatabase.getDatabase(context)
+class AuthRepository(
+    context: Context,
+    private val apiClient: MadaImmoApiClient = DatabaseModule.provideApiClient(context)
+) {
+    private val database: AppDatabase = DatabaseModule.provideDatabase(context)
     private val userDao = database.userDao()
     private val securityDao = database.securityDao()
     val securityManager = ServerSecurityManager(userDao, securityDao)
-    private val dataStoreStorage = DataStoreTokenStorage(context)
+    private val dataStoreStorage: DataStoreTokenStorage = DatabaseModule.provideTokenStorage(context)
 
     private val _authenticatedUser = MutableStateFlow<User?>(null)
     val authenticatedUser: Flow<User?> = _authenticatedUser.asStateFlow()
@@ -28,29 +39,45 @@ class AuthRepository(context: Context) {
         val refreshToken = dataStoreStorage.getRefreshToken()
         val savedUserId = dataStoreStorage.getSavedUserId()
 
-        if (savedUserId != null) {
+        if (savedUserId != null && !accessToken.isNullOrBlank()) {
+            val remoteMe = apiClient.getMe()
+            if (remoteMe.isSuccess) {
+                val dto = remoteMe.getOrThrow()
+                val syncedUser = upsertUserFromDto(dto)
+                if (!syncedUser.isSuspended) {
+                    _authenticatedUser.value = syncedUser
+                    _isSessionInitialized.value = true
+                    return@withContext syncedUser
+                }
+            } else {
+                val err = remoteMe.exceptionOrNull()
+                if (err is ApiHttpException && (err.statusCode == 401 || err.statusCode == 403)) {
+                    dataStoreStorage.clearSession()
+                    _authenticatedUser.value = null
+                    _isSessionInitialized.value = true
+                    return@withContext null
+                }
 
-            if (!accessToken.isNullOrBlank()) {
-                val accessPayload = JwtManager.verifyAndDecode(accessToken)
-                if (accessPayload != null) {
-                    val user = userDao.getUserByIdSync(savedUserId)
-                    if (user != null && !user.isSuspended) {
-                        _authenticatedUser.value = user
+                if (MadaImmoApiClient.isConnectivityFailure(err)) {
+                    val accessPayload = JwtManager.verifyAndDecode(accessToken)
+                    val cachedUser = userDao.getUserByIdSync(savedUserId)
+                    if (cachedUser != null && !cachedUser.isSuspended && (accessPayload != null || !refreshToken.isNullOrBlank())) {
+                        _authenticatedUser.value = cachedUser
                         _isSessionInitialized.value = true
-                        return@withContext user
+                        return@withContext cachedUser
                     }
                 }
             }
+        }
 
-            if (!refreshToken.isNullOrBlank()) {
-                val refreshResult = refreshToken(refreshToken)
-                if (refreshResult.isSuccess) {
-                    val user = refreshResult.getOrNull()?.user
-                    if (user != null) {
-                        _authenticatedUser.value = user
-                        _isSessionInitialized.value = true
-                        return@withContext user
-                    }
+        if (!refreshToken.isNullOrBlank()) {
+            val refreshResult = refreshToken(refreshToken)
+            if (refreshResult.isSuccess) {
+                val user = refreshResult.getOrNull()?.user
+                if (user != null) {
+                    _authenticatedUser.value = user
+                    _isSessionInitialized.value = true
+                    return@withContext user
                 }
             }
         }
@@ -67,6 +94,22 @@ class AuthRepository(context: Context) {
             return@withContext Result.failure(IllegalArgumentException("Email et mot de passe requis."))
         }
 
+        val remoteResult = apiClient.login(cleanEmail, request.password)
+        if (remoteResult.isSuccess) {
+            val authDto = remoteResult.getOrThrow()
+            val syncedUser = upsertUserFromDto(authDto.user, rawPasswordForOfflineCache = request.password)
+            val tokens = authDto.toLocalTokens()
+            dataStoreStorage.saveTokens(tokens, syncedUser)
+            _authenticatedUser.value = syncedUser
+            return@withContext Result.success(AuthResult(user = syncedUser, tokens = tokens))
+        }
+
+        val remoteError = remoteResult.exceptionOrNull()
+        if (!MadaImmoApiClient.isConnectivityFailure(remoteError)) {
+            return@withContext Result.failure(remoteError ?: IllegalStateException("Échec de connexion"))
+        }
+
+        // Fallback hors-ligne uniquement en cas d'indisponibilité réseau
         val user = userDao.getUserByEmail(cleanEmail)
             ?: return@withContext Result.failure(IllegalArgumentException("Identifiants incorrects. Aucun compte avec cet email."))
 
@@ -75,7 +118,7 @@ class AuthRepository(context: Context) {
         }
 
         val inputHash = JwtManager.hashPassword(request.password)
-        val passwordMatches = user.passwordHash == inputHash
+        val passwordMatches = user.passwordHash.isNotBlank() && user.passwordHash == inputHash
 
         if (!passwordMatches) {
             return@withContext Result.failure(IllegalArgumentException("Mot de passe incorrect."))
@@ -106,7 +149,7 @@ class AuthRepository(context: Context) {
                 userEmail = cleanEmail,
                 userRole = "ADMIN",
                 action = "ROLE_ESCALATION_ATTEMPT_REGISTER",
-                resource = "/api/auth/register",
+                resource = "/api/v1/auth/register",
                 statusCode = 403,
                 details = "Tentative d'inscription publique interdite avec le rôle ADMIN.",
                 isThreat = true
@@ -116,13 +159,34 @@ class AuthRepository(context: Context) {
             )
         }
 
+        val remoteResult = apiClient.register(
+            RegisterRequestDto(
+                firstName = request.firstName.trim(),
+                lastName = request.lastName.trim(),
+                email = cleanEmail,
+                phone = request.phone.trim(),
+                password = request.password,
+                role = request.role.name,
+                agencyId = if (request.role == UserRole.AGENT) 1L else null
+            )
+        )
+        if (remoteResult.isSuccess) {
+            val synced = upsertUserFromDto(remoteResult.getOrThrow(), rawPasswordForOfflineCache = request.password)
+            return@withContext Result.success(synced)
+        }
+
+        val remoteError = remoteResult.exceptionOrNull()
+        if (!MadaImmoApiClient.isConnectivityFailure(remoteError)) {
+            return@withContext Result.failure(remoteError ?: IllegalStateException("Échec d'inscription"))
+        }
+
         val existing = userDao.getUserByEmail(cleanEmail)
         if (existing != null) {
             return@withContext Result.failure(IllegalArgumentException("Un compte existe déjà avec cette adresse email."))
         }
 
         val passwordHash = JwtManager.hashPassword(request.password)
-        val initialStatus = if (request.role == UserRole.USER) com.example.data.model.AccountStatus.ACTIVE else com.example.data.model.AccountStatus.PENDING_APPROVAL
+        val initialStatus = if (request.role == UserRole.USER) AccountStatus.ACTIVE else AccountStatus.PENDING_APPROVAL
         val newUser = User(
             id = 0,
             firstName = request.firstName.trim(),
@@ -139,7 +203,8 @@ class AuthRepository(context: Context) {
             },
             emailVerified = true,
             isSuspended = false,
-            agencyId = if (request.role == UserRole.AGENT) 1L else null
+            agencyId = if (request.role == UserRole.AGENT) 1L else null,
+            syncStatus = "PENDING_CREATE"
         )
 
         val newId = userDao.insertUser(newUser)
@@ -152,6 +217,30 @@ class AuthRepository(context: Context) {
         if (firstName.isBlank() || lastName.isBlank()) {
             return@withContext Result.failure(IllegalArgumentException("Le prénom et le nom sont requis."))
         }
+
+        val token = dataStoreStorage.getAccessToken()
+        if (!token.isNullOrBlank()) {
+            val remoteUpdate = apiClient.updateMe(
+                ProfileUpdateRequestDto(
+                    firstName = firstName.trim(),
+                    lastName = lastName.trim(),
+                    phone = phone.trim(),
+                    bio = bio.trim()
+                )
+            )
+            if (remoteUpdate.isSuccess) {
+                val synced = upsertUserFromDto(remoteUpdate.getOrThrow())
+                if (_authenticatedUser.value?.id == synced.id) {
+                    _authenticatedUser.value = synced
+                }
+                return@withContext Result.success(synced)
+            }
+            val err = remoteUpdate.exceptionOrNull()
+            if (!MadaImmoApiClient.isConnectivityFailure(err)) {
+                return@withContext Result.failure(err ?: IllegalStateException("Échec de mise à jour du profil."))
+            }
+        }
+
         userDao.updateUserProfile(userId, firstName.trim(), lastName.trim(), phone.trim(), bio.trim())
         val updated = userDao.getUserByIdSync(userId) ?: return@withContext Result.failure(IllegalStateException("Utilisateur introuvable."))
         if (_authenticatedUser.value?.id == userId) {
@@ -170,7 +259,7 @@ class AuthRepository(context: Context) {
     }
 
     suspend fun approveUser(adminId: Long, targetUserId: Long, token: String? = null): Result<Unit> = withContext(Dispatchers.IO) {
-        val check = if (!token.isNullOrBlank()) {
+        val check = if (!token.isNullOrBlank() && JwtManager.verifyAndDecode(token) != null) {
             securityManager.verifyAdminAccess(token, "APPROVE_USER", "/api/admin/users/approve")
         } else {
             val dbAdmin = userDao.getUserByIdSync(adminId)
@@ -180,7 +269,17 @@ class AuthRepository(context: Context) {
             return@withContext Result.failure(check.exceptionOrNull() ?: ForbiddenException())
         }
 
-        userDao.updateUserStatus(targetUserId, com.example.data.model.AccountStatus.ACTIVE)
+        val target = userDao.getUserByIdSync(targetUserId)
+        val serverId = target?.serverId
+        if (serverId != null && !dataStoreStorage.getAccessToken().isNullOrBlank()) {
+            val remote = apiClient.approveUser(serverId)
+            val err = remote.exceptionOrNull()
+            if (remote.isFailure && !MadaImmoApiClient.isConnectivityFailure(err)) {
+                return@withContext Result.failure(err ?: IllegalStateException("Erreur serveur."))
+            }
+        }
+
+        userDao.updateUserStatus(targetUserId, AccountStatus.ACTIVE)
         securityManager.recordSecurityLog(
             userId = adminId,
             userEmail = check.getOrNull()?.email,
@@ -195,7 +294,7 @@ class AuthRepository(context: Context) {
     }
 
     suspend fun rejectUser(adminId: Long, targetUserId: Long, token: String? = null): Result<Unit> = withContext(Dispatchers.IO) {
-        val check = if (!token.isNullOrBlank()) {
+        val check = if (!token.isNullOrBlank() && JwtManager.verifyAndDecode(token) != null) {
             securityManager.verifyAdminAccess(token, "REJECT_USER", "/api/admin/users/reject")
         } else {
             val dbAdmin = userDao.getUserByIdSync(adminId)
@@ -205,7 +304,17 @@ class AuthRepository(context: Context) {
             return@withContext Result.failure(check.exceptionOrNull() ?: ForbiddenException())
         }
 
-        userDao.updateUserStatus(targetUserId, com.example.data.model.AccountStatus.REJECTED)
+        val target = userDao.getUserByIdSync(targetUserId)
+        val serverId = target?.serverId
+        if (serverId != null && !dataStoreStorage.getAccessToken().isNullOrBlank()) {
+            val remote = apiClient.rejectUser(serverId)
+            val err = remote.exceptionOrNull()
+            if (remote.isFailure && !MadaImmoApiClient.isConnectivityFailure(err)) {
+                return@withContext Result.failure(err ?: IllegalStateException("Erreur serveur."))
+            }
+        }
+
+        userDao.updateUserStatus(targetUserId, AccountStatus.REJECTED)
         securityManager.recordSecurityLog(
             userId = adminId,
             userEmail = check.getOrNull()?.email,
@@ -220,6 +329,20 @@ class AuthRepository(context: Context) {
     }
 
     suspend fun refreshToken(refreshToken: String): Result<AuthResult> = withContext(Dispatchers.IO) {
+        val remoteRefresh = apiClient.refresh(refreshToken)
+        if (remoteRefresh.isSuccess) {
+            val dto = remoteRefresh.getOrThrow()
+            val syncedUser = upsertUserFromDto(dto.user)
+            val tokens = dto.toLocalTokens()
+            dataStoreStorage.saveTokens(tokens, syncedUser)
+            _authenticatedUser.value = syncedUser
+            return@withContext Result.success(AuthResult(user = syncedUser, tokens = tokens))
+        }
+        val err = remoteRefresh.exceptionOrNull()
+        if (!MadaImmoApiClient.isConnectivityFailure(err)) {
+            return@withContext Result.failure(err ?: IllegalArgumentException("Refresh token invalide ou expiré."))
+        }
+
         val payload = JwtManager.verifyAndDecode(refreshToken)
             ?: return@withContext Result.failure(IllegalArgumentException("Refresh token invalide ou expiré."))
 
@@ -246,12 +369,33 @@ class AuthRepository(context: Context) {
 
     suspend fun getCurrentUser(): User? = withContext(Dispatchers.IO) {
         val token = dataStoreStorage.getAccessToken() ?: return@withContext null
-        val payload = JwtManager.verifyAndDecode(token) ?: return@withContext null
-        val userId = payload.sub.toLongOrNull() ?: return@withContext null
-        userDao.getUserByIdSync(userId)
+        val savedUserId = dataStoreStorage.getSavedUserId()
+
+        val localPayload = JwtManager.verifyAndDecode(token)
+        if (localPayload != null) {
+            val uid = localPayload.sub.toLongOrNull() ?: return@withContext null
+            return@withContext userDao.getUserByIdSync(uid)?.takeIf { !it.isSuspended }
+        }
+
+        val remoteMe = apiClient.getMe()
+        if (remoteMe.isSuccess) {
+            val synced = upsertUserFromDto(remoteMe.getOrThrow())
+            return@withContext synced.takeIf { !it.isSuspended }
+        }
+
+        val err = remoteMe.exceptionOrNull()
+        if (MadaImmoApiClient.isConnectivityFailure(err) && savedUserId != null) {
+            val cached = userDao.getUserByIdSync(savedUserId)
+            if (cached != null && !cached.isSuspended && _authenticatedUser.value?.id == savedUserId) {
+                return@withContext cached
+            }
+        }
+        null
     }
 
     suspend fun logout() = withContext(Dispatchers.IO) {
+        val refreshToken = dataStoreStorage.getRefreshToken()
+        runCatching { apiClient.logout(refreshToken) }
         dataStoreStorage.clearSession()
         _authenticatedUser.value = null
     }
@@ -263,6 +407,16 @@ class AuthRepository(context: Context) {
         if (cleanEmail.isBlank()) {
             return@withContext Result.failure(IllegalArgumentException("Veuillez saisir votre adresse email."))
         }
+
+        val remote = apiClient.requestPasswordReset(cleanEmail)
+        if (remote.isSuccess) {
+            return@withContext Result.success(remote.getOrThrow().message)
+        }
+        val err = remote.exceptionOrNull()
+        if (!MadaImmoApiClient.isConnectivityFailure(err)) {
+            return@withContext Result.failure(err ?: IllegalStateException("Échec de réinitialisation."))
+        }
+
         val user = userDao.getUserByEmail(cleanEmail)
             ?: return@withContext Result.failure(IllegalArgumentException("Aucun compte n'est associé à cette adresse email."))
 
@@ -273,11 +427,26 @@ class AuthRepository(context: Context) {
         Result.success("Un code de réinitialisation sécurisé a été généré pour $cleanEmail.")
     }
 
-    suspend fun resetPassword(email: String, newPassword: String): Result<Unit> = withContext(Dispatchers.IO) {
+    suspend fun resetPassword(email: String, newPassword: String, resetCode: String = ""): Result<Unit> = withContext(Dispatchers.IO) {
         val cleanEmail = email.trim().lowercase()
         if (newPassword.length < 6) {
             return@withContext Result.failure(IllegalArgumentException("Le mot de passe doit comporter au moins 6 caractères."))
         }
+        if (resetCode.isNotBlank()) {
+            val remote = apiClient.confirmPasswordReset(cleanEmail, resetCode.trim(), newPassword)
+            if (remote.isSuccess) {
+                val user = userDao.getUserByEmail(cleanEmail)
+                if (user != null) {
+                    userDao.updateUserPassword(user.id, JwtManager.hashPassword(newPassword))
+                }
+                return@withContext Result.success(Unit)
+            }
+            val err = remote.exceptionOrNull()
+            if (!MadaImmoApiClient.isConnectivityFailure(err)) {
+                return@withContext Result.failure(err ?: IllegalStateException("Code de réinitialisation invalide."))
+            }
+        }
+
         val user = userDao.getUserByEmail(cleanEmail)
             ?: return@withContext Result.failure(IllegalArgumentException("Utilisateur introuvable."))
 
@@ -285,4 +454,55 @@ class AuthRepository(context: Context) {
         userDao.updateUserPassword(user.id, newHash)
         Result.success(Unit)
     }
+
+    private suspend fun upsertUserFromDto(
+        dto: UserDto,
+        rawPasswordForOfflineCache: String? = null
+    ): User {
+        val now = System.currentTimeMillis()
+        val cleanEmail = dto.email.trim().lowercase()
+        val existing = userDao.getUserByServerIdSync(dto.id) ?: userDao.getUserByEmail(cleanEmail)
+        val cachedPasswordHash = when {
+            !rawPasswordForOfflineCache.isNullOrBlank() -> JwtManager.hashPassword(rawPasswordForOfflineCache)
+            else -> existing?.passwordHash.orEmpty()
+        }
+        val mapped = User(
+            id = existing?.id ?: 0L,
+            firstName = dto.firstName,
+            lastName = dto.lastName,
+            email = cleanEmail,
+            phone = dto.phone,
+            passwordHash = cachedPasswordHash,
+            role = runCatching { UserRole.valueOf(dto.role) }.getOrDefault(UserRole.USER),
+            accountStatus = runCatching { AccountStatus.valueOf(dto.accountStatus) }.getOrDefault(AccountStatus.ACTIVE),
+            photoUrl = dto.photoUrl,
+            bio = dto.bio,
+            emailVerified = dto.emailVerified,
+            isSuspended = dto.isSuspended,
+            agencyId = dto.agencyId,
+            idCardNumber = dto.idCardNumber,
+            professionalLicense = dto.professionalLicense,
+            verificationDocumentUrl = existing?.verificationDocumentUrl.orEmpty(),
+            verificationStatus = dto.verificationStatus,
+            verificationNotes = dto.verificationNotes,
+            createdAt = if (dto.createdAtMillis > 0L) dto.createdAtMillis else (existing?.createdAt ?: now),
+            serverId = dto.id,
+            syncStatus = "SYNCED",
+            lastSyncedAt = now
+        )
+        return if (existing == null) {
+            val insertedId = userDao.insertUser(mapped)
+            mapped.copy(id = insertedId)
+        } else {
+            userDao.updateUser(mapped)
+            mapped
+        }
+    }
+
+    private fun AuthResponseDto.toLocalTokens(): AuthTokens = AuthTokens(
+        accessToken = tokens.accessToken,
+        refreshToken = tokens.refreshToken,
+        tokenType = tokens.tokenType,
+        expiresIn = tokens.expiresIn
+    )
 }

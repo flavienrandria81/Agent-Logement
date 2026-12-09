@@ -135,7 +135,9 @@ data class LocationHierarchyItem(
         Index(value = ["quartier"]),
         Index(value = ["status"]),
         Index(value = ["transactionType"]),
-        Index(value = ["latitude", "longitude"])
+        Index(value = ["latitude", "longitude"]),
+        Index(value = ["serverId"]),
+        Index(value = ["syncStatus"])
     ],
     foreignKeys = [
         ForeignKey(
@@ -172,8 +174,8 @@ data class Property(
     val commune: String = "",
     val fokontany: String = "",
     val quartier: String = "",
-    val latitude: Double = -18.8792,
-    val longitude: Double = 47.5079,
+    val latitude: Double = 0.0,
+    val longitude: Double = 0.0,
     val area: Double = 0.0,
     val bedrooms: Int = 0,
     val bathrooms: Int = 0,
@@ -188,8 +190,15 @@ data class Property(
     val archivedReason: String? = null,
     val finalizedTransactionType: TransactionType? = null,
     val createdAt: Long = System.currentTimeMillis(),
-    val updatedAt: Long = System.currentTimeMillis()
+    val updatedAt: Long = System.currentTimeMillis(),
+    val serverId: Long? = null,
+    val syncStatus: String = "LOCAL_ONLY",
+    val lastSyncedAt: Long? = null,
+    val clientMutationUuid: String? = null
 ) {
+    val hasValidCoordinates: Boolean
+        get() = latitude in -26.0..-11.5 && longitude in 43.0..51.0
+
     val formattedPrice: String
         get() = com.example.util.CurrencyFormatter.formatPrice(price, transactionType, currency)
 

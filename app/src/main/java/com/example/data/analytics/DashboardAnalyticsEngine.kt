@@ -585,27 +585,7 @@ object DashboardAnalyticsEngine {
                 timestamp = prop.transactionDate ?: prop.archivedAt ?: prop.updatedAt
             )
         }
-        val coveredPropIds = contractedPropIds + finalizedProps.map { it.id }.toSet()
-
-        val acceptedInquiries = inquiries.filter {
-            it.status == InquiryStatus.ACCEPTED && it.propertyId !in coveredPropIds
-        }
-        val inquiryEvents = acceptedInquiries.map { inq ->
-            val matchedProp = propsById[inq.propertyId]
-            val txType = when (inq.inquiryType) {
-                InquiryType.PURCHASE -> TransactionType.SALE
-                InquiryType.RENTAL -> TransactionType.RENT
-                InquiryType.INFORMATION -> matchedProp?.transactionType ?: TransactionType.RENT
-            }
-            RealizedTransactionEvent(
-                propertyId = inq.propertyId,
-                transactionType = txType,
-                amountMga = inq.proposedPrice ?: matchedProp?.price ?: 0.0,
-                timestamp = inq.updatedAt
-            )
-        }
-
-        return contractEvents + propertyEvents + inquiryEvents
+        return contractEvents + propertyEvents
     }
 
     private fun extractPaymentHistoryEvents(
@@ -672,19 +652,8 @@ object DashboardAnalyticsEngine {
                 value = prop.finalPrice ?: prop.price
             )
         }
-        val allCoveredPropIds = coveredPropIds + soldOrRentedProps.map { it.id }.toSet()
 
-        val propsById = properties.associateBy { it.id }
-        val acceptedInqEvents = inquiries
-            .filter { it.status == InquiryStatus.ACCEPTED && it.propertyId !in allCoveredPropIds }
-            .map { inq ->
-                TimestampedValue(
-                    timestamp = inq.updatedAt,
-                    value = inq.proposedPrice ?: propsById[inq.propertyId]?.price ?: 0.0
-                )
-            }
-
-        return paymentEvents + contractRevEvents + propRevEvents + acceptedInqEvents
+        return paymentEvents + contractRevEvents + propRevEvents
     }
 
     private fun summarizeCommissions(

@@ -122,20 +122,23 @@ fun PublishScreen(
     val isUploadingPhoto by viewModel.isUploadingPhoto.collectAsStateWithLifecycle()
     val photoUploadError by viewModel.photoUploadError.collectAsStateWithLifecycle()
     val allLocationHierarchyItems by viewModel.allLocationHierarchyItems.collectAsStateWithLifecycle()
+    val availableOwners by viewModel.availableOwners.collectAsStateWithLifecycle()
+    val uiMessage by viewModel.uiMessage.collectAsStateWithLifecycle()
 
     var title by remember { mutableStateOf("") }
     var description by remember { mutableStateOf("") }
     var priceText by remember { mutableStateOf("") }
     var selectedTransaction by remember { mutableStateOf(TransactionType.RENT) }
     var selectedType by remember { mutableStateOf(PropertyType.APARTMENT) }
+    var selectedOwnerId by remember { mutableStateOf<Long?>(null) }
     var address by remember { mutableStateOf("") }
     var selectedRegion by remember { mutableStateOf("") }
     var selectedAdminDistrict by remember { mutableStateOf("") }
-    var commune by remember { mutableStateOf("Antananarivo Renivohitra") }
-    var fokontany by remember { mutableStateOf("Ambatobe") }
+    var commune by remember { mutableStateOf("") }
+    var fokontany by remember { mutableStateOf("") }
     var quartier by remember { mutableStateOf("") }
-    var city by remember { mutableStateOf("Antananarivo") }
-    var district by remember { mutableStateOf("Ambatobe") }
+    var city by remember { mutableStateOf("") }
+    var district by remember { mutableStateOf("") }
     var areaText by remember { mutableStateOf("65") }
     var bedrooms by remember { mutableIntStateOf(2) }
     var bathrooms by remember { mutableIntStateOf(1) }
@@ -150,6 +153,18 @@ fun PublishScreen(
     var errorMessage by remember { mutableStateOf<String?>(null) }
     var showDeleteConfirmationDialog by remember { mutableStateOf(false) }
     var isSaving by remember { mutableStateOf(false) }
+
+    LaunchedEffect(uiMessage) {
+        if (uiMessage != null) {
+            isSaving = false
+        }
+    }
+
+    LaunchedEffect(currentUser?.id, currentUser?.role) {
+        if ((currentUser?.role == UserRole.AGENT || currentUser?.role == UserRole.ADMIN) && availableOwners.isEmpty()) {
+            viewModel.syncNow()
+        }
+    }
 
     val photoPickerLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.PickMultipleVisualMedia(maxItems = 10)
@@ -460,6 +475,64 @@ fun PublishScreen(
                     Icon(Icons.Default.Warning, contentDescription = null, tint = DesignColors.Error, modifier = Modifier.size(IconSize.lg))
                     Spacer(modifier = Modifier.width(Spacing.sm))
                     Text(text = errorMessage!!, color = DesignColors.Error, fontWeight = FontWeight.Medium, fontSize = 13.sp)
+                }
+            }
+        }
+
+        if (editingProperty == null && (currentUser?.role == UserRole.AGENT || (currentUser?.role == UserRole.ADMIN && availableOwners.isNotEmpty()))) {
+            FormSectionCard(
+                title = if (currentUser?.role == UserRole.AGENT) {
+                    "Propriétaire mandatant (OWNER) *"
+                } else {
+                    "Propriétaire du bien (optionnel)"
+                }
+            ) {
+                Box(modifier = Modifier.fillMaxWidth().testTag("owner_selector_section")) {
+                    Column(verticalArrangement = Arrangement.spacedBy(Spacing.xs)) {
+                        Text(
+                            text = if (currentUser?.role == UserRole.AGENT) {
+                                "Un agent publie pour le compte d'un propriétaire actif. Sélectionnez le propriétaire mandatant :"
+                            } else {
+                                "Attribuez ce bien à un propriétaire ou laissez non sélectionné pour votre compte Admin."
+                            },
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                        if (availableOwners.isEmpty()) {
+                            Text(
+                                text = "Aucun propriétaire actif disponible hors-ligne. Synchronisez ou créez d'abord un compte OWNER actif.",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = DesignColors.Error
+                            )
+                        } else {
+                            LazyRow(horizontalArrangement = Arrangement.spacedBy(Spacing.xs)) {
+                                items(availableOwners) { owner ->
+                                    val isSelected = selectedOwnerId == owner.id
+                                    FilterChip(
+                                        selected = isSelected,
+                                        onClick = {
+                                            selectedOwnerId = if (isSelected) null else owner.id
+                                            errorMessage = null
+                                        },
+                                        shape = RoundedCornerShape(CornerRadius.pill),
+                                        border = madaChipBorder(isSelected),
+                                        label = {
+                                            Text(
+                                                text = "${owner.fullName} (${owner.email})",
+                                                fontSize = 12.sp,
+                                                fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Normal
+                                            )
+                                        },
+                                        colors = FilterChipDefaults.filterChipColors(
+                                            selectedContainerColor = MaterialTheme.colorScheme.primary,
+                                            selectedLabelColor = Color.White
+                                        ),
+                                        modifier = Modifier.testTag("owner_chip_${owner.id}")
+                                    )
+                                }
+                            }
+                        }
+                    }
                 }
             }
         }
@@ -1219,12 +1292,17 @@ fun PublishScreen(
             ) {
                 Button(
                     onClick = {
+                        val resolvedCommune = commune.trim().ifBlank { city.trim() }
+                        val resolvedFokontany = fokontany.trim().ifBlank { district.trim() }
+                        if (resolvedCommune.isBlank() || resolvedFokontany.isBlank()) {
+                            errorMessage = "Veuillez renseigner la commune et le fokontany à Madagascar."
+                            return@Button
+                        }
                         val price = priceText.toDoubleOrNull() ?: 1000.0
                         val area = areaText.toDoubleOrNull() ?: 50.0
                         val validPrimaryIndex = primaryImageIndex.coerceIn(0, (selectedImages.size - 1).coerceAtLeast(0))
+                        errorMessage = null
                         isSaving = true
-                        val resolvedCommune = commune.trim().ifBlank { city.trim().ifBlank { "Antananarivo Renivohitra" } }
-                        val resolvedFokontany = fokontany.trim().ifBlank { district.trim().ifBlank { "Ambatobe" } }
                         val resolvedQuartier = quartier.trim().ifBlank { resolvedFokontany }
                         val resolvedCity = resolvedCommune
                         val resolvedDistrict = resolvedFokontany
@@ -1314,11 +1392,19 @@ fun PublishScreen(
                             errorMessage = "Veuillez renseigner un titre."
                             return@OutlinedButton
                         }
+                        if (currentUser?.role == UserRole.AGENT && selectedOwnerId == null) {
+                            errorMessage = "Veuillez sélectionner le propriétaire mandatant (OWNER) de ce bien."
+                            return@OutlinedButton
+                        }
+                        val resolvedCommune = commune.trim().ifBlank { city.trim() }
+                        val resolvedFokontany = fokontany.trim().ifBlank { district.trim() }
+                        if (resolvedCommune.isBlank() || resolvedFokontany.isBlank()) {
+                            errorMessage = "Veuillez renseigner la commune et le fokontany à Madagascar."
+                            return@OutlinedButton
+                        }
                         val price = priceText.toDoubleOrNull() ?: 1200.0
                         val area = areaText.toDoubleOrNull() ?: 60.0
                         val validPrimaryIndex = primaryImageIndex.coerceIn(0, (selectedImages.size - 1).coerceAtLeast(0))
-                        val resolvedCommune = commune.trim().ifBlank { city.trim().ifBlank { "Antananarivo Renivohitra" } }
-                        val resolvedFokontany = fokontany.trim().ifBlank { district.trim().ifBlank { "Ambatobe" } }
                         val resolvedQuartier = quartier.trim().ifBlank { resolvedFokontany }
                         val (resolvedLat, resolvedLon) = LocationSuggestionEngine.resolveCoordinatesForLocation(
                             items = allLocationHierarchyItems,
@@ -1326,6 +1412,7 @@ fun PublishScreen(
                             district = selectedAdminDistrict,
                             region = selectedRegion
                         )
+                        errorMessage = null
                         isSaving = true
                         viewModel.publishProperty(
                             title = title,
@@ -1351,7 +1438,8 @@ fun PublishScreen(
                             parking = hasParking,
                             images = selectedImages.toList(),
                             primaryImageIndex = validPrimaryIndex,
-                            submitForValidation = false
+                            submitForValidation = false,
+                            ownerId = selectedOwnerId
                         )
                     },
                     shape = RoundedCornerShape(CornerRadius.md),
@@ -1368,6 +1456,16 @@ fun PublishScreen(
                     onClick = {
                         if (title.isBlank()) {
                             errorMessage = "Veuillez renseigner un titre."
+                            return@Button
+                        }
+                        if (currentUser?.role == UserRole.AGENT && selectedOwnerId == null) {
+                            errorMessage = "Veuillez sélectionner le propriétaire mandatant (OWNER) de ce bien."
+                            return@Button
+                        }
+                        val resolvedCommune = commune.trim().ifBlank { city.trim() }
+                        val resolvedFokontany = fokontany.trim().ifBlank { district.trim() }
+                        if (resolvedCommune.isBlank() || resolvedFokontany.isBlank()) {
+                            errorMessage = "Veuillez renseigner la commune et le fokontany à Madagascar."
                             return@Button
                         }
                         val price = priceText.toDoubleOrNull()
@@ -1387,8 +1485,6 @@ fun PublishScreen(
 
                         val isLand = selectedType == PropertyType.LAND
                         val validPrimaryIndex = primaryImageIndex.coerceIn(0, (selectedImages.size - 1).coerceAtLeast(0))
-                        val resolvedCommune = commune.trim().ifBlank { city.trim().ifBlank { "Antananarivo Renivohitra" } }
-                        val resolvedFokontany = fokontany.trim().ifBlank { district.trim().ifBlank { "Ambatobe" } }
                         val resolvedQuartier = quartier.trim().ifBlank { resolvedFokontany }
                         val (resolvedLat, resolvedLon) = LocationSuggestionEngine.resolveCoordinatesForLocation(
                             items = allLocationHierarchyItems,
@@ -1396,6 +1492,7 @@ fun PublishScreen(
                             district = selectedAdminDistrict,
                             region = selectedRegion
                         )
+                        errorMessage = null
                         isSaving = true
                         viewModel.publishProperty(
                             title = title,
@@ -1421,7 +1518,8 @@ fun PublishScreen(
                             parking = hasParking,
                             images = selectedImages.toList(),
                             primaryImageIndex = validPrimaryIndex,
-                            submitForValidation = true
+                            submitForValidation = true,
+                            ownerId = selectedOwnerId
                         )
                     },
                     shape = RoundedCornerShape(CornerRadius.md),

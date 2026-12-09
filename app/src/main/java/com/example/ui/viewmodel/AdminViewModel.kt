@@ -4,7 +4,6 @@ import android.app.Application
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.example.data.auth.AuthRepository
-import com.example.data.auth.JwtManager
 import com.example.data.auth.LoginRequest
 import com.example.data.local.AppDatabase
 import com.example.data.model.AccountStatus
@@ -131,64 +130,41 @@ class AdminViewModel(application: Application) : AndroidViewModel(application) {
         viewModelScope.launch {
             _adminAuthState.value = AdminAuthState.Loading
 
-            val dbUser = withContext(Dispatchers.IO) {
-                userDao.getUserByEmail(cleanEmail)
-            }
-
-            if (dbUser == null) {
+            val loginResult = authRepository.login(LoginRequest(email = cleanEmail, password = password))
+            if (loginResult.isFailure) {
+                val errMsg = loginResult.exceptionOrNull()?.message
+                    ?: "Identifiants administrateur incorrects."
                 withContext(Dispatchers.IO) {
                     database.securityDao().insertLog(
                         com.example.data.model.SecurityAuditLog(
                             userId = null,
                             userEmail = cleanEmail,
                             userRole = "UNKNOWN",
-                            action = "FAILED_ADMIN_LOGIN_UNKNOWN_EMAIL",
+                            action = "FAILED_ADMIN_LOGIN",
                             resource = "/admin/login",
                             statusCode = 401,
-                            details = "Tentative de connexion administrateur avec un email inexistant.",
+                            details = "Échec de connexion administrateur : $errMsg",
                             isThreat = true
                         )
                     )
                 }
-                val err = "Identifiants administrateur incorrects. Aucun compte associé à cet email."
-                _adminAuthState.value = AdminAuthState.Error(err)
-                onError(err)
+                _adminAuthState.value = AdminAuthState.Error(errMsg)
+                onError(errMsg)
                 return@launch
             }
 
-            val inputHash = JwtManager.hashPassword(password)
-            if (dbUser.passwordHash != inputHash) {
+            val authUser = loginResult.getOrThrow().user
+            if (authUser.role != UserRole.ADMIN) {
                 withContext(Dispatchers.IO) {
                     database.securityDao().insertLog(
                         com.example.data.model.SecurityAuditLog(
-                            userId = dbUser.id,
-                            userEmail = dbUser.email,
-                            userRole = dbUser.role.name,
-                            action = "FAILED_ADMIN_LOGIN_WRONG_PASSWORD",
-                            resource = "/admin/login",
-                            statusCode = 401,
-                            details = "Mot de passe incorrect lors d'une tentative de connexion administrateur.",
-                            isThreat = true
-                        )
-                    )
-                }
-                val err = "Mot de passe administrateur incorrect."
-                _adminAuthState.value = AdminAuthState.Error(err)
-                onError(err)
-                return@launch
-            }
-
-            if (dbUser.role != UserRole.ADMIN) {
-                withContext(Dispatchers.IO) {
-                    database.securityDao().insertLog(
-                        com.example.data.model.SecurityAuditLog(
-                            userId = dbUser.id,
-                            userEmail = dbUser.email,
-                            userRole = dbUser.role.name,
+                            userId = authUser.id,
+                            userEmail = authUser.email,
+                            userRole = authUser.role.name,
                             action = "FORBIDDEN_ADMIN_PORTAL_LOGIN",
                             resource = "/admin/login",
                             statusCode = 403,
-                            details = "Tentative de connexion au portail ADMIN avec le rôle non autorisé ${dbUser.role.name}.",
+                            details = "Tentative de connexion au portail ADMIN avec le rôle non autorisé ${authUser.role.name}.",
                             isThreat = true
                         )
                     )
@@ -197,13 +173,13 @@ class AdminViewModel(application: Application) : AndroidViewModel(application) {
                 authRepository.logout()
                 _currentAdminId.value = null
 
-                val reason = "Accès refusé : Le compte '${dbUser.email}' possède le rôle '${dbUser.role}'. L'accès au dashboard est strictement réservé aux comptes avec le rôle ADMIN."
-                _adminAuthState.value = AdminAuthState.AccessDenied(reason, dbUser.role)
+                val reason = "Accès refusé : Le compte '${authUser.email}' possède le rôle '${authUser.role}'. L'accès au dashboard est strictement réservé aux comptes avec le rôle ADMIN."
+                _adminAuthState.value = AdminAuthState.AccessDenied(reason, authUser.role)
                 onError(reason)
                 return@launch
             }
 
-            if (dbUser.isSuspended || dbUser.accountStatus == AccountStatus.REJECTED) {
+            if (authUser.isSuspended || authUser.accountStatus == AccountStatus.REJECTED) {
                 authRepository.logout()
                 _currentAdminId.value = null
                 val err = "Ce compte administrateur a été désactivé."
@@ -212,13 +188,13 @@ class AdminViewModel(application: Application) : AndroidViewModel(application) {
                 return@launch
             }
 
-            val tokens = JwtManager.generateTokens(dbUser)
-            authRepository.login(LoginRequest(email = cleanEmail, password = password))
-
-            _currentAdminId.value = dbUser.id
-            _adminAuthState.value = AdminAuthState.Authenticated(dbUser)
-            _adminUiMessage.value = "Bienvenue dans l'espace d'administration, ${dbUser.firstName} !"
+            _currentAdminId.value = authUser.id
+            _adminAuthState.value = AdminAuthState.Authenticated(authUser)
+            _adminUiMessage.value = "Bienvenue dans l'espace d'administration, ${authUser.firstName} !"
             onSuccess()
+            launch(Dispatchers.IO) {
+                repository.syncWithBackend(authUser)
+            }
         }
     }
 
@@ -280,8 +256,8 @@ class AdminViewModel(application: Application) : AndroidViewModel(application) {
         allUsers,
         allReports,
         allVisits,
-        allMessages
-    ) { props, users, reports, visits, messages ->
+        repository.getAllInquiries()
+    ) { props, users, reports, visits, inquiries ->
         val totalUsers = users.size
         val owners = users.count { it.role == UserRole.OWNER }
         val agents = users.count { it.role == UserRole.AGENT }
@@ -305,11 +281,9 @@ class AdminViewModel(application: Application) : AndroidViewModel(application) {
 
         val views = props.sumOf { it.property.viewCount }
         val visitCount = visits.size
-        val rentalOrPurchaseOffers = messages.count { msg ->
-            msg.content.contains("candidature", ignoreCase = true) ||
-            msg.content.contains("offre d'achat", ignoreCase = true) ||
-            msg.content.contains("dossier de location", ignoreCase = true)
-        }
+        val rentalInquiriesCount = inquiries.count { it.inquiryType == com.example.data.model.InquiryType.RENTAL }
+        val purchaseInquiriesCount = inquiries.count { it.inquiryType == com.example.data.model.InquiryType.PURCHASE }
+        val rentalOrPurchaseOffers = inquiries.size
 
         AdminStats(
             totalUsersCount = totalUsers,
@@ -330,6 +304,8 @@ class AdminViewModel(application: Application) : AndroidViewModel(application) {
             rentedCount = rented,
             soldCount = sold,
             archivedCount = archived,
+            rentalInquiriesCount = rentalInquiriesCount,
+            purchaseInquiriesCount = purchaseInquiriesCount,
             visitRequestsCount = visitCount,
             rentalAndPurchaseRequestsCount = rentalOrPurchaseOffers,
             totalReportsCount = reports.count { it.report.status == ReportStatus.PENDING },

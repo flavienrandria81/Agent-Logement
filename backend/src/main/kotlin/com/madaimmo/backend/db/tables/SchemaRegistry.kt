@@ -14,6 +14,8 @@ object SchemaRegistry {
         IdentityDocumentsTable,
         IdentityReviewLogsTable,
         SecurityAuditLogsTable,
+        RefreshTokensTable,
+        PasswordResetTokensTable,
         // Domaine 2 : Biens immobiliers, Images & Historique (3)
         PropertiesTable,
         PropertyImagesTable,

@@ -366,5 +366,34 @@ class PropertyRepositoryTest {
         ): List<Property> = properties.filter {
             (status == null || it.status == status) && it.latitude in minLat..maxLat && it.longitude in minLng..maxLng
         }
+
+        override suspend fun getPropertyByServerIdSync(serverId: Long): Property? =
+            properties.firstOrNull { it.serverId == serverId }
+
+        override suspend fun getPropertyByMutationUuidSync(uuid: String): Property? =
+            properties.firstOrNull { it.clientMutationUuid == uuid }
+
+        override suspend fun getPendingSyncProperties(): List<Property> =
+            properties.filter { it.syncStatus.startsWith("PENDING") }
+
+        override suspend fun updatePropertySyncState(
+            id: Long,
+            serverId: Long?,
+            syncStatus: String,
+            lastSyncedAt: Long?,
+            mutationUuid: String?
+        ) {
+            val idx = properties.indexOfFirst { it.id == id }
+            if (idx != -1) {
+                val p = properties[idx]
+                properties[idx] = p.copy(
+                    serverId = serverId,
+                    syncStatus = syncStatus,
+                    lastSyncedAt = lastSyncedAt,
+                    clientMutationUuid = p.clientMutationUuid ?: mutationUuid
+                )
+                notifyChange()
+            }
+        }
     }
 }

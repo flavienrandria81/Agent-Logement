@@ -248,4 +248,35 @@ object DatabaseMigrations {
             db.execSQL("CREATE INDEX IF NOT EXISTS index_commission_records_status ON commission_records(status)")
         }
     }
+
+    val MIGRATION_14_15: Migration = object : Migration(14, 15) {
+        override fun migrate(db: SupportSQLiteDatabase) {
+            val syncedTables = listOf(
+                "users",
+                "properties",
+                "visit_requests",
+                "conversations",
+                "messages",
+                "notifications",
+                "reports",
+                "property_inquiries",
+                "property_contracts",
+                "rent_schedules",
+                "payment_transactions",
+                "payment_receipts",
+                "commission_records"
+            )
+            syncedTables.forEach { table ->
+                db.execSQL("ALTER TABLE $table ADD COLUMN serverId INTEGER DEFAULT NULL")
+                db.execSQL("ALTER TABLE $table ADD COLUMN syncStatus TEXT NOT NULL DEFAULT 'LOCAL_ONLY'")
+                db.execSQL("ALTER TABLE $table ADD COLUMN lastSyncedAt INTEGER DEFAULT NULL")
+                db.execSQL("ALTER TABLE $table ADD COLUMN clientMutationUuid TEXT DEFAULT NULL")
+                db.execSQL("CREATE INDEX IF NOT EXISTS index_${table}_serverId ON $table(serverId)")
+            }
+
+            listOf("properties", "visit_requests", "property_inquiries").forEach { table ->
+                db.execSQL("CREATE INDEX IF NOT EXISTS index_${table}_syncStatus ON $table(syncStatus)")
+            }
+        }
+    }
 }

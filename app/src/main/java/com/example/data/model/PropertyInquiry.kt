@@ -26,7 +26,9 @@ enum class InquiryStatus(val label: String) {
         Index(value = ["userId"]),
         Index(value = ["propertyId"]),
         Index(value = ["status"]),
-        Index(value = ["inquiryType"])
+        Index(value = ["inquiryType"]),
+        Index(value = ["serverId"]),
+        Index(value = ["syncStatus"])
     ],
     foreignKeys = [
         ForeignKey(
@@ -60,7 +62,11 @@ data class PropertyInquiry(
     val processedByUserId: Long? = null,
     val rejectionReason: String? = null,
     val createdAt: Long = System.currentTimeMillis(),
-    val updatedAt: Long = System.currentTimeMillis()
+    val updatedAt: Long = System.currentTimeMillis(),
+    val serverId: Long? = null,
+    val syncStatus: String = "LOCAL_ONLY",
+    val lastSyncedAt: Long? = null,
+    val clientMutationUuid: String? = null
 ) {
     val formattedProposedPrice: String?
         get() = proposedPrice?.let {

@@ -85,3 +85,23 @@ object SecurityAuditLogsTable : LongIdTable("security_audit_logs") {
     val ipAddress = varchar("ip_address", 64).nullable()
     val userAgent = text("user_agent").nullable()
 }
+
+object RefreshTokensTable : LongIdTable("refresh_tokens") {
+    val userId = reference("user_id", UsersTable, onDelete = ReferenceOption.CASCADE)
+    val tokenHash = varchar("token_hash", 128).uniqueIndex("uq_refresh_tokens_hash")
+    val expiresAt = timestampWithTimeZone("expires_at")
+    val revokedAt = timestampWithTimeZone("revoked_at").nullable()
+    val replacedByTokenId = reference("replaced_by_token_id", RefreshTokensTable, onDelete = ReferenceOption.SET_NULL).nullable()
+    val userAgent = text("user_agent").default("")
+    val ipAddress = varchar("ip_address", 64).nullable()
+    val createdAt = timestampWithTimeZone("created_at")
+}
+
+object PasswordResetTokensTable : LongIdTable("password_reset_tokens") {
+    val userId = reference("user_id", UsersTable, onDelete = ReferenceOption.CASCADE)
+    val email = varchar("email", 180)
+    val codeHash = varchar("code_hash", 128)
+    val expiresAt = timestampWithTimeZone("expires_at")
+    val usedAt = timestampWithTimeZone("used_at").nullable()
+    val createdAt = timestampWithTimeZone("created_at")
+}

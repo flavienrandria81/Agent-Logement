@@ -19,7 +19,8 @@ enum class ContractStatus(val label: String) {
         Index(value = ["ownerId"]),
         Index(value = ["clientUserId"]),
         Index(value = ["agentId"]),
-        Index(value = ["status"])
+        Index(value = ["status"]),
+        Index(value = ["serverId"])
     ],
     foreignKeys = [
         ForeignKey(
@@ -58,7 +59,11 @@ data class PropertyContract(
     val clientConfirmedAt: Long? = null,
     val completedAt: Long? = null,
     val cancellationReason: String = "",
-    val createdAt: Long = System.currentTimeMillis()
+    val createdAt: Long = System.currentTimeMillis(),
+    val serverId: Long? = null,
+    val syncStatus: String = "LOCAL_ONLY",
+    val lastSyncedAt: Long? = null,
+    val clientMutationUuid: String? = null
 ) {
     val formattedAmount: String
         get() = com.example.util.CurrencyFormatter.formatPrice(amount, contractType)

@@ -1,12 +1,17 @@
-FROM gradle:8.13-jdk17 AS build
+FROM eclipse-temurin:17-jdk-alpine AS build
 WORKDIR /workspace
-COPY settings.gradle.kts build.gradle.kts gradle.properties ./
+COPY gradlew settings.gradle.kts build.gradle.kts gradle.properties ./
 COPY gradle ./gradle
 COPY backend ./backend
-RUN gradle :backend:installDist --no-daemon
+RUN chmod +x gradlew && ./gradlew :backend:installDist --no-daemon
 
 FROM eclipse-temurin:17-jre-alpine
 WORKDIR /app
-COPY --from=build /workspace/backend/build/install/backend /app
+RUN addgroup -S madaimmo && adduser -S madaimmo -G madaimmo \
+    && mkdir -p /app/storage \
+    && chown -R madaimmo:madaimmo /app
+COPY --from=build --chown=madaimmo:madaimmo /workspace/backend/build/install/backend /app
+USER madaimmo
+ENV UPLOAD_DIR=/app/storage
 EXPOSE 8080
 ENTRYPOINT ["/app/bin/backend"]

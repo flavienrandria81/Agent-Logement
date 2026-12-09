@@ -2,10 +2,13 @@ package com.example.di
 
 import android.content.Context
 import androidx.room.Room
+import com.example.data.auth.DataStoreTokenStorage
 import com.example.data.local.AppDatabase
 import com.example.data.local.InteractionDao
 import com.example.data.local.PropertyDao
 import com.example.data.local.UserDao
+import com.example.data.remote.MadaImmoApiClient
+import com.example.data.remote.SyncManager
 import com.example.data.repository.PropertyRepository
 import com.example.data.repository.RealEstateRepository
 
@@ -13,6 +16,15 @@ object DatabaseModule {
 
     @Volatile
     private var instance: AppDatabase? = null
+
+    @Volatile
+    private var tokenStorageInstance: DataStoreTokenStorage? = null
+
+    @Volatile
+    private var apiClientInstance: MadaImmoApiClient? = null
+
+    @Volatile
+    private var syncManagerInstance: SyncManager? = null
 
     fun provideDatabase(context: Context): AppDatabase {
         return instance ?: synchronized(this) {
@@ -26,7 +38,10 @@ object DatabaseModule {
             AppDatabase::class.java,
             AppDatabase.DATABASE_NAME
         )
-            .addMigrations(com.example.data.local.DatabaseMigrations.MIGRATION_13_14)
+            .addMigrations(
+                com.example.data.local.DatabaseMigrations.MIGRATION_13_14,
+                com.example.data.local.DatabaseMigrations.MIGRATION_14_15
+            )
             .build()
     }
 
@@ -71,6 +86,30 @@ object DatabaseModule {
         return RealEstateRepository(context.applicationContext)
     }
 
+    fun provideTokenStorage(context: Context): DataStoreTokenStorage {
+        return tokenStorageInstance ?: synchronized(this) {
+            tokenStorageInstance ?: DataStoreTokenStorage(context.applicationContext).also { tokenStorageInstance = it }
+        }
+    }
+
+    fun provideApiClient(context: Context): MadaImmoApiClient {
+        return apiClientInstance ?: synchronized(this) {
+            apiClientInstance ?: MadaImmoApiClient(tokenStorage = provideTokenStorage(context)).also {
+                apiClientInstance = it
+            }
+        }
+    }
+
+    fun provideSyncManager(context: Context): SyncManager {
+        return syncManagerInstance ?: synchronized(this) {
+            syncManagerInstance ?: SyncManager(
+                database = provideDatabase(context),
+                apiClient = provideApiClient(context),
+                tokenStorage = provideTokenStorage(context)
+            ).also { syncManagerInstance = it }
+        }
+    }
+
     internal fun resetForTesting() {
         synchronized(this) {
             try {
@@ -81,6 +120,9 @@ object DatabaseModule {
                 // Ignore failure on closed or mock instance in unit tests
             }
             instance = null
+            apiClientInstance = null
+            syncManagerInstance = null
+            tokenStorageInstance = null
         }
     }
 

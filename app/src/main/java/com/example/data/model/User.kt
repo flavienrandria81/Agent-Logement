@@ -22,7 +22,8 @@ enum class AccountStatus(val label: String) {
     tableName = "users",
     indices = [
         Index(value = ["email"], unique = true),
-        Index(value = ["agencyId"])
+        Index(value = ["agencyId"]),
+        Index(value = ["serverId"])
     ],
     foreignKeys = [
         ForeignKey(
@@ -53,7 +54,11 @@ data class User(
     val verificationDocumentUrl: String = "",
     val verificationNotes: String = "",
     val verificationStatus: String = "NON_SOUMIS",
-    val createdAt: Long = System.currentTimeMillis()
+    val createdAt: Long = System.currentTimeMillis(),
+    val serverId: Long? = null,
+    val syncStatus: String = "LOCAL_ONLY",
+    val lastSyncedAt: Long? = null,
+    val clientMutationUuid: String? = null
 ) {
     val fullName: String
         get() = "$firstName $lastName"

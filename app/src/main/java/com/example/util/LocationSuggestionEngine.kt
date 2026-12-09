@@ -419,6 +419,6 @@ object LocationSuggestionEngine {
             return byRegion.latitude to byRegion.longitude
         }
 
-        return -18.8792 to 47.5079
+        return 0.0 to 0.0
     }
 }

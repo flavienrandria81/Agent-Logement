@@ -614,5 +614,34 @@ class PublicListingsPublicationAndDisplayTest {
         ): List<Property> = list.filter {
             (status == null || it.status == status) && it.latitude in minLat..maxLat && it.longitude in minLng..maxLng
         }
+
+        override suspend fun getPropertyByServerIdSync(serverId: Long): Property? =
+            list.find { it.serverId == serverId }
+
+        override suspend fun getPropertyByMutationUuidSync(uuid: String): Property? =
+            list.find { it.clientMutationUuid == uuid }
+
+        override suspend fun getPendingSyncProperties(): List<Property> =
+            list.filter { it.syncStatus.startsWith("PENDING") }
+
+        override suspend fun updatePropertySyncState(
+            id: Long,
+            serverId: Long?,
+            syncStatus: String,
+            lastSyncedAt: Long?,
+            mutationUuid: String?
+        ) {
+            val idx = list.indexOfFirst { it.id == id }
+            if (idx != -1) {
+                val p = list[idx]
+                list[idx] = p.copy(
+                    serverId = serverId,
+                    syncStatus = syncStatus,
+                    lastSyncedAt = lastSyncedAt,
+                    clientMutationUuid = p.clientMutationUuid ?: mutationUuid
+                )
+                notifyChange()
+            }
+        }
     }
 }

@@ -5,7 +5,20 @@ import com.madaimmo.backend.config.DatabaseFactory
 import com.madaimmo.backend.config.DatabaseHealthChecker
 import com.madaimmo.backend.config.DatabaseHealthStatus
 import com.madaimmo.backend.config.configurePlugins
+import com.madaimmo.backend.routes.registerAuthAndUserRoutes
+import com.madaimmo.backend.routes.registerFinanceRoutes
 import com.madaimmo.backend.routes.registerHealthRoutes
+import com.madaimmo.backend.routes.registerInteractionRoutes
+import com.madaimmo.backend.routes.registerLegalGeoAnalyticsRoutes
+import com.madaimmo.backend.routes.registerPropertyRoutes
+import com.madaimmo.backend.security.JwtService
+import com.madaimmo.backend.security.PrivateFileStorage
+import com.madaimmo.backend.services.BackendServices
+import com.madaimmo.backend.services.ExposedAuthAndUserService
+import com.madaimmo.backend.services.ExposedFinanceService
+import com.madaimmo.backend.services.ExposedInteractionService
+import com.madaimmo.backend.services.ExposedLegalGeoAnalyticsService
+import com.madaimmo.backend.services.ExposedPropertyService
 import io.ktor.server.application.Application
 import io.ktor.server.application.ApplicationStopped
 import io.ktor.server.netty.EngineMain
@@ -18,10 +31,10 @@ fun main(args: Array<String>) {
 fun Application.module(
     configOverride: AppConfig? = null,
     healthCheckerOverride: DatabaseHealthChecker? = null,
-    skipDatabaseInit: Boolean = false
+    skipDatabaseInit: Boolean = false,
+    servicesOverride: BackendServices? = null
 ) {
     val appConfig = configOverride ?: AppConfig.fromEnvironment(environment)
-    configurePlugins()
 
     val databaseFactory = if (!skipDatabaseInit) {
         DatabaseFactory(appConfig.database).also { factory ->
@@ -44,10 +57,63 @@ fun Application.module(
         )
     }
 
+    val jwtService = JwtService(appConfig.jwt)
+    val services = servicesOverride ?: databaseFactory?.let { factory ->
+        val db = factory.init()
+        val fileStorage = PrivateFileStorage(
+            rootDirPath = appConfig.storage.uploadDir,
+            maxFileSizeBytes = appConfig.storage.maxFileSizeBytes
+        )
+        val authAndUserService = ExposedAuthAndUserService(
+            db = db,
+            jwtConfig = appConfig.jwt,
+            jwtService = jwtService,
+            fileStorage = fileStorage
+        )
+        val propertyService = ExposedPropertyService(
+            db = db,
+            auditLogger = authAndUserService
+        )
+        val interactionService = ExposedInteractionService()
+        val financeService = ExposedFinanceService()
+        val legalGeoAnalyticsService = ExposedLegalGeoAnalyticsService(
+            fileStorage = fileStorage,
+            propertyService = propertyService,
+            interactionService = interactionService,
+            financeService = financeService
+        )
+        BackendServices(
+            authAndUserService = authAndUserService,
+            propertyService = propertyService,
+            interactionService = interactionService,
+            financeService = financeService,
+            legalGeoAnalyticsService = legalGeoAnalyticsService
+        )
+    }
+
+    configurePlugins(
+        appConfig = appConfig,
+        jwtService = jwtService,
+        activeUserValidator = { userId ->
+            if (services == null) {
+                true
+            } else {
+                services.authAndUserService.isUserActive(userId)
+            }
+        }
+    )
+
     routing {
         registerHealthRoutes(
             appConfig = appConfig,
             healthChecker = effectiveHealthChecker
         )
+        if (services != null) {
+            registerAuthAndUserRoutes(services.authAndUserService)
+            registerPropertyRoutes(services.propertyService, services.authAndUserService)
+            registerInteractionRoutes(services.interactionService, services.authAndUserService)
+            registerFinanceRoutes(services.financeService, services.authAndUserService)
+            registerLegalGeoAnalyticsRoutes(services.legalGeoAnalyticsService, services.authAndUserService)
+        }
     }
 }

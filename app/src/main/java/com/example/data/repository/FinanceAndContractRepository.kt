@@ -30,6 +30,8 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.withContext
+import java.math.BigDecimal
+import java.math.RoundingMode
 import java.text.SimpleDateFormat
 import java.util.Calendar
 import java.util.Date
@@ -574,9 +576,11 @@ class FinanceAndContractRepository(
         if (agentId != null && agentId > 0L) {
             val rate = if (contract.commissionRate > 0.0) contract.commissionRate
             else if (contract.contractType == TransactionType.SALE) config.saleRatePercent else config.rentRatePercent
-            val totalComm = kotlin.math.round(contract.amount * rate / 100.0)
-            val agentComm = kotlin.math.round(totalComm * config.agentSharePercent / 100.0)
-            val platformComm = totalComm - agentComm
+            val (totalComm, agentComm, platformComm) = computeCommissionAmounts(
+                baseAmountMga = contract.amount,
+                ratePercent = rate,
+                agentSharePercent = config.agentSharePercent
+            )
 
             extensionDao.insertCommissionRecord(
                 CommissionRecord(
@@ -597,6 +601,22 @@ class FinanceAndContractRepository(
                 )
             )
         }
+    }
+
+    private fun computeCommissionAmounts(
+        baseAmountMga: Double,
+        ratePercent: Double,
+        agentSharePercent: Double
+    ): Triple<Double, Double, Double> {
+        val hundred = BigDecimal(100)
+        val totalBd = BigDecimal.valueOf(baseAmountMga)
+            .multiply(BigDecimal.valueOf(ratePercent))
+            .divide(hundred, 2, RoundingMode.HALF_UP)
+        val agentBd = totalBd
+            .multiply(BigDecimal.valueOf(agentSharePercent))
+            .divide(hundred, 2, RoundingMode.HALF_UP)
+        val platformBd = totalBd.subtract(agentBd)
+        return Triple(totalBd.toDouble(), agentBd.toDouble(), platformBd.toDouble())
     }
 
     suspend fun submitPaymentDeclaration(
@@ -814,9 +834,11 @@ class FinanceAndContractRepository(
                     extensionDao.getCommissionForPaymentSync(tx.id) == null
                 ) {
                     val rate = if (contract.commissionRate > 0.0) contract.commissionRate else config.rentRatePercent
-                    val totalComm = kotlin.math.round(tx.amountMga * rate / 100.0)
-                    val agentComm = kotlin.math.round(totalComm * config.agentSharePercent / 100.0)
-                    val platformComm = totalComm - agentComm
+                    val (totalComm, agentComm, platformComm) = computeCommissionAmounts(
+                        baseAmountMga = tx.amountMga,
+                        ratePercent = rate,
+                        agentSharePercent = config.agentSharePercent
+                    )
                     extensionDao.insertCommissionRecord(
                         CommissionRecord(
                             contractId = contract.id,

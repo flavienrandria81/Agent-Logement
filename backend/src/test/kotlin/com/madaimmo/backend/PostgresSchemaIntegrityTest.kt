@@ -73,16 +73,16 @@ class PostgresSchemaIntegrityTest {
     }
 
     @Test
-    fun `flyway V1 to V6 ran cleanly without duplicates and created 40 tables plus 3 views`() {
+    fun `flyway V1 to V7 ran cleanly without duplicates and created 42 tables plus 3 views`() {
         openConn().use { conn ->
-            assertEquals(6L, queryLong(conn, "SELECT COUNT(*) FROM flyway_schema_history WHERE success = TRUE"))
+            assertEquals(7L, queryLong(conn, "SELECT COUNT(*) FROM flyway_schema_history WHERE success = TRUE"))
             assertEquals(0L, queryLong(conn, "SELECT COUNT(*) FROM flyway_schema_history WHERE success = FALSE"))
             assertEquals(
-                6L,
-                queryLong(conn, "SELECT COUNT(DISTINCT version) FROM flyway_schema_history WHERE version IN ('1','2','3','4','5','6')")
+                7L,
+                queryLong(conn, "SELECT COUNT(DISTINCT version) FROM flyway_schema_history WHERE version IN ('1','2','3','4','5','6','7')")
             )
             assertEquals(
-                40L,
+                42L,
                 queryLong(
                     conn,
                     """
@@ -94,7 +94,7 @@ class PostgresSchemaIntegrityTest {
                 )
             )
             assertEquals(
-                40L,
+                42L,
                 queryLong(
                     conn,
                     """
@@ -123,7 +123,7 @@ class PostgresSchemaIntegrityTest {
     }
 
     @Test
-    fun `all 40 exposed tables match postgresql information_schema tables, columns, DATE types, nullabilities, FKs, ON DELETE and triggers`() {
+    fun `all 42 exposed tables match postgresql information_schema tables, columns, DATE types, nullabilities, FKs, ON DELETE and triggers`() {
         openConn().use { conn ->
             SchemaRegistry.allTables.forEach { table ->
                 val actualCols = mutableMapOf<String, Triple<Boolean, String, String?>>()

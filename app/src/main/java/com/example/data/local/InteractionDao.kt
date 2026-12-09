@@ -316,4 +316,70 @@ interface InteractionDao {
 
     @Query("DELETE FROM madagascar_locations WHERE id = :locationId")
     suspend fun deleteLocation(locationId: Long)
+
+    @Query("SELECT * FROM property_inquiries WHERE serverId = :serverId LIMIT 1")
+    suspend fun getInquiryByServerIdSync(serverId: Long): com.example.data.model.PropertyInquiry?
+
+    @Query("SELECT * FROM property_inquiries WHERE syncStatus LIKE 'PENDING%' ORDER BY updatedAt ASC")
+    suspend fun getPendingSyncInquiries(): List<com.example.data.model.PropertyInquiry>
+
+    @Query("UPDATE property_inquiries SET serverId = :serverId, syncStatus = :syncStatus, lastSyncedAt = :lastSyncedAt WHERE id = :id")
+    suspend fun updateInquirySyncState(id: Long, serverId: Long?, syncStatus: String, lastSyncedAt: Long?)
+
+    @Query("SELECT * FROM visit_requests WHERE serverId = :serverId LIMIT 1")
+    suspend fun getVisitByServerIdSync(serverId: Long): VisitRequest?
+
+    @Query("SELECT * FROM visit_requests WHERE syncStatus LIKE 'PENDING%' ORDER BY updatedAt ASC")
+    suspend fun getPendingSyncVisits(): List<VisitRequest>
+
+    @Query("UPDATE visit_requests SET serverId = :serverId, syncStatus = :syncStatus, lastSyncedAt = :lastSyncedAt WHERE id = :id")
+    suspend fun updateVisitSyncState(id: Long, serverId: Long?, syncStatus: String, lastSyncedAt: Long?)
+
+    @Query("SELECT * FROM property_contracts WHERE serverId = :serverId LIMIT 1")
+    suspend fun getContractByServerIdSync(serverId: Long): com.example.data.model.PropertyContract?
+
+    @Query("SELECT * FROM property_contracts WHERE contractReference = :ref LIMIT 1")
+    suspend fun getContractByReferenceSync(ref: String): com.example.data.model.PropertyContract?
+
+    @Query("SELECT * FROM rent_schedules WHERE serverId = :serverId LIMIT 1")
+    suspend fun getRentScheduleByServerIdSync(serverId: Long): com.example.data.model.RentSchedule?
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun insertRentScheduleSync(schedule: com.example.data.model.RentSchedule): Long
+
+    @Query("SELECT * FROM payment_transactions WHERE serverId = :serverId LIMIT 1")
+    suspend fun getPaymentTransactionByServerIdSync(serverId: Long): com.example.data.model.PaymentTransaction?
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun insertPaymentTransactionSync(transaction: com.example.data.model.PaymentTransaction): Long
+
+    @Query("SELECT * FROM payment_receipts WHERE serverId = :serverId OR receiptNumber = :receiptNumber LIMIT 1")
+    suspend fun getPaymentReceiptByServerIdOrNumberSync(serverId: Long, receiptNumber: String): com.example.data.model.PaymentReceipt?
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun insertPaymentReceiptSync(receipt: com.example.data.model.PaymentReceipt): Long
+
+    @Query("SELECT * FROM commission_records WHERE serverId = :serverId LIMIT 1")
+    suspend fun getCommissionByServerIdSync(serverId: Long): com.example.data.model.CommissionRecord?
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun insertCommissionRecordSync(record: com.example.data.model.CommissionRecord): Long
+
+    @Query("SELECT * FROM notifications WHERE serverId = :serverId LIMIT 1")
+    suspend fun getNotificationByServerIdSync(serverId: Long): Notification?
+
+    @Query("SELECT * FROM messages WHERE serverId = :serverId LIMIT 1")
+    suspend fun getMessageByServerIdSync(serverId: Long): Message?
+
+    @Query("SELECT * FROM messages WHERE syncStatus LIKE 'PENDING%' ORDER BY createdAt ASC")
+    suspend fun getPendingSyncMessages(): List<Message>
+
+    @Query("UPDATE messages SET serverId = :serverId, syncStatus = :syncStatus, lastSyncedAt = :lastSyncedAt WHERE id = :id")
+    suspend fun updateMessageSyncState(id: Long, serverId: Long?, syncStatus: String, lastSyncedAt: Long?)
+
+    @Query("SELECT * FROM conversations WHERE id = :id LIMIT 1")
+    suspend fun getConversationByIdSync(id: Long): Conversation?
+
+    @Query("SELECT * FROM conversations WHERE serverId = :serverId LIMIT 1")
+    suspend fun getConversationByServerIdSync(serverId: Long): Conversation?
 }

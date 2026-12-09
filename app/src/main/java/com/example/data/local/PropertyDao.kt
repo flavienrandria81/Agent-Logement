@@ -231,4 +231,22 @@ interface PropertyDao {
         maxLng: Double,
         status: PropertyStatus? = PropertyStatus.PUBLISHED
     ): List<Property>
+
+    @Query("SELECT * FROM properties WHERE serverId = :serverId LIMIT 1")
+    suspend fun getPropertyByServerIdSync(serverId: Long): Property?
+
+    @Query("SELECT * FROM properties WHERE clientMutationUuid = :uuid LIMIT 1")
+    suspend fun getPropertyByMutationUuidSync(uuid: String): Property?
+
+    @Query("SELECT * FROM properties WHERE syncStatus LIKE 'PENDING%' ORDER BY updatedAt ASC")
+    suspend fun getPendingSyncProperties(): List<Property>
+
+    @Query("UPDATE properties SET serverId = :serverId, syncStatus = :syncStatus, lastSyncedAt = :lastSyncedAt, clientMutationUuid = COALESCE(clientMutationUuid, :mutationUuid) WHERE id = :id")
+    suspend fun updatePropertySyncState(
+        id: Long,
+        serverId: Long?,
+        syncStatus: String,
+        lastSyncedAt: Long?,
+        mutationUuid: String? = null
+    )
 }

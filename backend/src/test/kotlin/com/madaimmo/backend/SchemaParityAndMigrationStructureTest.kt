@@ -20,7 +20,8 @@ class SchemaParityAndMigrationStructureTest {
         "db/migration/V3__offers_visits_messaging_notifications.sql",
         "db/migration/V4__contracts_rent_payments_commissions.sql",
         "db/migration/V5__legal_dossiers_geo_reference.sql",
-        "db/migration/V6__analytics_views_and_integrity_checks.sql"
+        "db/migration/V6__analytics_views_and_integrity_checks.sql",
+        "db/migration/V7__auth_sessions_and_api_support.sql"
     )
 
     private fun readMigrationSql(path: String): String {
@@ -30,27 +31,27 @@ class SchemaParityAndMigrationStructureTest {
     }
 
     @Test
-    fun `schema registry contains exact 39 domain tables plus 1 bootstrap table`() {
+    fun `schema registry contains exact 41 domain tables plus 1 bootstrap table`() {
         assertEquals(1, SchemaRegistry.bootstrapTables.size)
-        assertEquals(39, SchemaRegistry.domainTables.size)
-        assertEquals(40, SchemaRegistry.allTables.size)
+        assertEquals(41, SchemaRegistry.domainTables.size)
+        assertEquals(42, SchemaRegistry.allTables.size)
 
         val names = SchemaRegistry.allTables.map { it.tableName }
         assertEquals(names.size, names.distinct().size, "Duplicate Exposed table names detected")
     }
 
     @Test
-    fun `every exposed table and column exists in flyway V1 to V6 scripts`() {
+    fun `every exposed table and column exists in flyway V1 to V7 scripts`() {
         val allSql = migrationFiles.joinToString("\n") { readMigrationSql(it) }
 
         SchemaRegistry.allTables.forEach { table ->
             val tableDeclared = Regex("""CREATE TABLE(?: IF NOT EXISTS)?\s+${Regex.escape(table.tableName)}\b""")
                 .containsMatchIn(allSql)
-            assertTrue(tableDeclared, "Table ${table.tableName} not declared in Flyway V1..V6")
+            assertTrue(tableDeclared, "Table ${table.tableName} not declared in Flyway V1..V7")
 
             table.columns.forEach { col ->
                 val colDeclared = Regex("""\b${Regex.escape(col.name)}\b""").containsMatchIn(allSql)
-                assertTrue(colDeclared, "Column ${table.tableName}.${col.name} missing from Flyway V1..V6")
+                assertTrue(colDeclared, "Column ${table.tableName}.${col.name} missing from Flyway V1..V7")
             }
         }
     }

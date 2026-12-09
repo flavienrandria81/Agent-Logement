@@ -68,7 +68,8 @@ enum class PaymentTransactionStatus(val label: String) {
         Index(value = ["payerUserId"]),
         Index(value = ["ownerId"]),
         Index(value = ["agentId"]),
-        Index(value = ["status"])
+        Index(value = ["status"]),
+        Index(value = ["serverId"])
     ],
     foreignKeys = [
         ForeignKey(
@@ -95,7 +96,11 @@ data class RentSchedule(
     val amountMga: Double,
     val status: RentScheduleStatus = RentScheduleStatus.DUE,
     val paidAt: Long? = null,
-    val createdAt: Long = System.currentTimeMillis()
+    val createdAt: Long = System.currentTimeMillis(),
+    val serverId: Long? = null,
+    val syncStatus: String = "LOCAL_ONLY",
+    val lastSyncedAt: Long? = null,
+    val clientMutationUuid: String? = null
 ) {
     val formattedAmount: String
         get() = CurrencyFormatter.formatAriary(amountMga)
@@ -109,7 +114,8 @@ data class RentSchedule(
         Index(value = ["propertyId"]),
         Index(value = ["payerUserId"]),
         Index(value = ["beneficiaryUserId"]),
-        Index(value = ["status"])
+        Index(value = ["status"]),
+        Index(value = ["serverId"])
     ],
     foreignKeys = [
         ForeignKey(
@@ -136,7 +142,11 @@ data class PaymentTransaction(
     val submittedAt: Long = System.currentTimeMillis(),
     val confirmedByUserId: Long? = null,
     val confirmedAt: Long? = null,
-    val rejectionReason: String = ""
+    val rejectionReason: String = "",
+    val serverId: Long? = null,
+    val syncStatus: String = "LOCAL_ONLY",
+    val lastSyncedAt: Long? = null,
+    val clientMutationUuid: String? = null
 ) {
     val formattedAmount: String
         get() = CurrencyFormatter.formatAriary(amountMga)
@@ -148,7 +158,8 @@ data class PaymentTransaction(
         Index(value = ["receiptNumber"], unique = true),
         Index(value = ["transactionId"]),
         Index(value = ["contractId"]),
-        Index(value = ["payerUserId"])
+        Index(value = ["payerUserId"]),
+        Index(value = ["serverId"])
     ],
     foreignKeys = [
         ForeignKey(
@@ -175,7 +186,11 @@ data class PaymentReceipt(
     val amountMga: Double,
     val paymentMethod: PaymentMethod,
     val referenceCode: String,
-    val issuedAt: Long = System.currentTimeMillis()
+    val issuedAt: Long = System.currentTimeMillis(),
+    val serverId: Long? = null,
+    val syncStatus: String = "LOCAL_ONLY",
+    val lastSyncedAt: Long? = null,
+    val clientMutationUuid: String? = null
 ) {
     val formattedAmount: String
         get() = CurrencyFormatter.formatAriary(amountMga)
@@ -306,7 +321,8 @@ data class CommissionConfig(
         Index(value = ["contractId"]),
         Index(value = ["propertyId"]),
         Index(value = ["agentId"]),
-        Index(value = ["status"])
+        Index(value = ["status"]),
+        Index(value = ["serverId"])
     ],
     foreignKeys = [
         ForeignKey(
@@ -338,7 +354,11 @@ data class CommissionRecord(
     val paidByAdminId: Long? = null,
     val paidAt: Long? = null,
     val notes: String = "",
-    val createdAt: Long = System.currentTimeMillis()
+    val createdAt: Long = System.currentTimeMillis(),
+    val serverId: Long? = null,
+    val syncStatus: String = "LOCAL_ONLY",
+    val lastSyncedAt: Long? = null,
+    val clientMutationUuid: String? = null
 ) {
     val formattedTotalMga: String
         get() = CurrencyFormatter.formatAriary(totalCommissionMga)

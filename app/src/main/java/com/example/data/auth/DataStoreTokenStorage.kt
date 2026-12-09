@@ -34,6 +34,7 @@ class DataStoreTokenStorage(private val context: Context) {
         val KEY_USER_EMAIL = stringPreferencesKey("auth_user_email")
         val KEY_USER_ROLE = stringPreferencesKey("auth_user_role")
         val KEY_COMPARED_PROPERTY_IDS = stringPreferencesKey("compared_property_ids")
+        val KEY_LAST_SYNC_AT = longPreferencesKey("last_sync_at_millis")
     }
 
     val comparedPropertyIdsFlow: Flow<List<Long>> = context.authDataStore.data
@@ -106,6 +107,17 @@ class DataStoreTokenStorage(private val context: Context) {
     suspend fun getSavedUserId(): Long? {
         val prefs = context.authDataStore.data.firstOrNull() ?: return null
         return prefs[KEY_USER_ID]
+    }
+
+    suspend fun getLastSyncAtMillis(): Long {
+        val prefs = context.authDataStore.data.firstOrNull() ?: return 0L
+        return prefs[KEY_LAST_SYNC_AT] ?: 0L
+    }
+
+    suspend fun saveLastSyncAtMillis(timestampMillis: Long) {
+        context.authDataStore.edit { preferences ->
+            preferences[KEY_LAST_SYNC_AT] = timestampMillis
+        }
     }
 
     suspend fun clearSession() {

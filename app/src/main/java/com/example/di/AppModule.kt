@@ -27,4 +27,10 @@ object AppModule {
 
     fun provideRealEstateRepository(context: Context): RealEstateRepository =
         DatabaseModule.provideRealEstateRepository(context)
+
+    fun provideApiClient(context: Context): com.example.data.remote.MadaImmoApiClient =
+        DatabaseModule.provideApiClient(context)
+
+    fun provideSyncManager(context: Context): com.example.data.remote.SyncManager =
+        DatabaseModule.provideSyncManager(context)
 }

@@ -87,7 +87,7 @@ import com.example.data.model.RentSchedule
         CommissionConfig::class,
         CommissionRecord::class
     ],
-    version = 14,
+    version = 15,
     exportSchema = false
 )
 abstract class AppDatabase : RoomDatabase() {

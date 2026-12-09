@@ -528,5 +528,34 @@ class GeographicSearchAndAutocompleteTest {
             maxLng: Double,
             status: PropertyStatus?
         ): List<Property> = emptyList()
+
+        override suspend fun getPropertyByServerIdSync(serverId: Long): Property? =
+            items.firstOrNull { it.serverId == serverId }
+
+        override suspend fun getPropertyByMutationUuidSync(uuid: String): Property? =
+            items.firstOrNull { it.clientMutationUuid == uuid }
+
+        override suspend fun getPendingSyncProperties(): List<Property> =
+            items.filter { it.syncStatus.startsWith("PENDING") }
+
+        override suspend fun updatePropertySyncState(
+            id: Long,
+            serverId: Long?,
+            syncStatus: String,
+            lastSyncedAt: Long?,
+            mutationUuid: String?
+        ) {
+            val idx = items.indexOfFirst { it.id == id }
+            if (idx != -1) {
+                val p = items[idx]
+                items[idx] = p.copy(
+                    serverId = serverId,
+                    syncStatus = syncStatus,
+                    lastSyncedAt = lastSyncedAt,
+                    clientMutationUuid = p.clientMutationUuid ?: mutationUuid
+                )
+                notifyChange()
+            }
+        }
     }
 }

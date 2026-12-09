@@ -80,4 +80,13 @@ interface UserDao {
 
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun insertAgencies(agencies: List<Agency>)
+
+    @Query("SELECT * FROM users WHERE role = 'OWNER' AND accountStatus = 'ACTIVE' AND isSuspended = 0 ORDER BY firstName ASC, lastName ASC")
+    fun getActiveOwners(): Flow<List<User>>
+
+    @Query("SELECT * FROM users WHERE serverId = :serverId LIMIT 1")
+    suspend fun getUserByServerIdSync(serverId: Long): User?
+
+    @Query("UPDATE users SET serverId = :serverId, syncStatus = :syncStatus, lastSyncedAt = :lastSyncedAt WHERE id = :id")
+    suspend fun updateUserSyncState(id: Long, serverId: Long?, syncStatus: String, lastSyncedAt: Long?)
 }

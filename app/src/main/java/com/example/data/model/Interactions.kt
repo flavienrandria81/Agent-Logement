@@ -59,7 +59,9 @@ data class Favorite(
     tableName = "visit_requests",
     indices = [
         Index(value = ["userId"]),
-        Index(value = ["propertyId"])
+        Index(value = ["propertyId"]),
+        Index(value = ["serverId"]),
+        Index(value = ["syncStatus"])
     ],
     foreignKeys = [
         ForeignKey(
@@ -90,16 +92,27 @@ data class VisitRequest(
     val rescheduledFromVisitId: Long? = null,
     val completedAt: Long? = null,
     val createdAt: Long = System.currentTimeMillis(),
-    val updatedAt: Long = System.currentTimeMillis()
+    val updatedAt: Long = System.currentTimeMillis(),
+    val serverId: Long? = null,
+    val syncStatus: String = "LOCAL_ONLY",
+    val lastSyncedAt: Long? = null,
+    val clientMutationUuid: String? = null
 )
 
-@Entity(tableName = "conversations")
+@Entity(
+    tableName = "conversations",
+    indices = [Index(value = ["serverId"])]
+)
 data class Conversation(
     @PrimaryKey(autoGenerate = true)
     val id: Long = 0,
     val propertyId: Long,
     val createdAt: Long = System.currentTimeMillis(),
-    val updatedAt: Long = System.currentTimeMillis()
+    val updatedAt: Long = System.currentTimeMillis(),
+    val serverId: Long? = null,
+    val syncStatus: String = "LOCAL_ONLY",
+    val lastSyncedAt: Long? = null,
+    val clientMutationUuid: String? = null
 )
 
 @Entity(
@@ -130,7 +143,8 @@ data class ConversationParticipant(
     tableName = "messages",
     indices = [
         Index(value = ["conversationId"]),
-        Index(value = ["senderId"])
+        Index(value = ["senderId"]),
+        Index(value = ["serverId"])
     ],
     foreignKeys = [
         ForeignKey(
@@ -155,12 +169,19 @@ data class Message(
     val content: String,
     val isRead: Boolean = false,
     val createdAt: Long = System.currentTimeMillis(),
-    val isEdited: Boolean = false
+    val isEdited: Boolean = false,
+    val serverId: Long? = null,
+    val syncStatus: String = "LOCAL_ONLY",
+    val lastSyncedAt: Long? = null,
+    val clientMutationUuid: String? = null
 )
 
 @Entity(
     tableName = "notifications",
-    indices = [Index(value = ["userId"])],
+    indices = [
+        Index(value = ["userId"]),
+        Index(value = ["serverId"])
+    ],
     foreignKeys = [
         ForeignKey(
             entity = User::class,
@@ -179,14 +200,19 @@ data class Notification(
     val type: NotificationType = NotificationType.SYSTEM,
     val isRead: Boolean = false,
     val relatedEntityId: Long? = null,
-    val createdAt: Long = System.currentTimeMillis()
+    val createdAt: Long = System.currentTimeMillis(),
+    val serverId: Long? = null,
+    val syncStatus: String = "LOCAL_ONLY",
+    val lastSyncedAt: Long? = null,
+    val clientMutationUuid: String? = null
 )
 
 @Entity(
     tableName = "reports",
     indices = [
         Index(value = ["userId"]),
-        Index(value = ["propertyId"])
+        Index(value = ["propertyId"]),
+        Index(value = ["serverId"])
     ],
     foreignKeys = [
         ForeignKey(
@@ -212,7 +238,11 @@ data class Report(
     val description: String = "",
     val status: ReportStatus = ReportStatus.PENDING,
     val resolvedBy: Long? = null,
-    val createdAt: Long = System.currentTimeMillis()
+    val createdAt: Long = System.currentTimeMillis(),
+    val serverId: Long? = null,
+    val syncStatus: String = "LOCAL_ONLY",
+    val lastSyncedAt: Long? = null,
+    val clientMutationUuid: String? = null
 )
 
 @Entity(

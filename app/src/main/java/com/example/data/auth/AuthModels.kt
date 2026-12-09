@@ -7,6 +7,7 @@ import com.example.data.model.UserRole
 import org.json.JSONObject
 import java.nio.charset.StandardCharsets
 import java.security.MessageDigest
+import java.security.SecureRandom
 import javax.crypto.Mac
 import javax.crypto.spec.SecretKeySpec
 
@@ -60,7 +61,9 @@ data class JwtPayload(
 
 object JwtManager {
 
-    private const val JWT_SECRET = "logement_secure_jwt_secret_key_2026_super_safe_token"
+    private val ephemeralJwtSecretBytes: ByteArray by lazy {
+        ByteArray(48).also { SecureRandom().nextBytes(it) }
+    }
     private const val ACCESS_TOKEN_VALIDITY_MS = 60 * 60 * 1000L
     private const val REFRESH_TOKEN_VALIDITY_MS = 30 * 24 * 60 * 60 * 1000L
 
@@ -106,7 +109,7 @@ object JwtManager {
         val payloadBase64 = base64UrlEncode(payloadString.toByteArray(StandardCharsets.UTF_8))
         val contentToSign = "$headerBase64.$payloadBase64"
 
-        val signature = hmacSha256(contentToSign, JWT_SECRET)
+        val signature = hmacSha256(contentToSign, ephemeralJwtSecretBytes)
         val signatureBase64 = base64UrlEncode(signature)
 
         return "$contentToSign.$signatureBase64"
@@ -117,7 +120,7 @@ object JwtManager {
         if (parts.size != 3) return null
 
         val contentToSign = "${parts[0]}.${parts[1]}"
-        val expectedSig = base64UrlEncode(hmacSha256(contentToSign, JWT_SECRET))
+        val expectedSig = base64UrlEncode(hmacSha256(contentToSign, ephemeralJwtSecretBytes))
 
         if (expectedSig != parts[2]) {
             return null
@@ -159,9 +162,9 @@ object JwtManager {
         return hash.joinToString("") { "%02x".format(it) }
     }
 
-    private fun hmacSha256(data: String, secret: String): ByteArray {
+    private fun hmacSha256(data: String, secret: ByteArray): ByteArray {
         val mac = Mac.getInstance("HmacSHA256")
-        val secretKey = SecretKeySpec(secret.toByteArray(StandardCharsets.UTF_8), "HmacSHA256")
+        val secretKey = SecretKeySpec(secret, "HmacSHA256")
         mac.init(secretKey)
         return mac.doFinal(data.toByteArray(StandardCharsets.UTF_8))
     }

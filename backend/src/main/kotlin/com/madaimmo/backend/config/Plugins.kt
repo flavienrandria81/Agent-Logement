@@ -1,21 +1,29 @@
 package com.madaimmo.backend.config
 
 import com.madaimmo.backend.models.dto.ApiErrorResponse
+import com.madaimmo.backend.security.JwtService
 import io.ktor.http.HttpHeaders
 import io.ktor.http.HttpMethod
 import io.ktor.http.HttpStatusCode
 import io.ktor.serialization.kotlinx.json.json
 import io.ktor.server.application.Application
 import io.ktor.server.application.install
+import io.ktor.server.auth.Authentication
+import io.ktor.server.auth.jwt.JWTPrincipal
+import io.ktor.server.auth.jwt.jwt
+import io.ktor.server.plugins.BadRequestException as KtorBadRequestException
+import io.ktor.server.plugins.ContentTransformationException
 import io.ktor.server.plugins.calllogging.CallLogging
 import io.ktor.server.plugins.contentnegotiation.ContentNegotiation
 import io.ktor.server.plugins.cors.routing.CORS
 import io.ktor.server.plugins.statuspages.StatusPages
 import io.ktor.server.request.path
 import io.ktor.server.response.respond
+import kotlinx.serialization.SerializationException
 import kotlinx.serialization.json.Json
 import org.slf4j.LoggerFactory
 import org.slf4j.event.Level
+import java.net.URI
 
 class BadRequestException(message: String) : RuntimeException(message)
 class UnauthorizedException(message: String) : RuntimeException(message)
@@ -23,7 +31,15 @@ class ForbiddenException(message: String) : RuntimeException(message)
 class NotFoundException(message: String) : RuntimeException(message)
 class ConflictException(message: String) : RuntimeException(message)
 
-fun Application.configurePlugins() {
+fun Application.configurePlugins(
+    appConfig: AppConfig = AppConfig(
+        environment = "development",
+        port = 8080,
+        database = DatabaseConfig("", "", "", "", 2)
+    ),
+    jwtService: JwtService = JwtService(appConfig.jwt),
+    activeUserValidator: ((Long) -> Boolean)? = null
+) {
     val logger = LoggerFactory.getLogger("MadaImmoPlugins")
 
     install(ContentNegotiation) {
@@ -51,7 +67,54 @@ fun Application.configurePlugins() {
         allowMethod(HttpMethod.Delete)
         allowHeader(HttpHeaders.Authorization)
         allowHeader(HttpHeaders.ContentType)
-        anyHost()
+        appConfig.corsAllowedOrigins.forEach { rawOrigin ->
+            if (rawOrigin == "*" && !appConfig.environment.equals("production", ignoreCase = true)) {
+                anyHost()
+            } else if (rawOrigin != "*") {
+                runCatching {
+                    val uri = URI(rawOrigin)
+                    val hostWithPort = if (uri.port > 0) "${uri.host}:${uri.port}" else uri.host
+                    val scheme = uri.scheme ?: "http"
+                    if (!hostWithPort.isNullOrBlank()) {
+                        allowHost(hostWithPort, schemes = listOf(scheme))
+                    }
+                }
+            }
+        }
+        if (!appConfig.environment.equals("production", ignoreCase = true)) {
+            allowHost("localhost:8080", schemes = listOf("http", "https"))
+            allowHost("10.0.2.2:8080", schemes = listOf("http"))
+            allowHost("127.0.0.1:8080", schemes = listOf("http"))
+        }
+    }
+
+    install(Authentication) {
+        jwt("auth-jwt") {
+            realm = "MadaImmo API"
+            verifier(jwtService.verifier)
+            validate { credential ->
+                val userId = credential.payload.subject?.toLongOrNull() ?: return@validate null
+                val email = credential.payload.getClaim("email").asString() ?: return@validate null
+                val role = credential.payload.getClaim("role").asString() ?: return@validate null
+                val isUserStillValid = activeUserValidator?.invoke(userId) ?: true
+                if (!isUserStillValid || email.isBlank() || role.isBlank()) {
+                    null
+                } else {
+                    JWTPrincipal(credential.payload)
+                }
+            }
+            challenge { _, _ ->
+                call.respond(
+                    HttpStatusCode.Unauthorized,
+                    ApiErrorResponse(
+                        status = HttpStatusCode.Unauthorized.value,
+                        error = "UNAUTHORIZED",
+                        message = "Authentification requise : jeton d'accès absent, invalide ou expiré.",
+                        path = call.request.path()
+                    )
+                )
+            }
+        }
     }
 
     install(StatusPages) {
@@ -62,6 +125,50 @@ fun Application.configurePlugins() {
                     status = HttpStatusCode.BadRequest.value,
                     error = "BAD_REQUEST",
                     message = cause.message ?: "Requête invalide.",
+                    path = call.request.path()
+                )
+            )
+        }
+        exception<KtorBadRequestException> { call, cause ->
+            call.respond(
+                HttpStatusCode.BadRequest,
+                ApiErrorResponse(
+                    status = HttpStatusCode.BadRequest.value,
+                    error = "BAD_REQUEST",
+                    message = cause.message ?: "Corps de requête JSON invalide.",
+                    path = call.request.path()
+                )
+            )
+        }
+        exception<ContentTransformationException> { call, _ ->
+            call.respond(
+                HttpStatusCode.BadRequest,
+                ApiErrorResponse(
+                    status = HttpStatusCode.BadRequest.value,
+                    error = "BAD_REQUEST",
+                    message = "Format JSON de la requête invalide ou champs requis manquants.",
+                    path = call.request.path()
+                )
+            )
+        }
+        exception<SerializationException> { call, _ ->
+            call.respond(
+                HttpStatusCode.BadRequest,
+                ApiErrorResponse(
+                    status = HttpStatusCode.BadRequest.value,
+                    error = "BAD_REQUEST",
+                    message = "Données JSON invalides.",
+                    path = call.request.path()
+                )
+            )
+        }
+        exception<IllegalArgumentException> { call, cause ->
+            call.respond(
+                HttpStatusCode.BadRequest,
+                ApiErrorResponse(
+                    status = HttpStatusCode.BadRequest.value,
+                    error = "BAD_REQUEST",
+                    message = cause.message ?: "Paramètre invalide.",
                     path = call.request.path()
                 )
             )

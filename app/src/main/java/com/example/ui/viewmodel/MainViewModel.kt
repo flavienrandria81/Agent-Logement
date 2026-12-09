@@ -207,6 +207,19 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         .flatMapLatest { id -> repository.getUserById(id) }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), null)
 
+    private val _isSyncing = MutableStateFlow(false)
+    val isSyncing: StateFlow<Boolean> = _isSyncing.asStateFlow()
+
+    val availableOwners: StateFlow<List<User>> = currentUser
+        .flatMapLatest { user ->
+            if (user?.role == UserRole.AGENT || user?.role == UserRole.ADMIN) {
+                repository.getActiveOwners()
+            } else {
+                flowOf(emptyList())
+            }
+        }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+
     init {
 
         checkExistingSession()
@@ -214,6 +227,25 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             val savedIds = tokenStorage.comparedPropertyIdsFlow.first()
             if (savedIds.isNotEmpty() && _comparedPropertyIds.value.isEmpty()) {
                 _comparedPropertyIds.value = savedIds.toSet()
+            }
+        }
+    }
+
+    fun syncNow() {
+        if (_isSyncing.value) return
+        viewModelScope.launch(Dispatchers.IO) {
+            _isSyncing.value = true
+            try {
+                val user = currentUser.value
+                if (user?.role == UserRole.AGENT || user?.role == UserRole.ADMIN) {
+                    repository.refreshOwnersFromBackend()
+                }
+                val report = repository.syncWithBackend(user)
+                if (!report.offlineSkipped && report.errorMessage != null) {
+                    _uiMessage.value = "Synchronisation partielle : ${report.errorMessage}"
+                }
+            } finally {
+                _isSyncing.value = false
             }
         }
     }
@@ -228,6 +260,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 _isAuthenticated.value = true
 
                 _currentTab.value = AppTab.HOME
+                syncNow()
             } else {
 
                 _currentUserId.value = 0L
@@ -772,6 +805,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 } else {
                     _uiMessage.value = "Bienvenue ${authResult.user.firstName} !"
                 }
+                syncNow()
             }.onFailure { err ->
                 _authError.value = err.message ?: "Échec de connexion"
             }
@@ -797,6 +831,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                     _isGuestMode.value = false
                     _currentTab.value = AppTab.ADMIN
                     _uiMessage.value = "Session administrateur ouverte avec succès."
+                    syncNow()
                 }
             }.onFailure { err ->
                 _authError.value = err.message ?: "Identifiants administrateur incorrects."
@@ -921,17 +956,45 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             val prop = repository.getPropertyByIdSync(propertyId)
             val recipientId = prop?.managedByAgentId ?: prop?.ownerId
             val actionName = if (transactionType == TransactionType.RENT) "Dossier de location" else "Offre d'achat"
+            val inquiryType = if (transactionType == TransactionType.RENT) InquiryType.RENTAL else InquiryType.PURCHASE
             val body = if (transactionType == TransactionType.RENT) {
                 "Bonjour,\nJe vous transmets ma candidature officielle de location pour ce bien immobilier :\n- Date souhaitée d'entrée : $desiredDateOrFinancing\n- Loyer proposé : ${com.example.util.CurrencyFormatter.formatRent(proposedPrice)}\n- Notes du candidat : $applicantMessage\n\nCoordonnées du candidat : ${user.fullName} (${user.email}, ${user.phone})"
             } else {
                 "Bonjour,\nJe vous transmets mon offre d'achat officielle pour ce bien immobilier :\n- Montant proposé : ${com.example.util.CurrencyFormatter.formatSale(proposedPrice)}\n- Plan de financement : $desiredDateOrFinancing\n- Notes de l'acquéreur : $applicantMessage\n\nCoordonnées de l'acquéreur : ${user.fullName} (${user.email}, ${user.phone})"
             }
 
-            if (recipientId != null) {
-                val convId = repository.getOrCreateConversation(user.id, propertyId, recipientId)
-                repository.sendMessage(convId, user.id, body)
+            val inquiryMessage = buildString {
+                if (desiredDateOrFinancing.isNotBlank()) {
+                    append(if (transactionType == TransactionType.RENT) "Entrée souhaitée : " else "Financement : ")
+                    append(desiredDateOrFinancing.trim())
+                    append(" • ")
+                }
+                append(applicantMessage.trim().ifBlank { "Dossier transmis via l'application" })
             }
-            _uiMessage.value = "$actionName transmis(e) avec succès au bailleur !"
+
+            val inquiryResult = repository.createInquiry(
+                userId = user.id,
+                propertyId = propertyId,
+                inquiryType = inquiryType,
+                applicantName = user.fullName,
+                applicantEmail = user.email,
+                applicantPhone = user.phone,
+                message = inquiryMessage,
+                proposedPrice = proposedPrice.takeIf { it > 0.0 }
+            )
+            if (inquiryResult.isFailure) {
+                _uiMessage.value = inquiryResult.exceptionOrNull()?.message
+                    ?: "Impossible d'enregistrer votre demande."
+                return@launch
+            }
+
+            if (recipientId != null && recipientId != user.id) {
+                runCatching {
+                    val convId = repository.getOrCreateConversation(user.id, propertyId, recipientId)
+                    repository.sendMessage(convId, user.id, body)
+                }
+            }
+            _uiMessage.value = "$actionName enregistré(e) et transmis(e) avec succès !"
         }
     }
 
@@ -1430,7 +1493,8 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         parking: Boolean,
         images: List<String>,
         primaryImageIndex: Int = 0,
-        submitForValidation: Boolean
+        submitForValidation: Boolean,
+        ownerId: Long? = null
     ) {
         viewModelScope.launch {
             val result = repository.createProperty(
@@ -1458,7 +1522,8 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 parking = parking,
                 images = images,
                 primaryImageIndex = primaryImageIndex,
-                submitForValidation = submitForValidation
+                submitForValidation = submitForValidation,
+                ownerId = ownerId
             )
             result.onSuccess {
                 val user = currentUser.value

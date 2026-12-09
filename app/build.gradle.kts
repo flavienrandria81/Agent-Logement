@@ -1,6 +1,7 @@
 plugins {
   alias(libs.plugins.android.application)
   alias(libs.plugins.kotlin.compose)
+  alias(libs.plugins.kotlin.serialization)
   alias(libs.plugins.google.devtools.ksp)
   alias(libs.plugins.secrets)
 }
@@ -47,6 +48,7 @@ android {
   }
   testOptions {
     unitTests.isReturnDefaultValues = true
+    unitTests.isIncludeAndroidResources = true
   }
 }
 
@@ -80,7 +82,17 @@ dependencies {
   implementation(libs.coil.compose)
   implementation(libs.osmdroid.android)
 
+  implementation(libs.ktor.client.core)
+  implementation(libs.ktor.client.okhttp)
+  implementation(libs.ktor.client.content.negotiation)
+  implementation(libs.ktor.client.json)
+  implementation(libs.kotlinx.serialization.json)
+
   testImplementation(libs.junit)
+  testImplementation(libs.androidx.room.testing)
+  testImplementation(libs.robolectric)
+  testImplementation(libs.androidx.test.core)
+  testImplementation(libs.ktor.client.mock)
   androidTestImplementation(libs.androidx.junit)
   androidTestImplementation(libs.androidx.espresso.core)
   androidTestImplementation(platform(libs.androidx.compose.bom))
