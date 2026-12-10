@@ -4,6 +4,7 @@ import com.madaimmo.backend.config.AppConfig
 import com.madaimmo.backend.config.DatabaseHealthChecker
 import com.madaimmo.backend.models.dto.DatabaseStatusDto
 import com.madaimmo.backend.models.dto.HealthResponse
+import com.madaimmo.backend.models.dto.MessagingChannelsStatusDto
 import com.madaimmo.backend.models.dto.ServiceInfoResponse
 import io.ktor.http.HttpStatusCode
 import io.ktor.server.response.respond
@@ -42,6 +43,11 @@ fun Route.registerHealthRoutes(
                     flywayVersion = dbHealth.flywayCurrentVersion,
                     schemaPhase = dbHealth.schemaPhase,
                     error = dbHealth.errorMessage
+                ),
+                messaging = MessagingChannelsStatusDto(
+                    smtpConfigured = appConfig.messaging.smtpConfigured,
+                    fcmConfigured = appConfig.messaging.fcmConfigured,
+                    smsConfigured = appConfig.messaging.smsConfigured
                 )
             )
         )

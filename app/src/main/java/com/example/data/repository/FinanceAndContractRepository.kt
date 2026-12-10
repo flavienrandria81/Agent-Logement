@@ -37,12 +37,23 @@ import java.util.Calendar
 import java.util.Date
 import java.util.Locale
 
+import com.example.data.remote.CreateContractRequestDto
+import com.example.data.remote.MadaImmoApiClient
+import com.example.data.remote.SubmitPaymentRequestDto
+
 class FinanceAndContractRepository(
     private val database: AppDatabase,
     private val runInTransaction: suspend (suspend () -> Any?) -> Any? = { block ->
         database.withTransaction { block() }
-    }
+    },
+    private val apiClientProvider: (() -> MadaImmoApiClient)? = null,
+    private val tokenProvider: (suspend () -> String?)? = null
 ) {
+    private suspend fun activeApiClient(): MadaImmoApiClient? {
+        val token = runCatching { tokenProvider?.invoke() }.getOrNull()
+        if (token.isNullOrBlank()) return null
+        return apiClientProvider?.invoke()
+    }
     private val userDao = database.userDao()
     private val propertyDao = database.propertyDao()
     private val interactionDao = database.interactionDao()
@@ -204,9 +215,38 @@ class FinanceAndContractRepository(
         val initialStatus = if (activateImmediately) ContractStatus.ACTIVE else ContractStatus.DRAFT
         val now = System.currentTimeMillis()
 
+        val clientForRemote = activeApiClient()
+        var remoteContractDto: com.example.data.remote.ContractDto? = null
+        if (clientForRemote != null && property.serverId != null) {
+            val remote = clientForRemote.createContract(
+                CreateContractRequestDto(
+                    propertyId = property.serverId,
+                    clientName = clientName.trim(),
+                    clientEmail = cleanEmail.ifBlank { clientEmail.trim() },
+                    clientPhone = clientPhone.trim(),
+                    contractType = contractType.name,
+                    amountMga = amountMga,
+                    depositAmountMga = depositAmountMga,
+                    startDate = startDate.trim().ifBlank { formatShortDate(now) },
+                    endDate = endDate.trim().ifBlank { null },
+                    specialTerms = specialTerms.trim(),
+                    activateImmediately = activateImmediately,
+                    rentalMonthsCount = rentalMonthsCount.coerceIn(1, 24)
+                )
+            )
+            if (remote.isSuccess) {
+                remoteContractDto = remote.getOrThrow()
+            } else {
+                val err = remote.exceptionOrNull()
+                if (!MadaImmoApiClient.isConnectivityFailure(err)) {
+                    return@withContext Result.failure(err ?: IllegalStateException("Erreur serveur lors de la création du contrat."))
+                }
+            }
+        }
+
         val created = inTx {
             val contract = PropertyContract(
-                contractReference = ref,
+                contractReference = remoteContractDto?.contractReference ?: ref,
                 propertyId = property.id,
                 ownerId = property.ownerId,
                 clientUserId = matchedClient?.id,
@@ -217,12 +257,15 @@ class FinanceAndContractRepository(
                 contractType = contractType,
                 amount = amountMga,
                 depositAmount = depositAmountMga,
-                commissionRate = appliedRate,
+                commissionRate = remoteContractDto?.commissionRatePercent ?: appliedRate,
                 startDate = startDate.trim().ifBlank { formatShortDate(now) },
                 endDate = endDate.trim(),
                 specialTerms = specialTerms.trim(),
                 status = initialStatus,
-                createdAt = now
+                createdAt = now,
+                serverId = remoteContractDto?.id,
+                syncStatus = if (remoteContractDto != null) "SYNCED" else "PENDING_CREATE",
+                lastSyncedAt = if (remoteContractDto != null) now else null
             )
             val newContractId = interactionDao.insertContract(contract)
             val persisted = contract.copy(id = newContractId)
@@ -237,7 +280,7 @@ class FinanceAndContractRepository(
                     eventType = "CREATED",
                     previousStatus = "",
                     newStatus = initialStatus.name,
-                    description = "Contrat $ref établi pour ${persisted.clientName} (${CurrencyFormatter.formatAriary(amountMga)}).",
+                    description = "Contrat ${persisted.contractReference} établi pour ${persisted.clientName} (${CurrencyFormatter.formatAriary(amountMga)}).",
                     timestamp = now
                 )
             )
@@ -249,7 +292,7 @@ class FinanceAndContractRepository(
                     authorName = actor.fullName,
                     authorRole = actor.role.name,
                     actionType = "CONTRAT_CREE",
-                    description = "Contrat $ref (${initialStatus.label}) pour ${persisted.clientName}.",
+                    description = "Contrat ${persisted.contractReference} (${initialStatus.label}) pour ${persisted.clientName}.",
                     oldValue = property.status.name,
                     newValue = initialStatus.name,
                     timestamp = now
@@ -271,7 +314,7 @@ class FinanceAndContractRepository(
                 interactionDao.insertNotification(
                     Notification(
                         userId = matchedClient.id,
-                        title = "Nouveau contrat disponible ($ref)",
+                        title = "Nouveau contrat disponible (${persisted.contractReference})",
                         message = "Un contrat pour « ${property.title} » (${CurrencyFormatter.formatPrice(amountMga, contractType)}) attend votre consultation.",
                         type = NotificationType.CONTRACT,
                         relatedEntityId = newContractId
@@ -331,6 +374,17 @@ class FinanceAndContractRepository(
 
         val now = System.currentTimeMillis()
         val config = ensureDefaultCommissionConfig()
+
+        val clientForRemote = activeApiClient()
+        if (clientForRemote != null && contract.serverId != null) {
+            val remote = clientForRemote.updateContractStatus(contract.serverId, newStatus.name, reason.trim())
+            if (remote.isFailure) {
+                val err = remote.exceptionOrNull()
+                if (!MadaImmoApiClient.isConnectivityFailure(err)) {
+                    return@withContext Result.failure(err ?: IllegalStateException("Erreur serveur lors de la mise à jour du contrat."))
+                }
+            }
+        }
 
         inTx {
             val completedAt = if (newStatus == ContractStatus.COMPLETED) now else contract.completedAt
@@ -420,8 +474,25 @@ class FinanceAndContractRepository(
         }
 
         val now = System.currentTimeMillis()
+        val clientForRemote = activeApiClient()
+        var remoteConfirmed = false
+        if (clientForRemote != null && contract.serverId != null) {
+            val remote = clientForRemote.clientConfirmContract(contract.serverId)
+            if (remote.isSuccess) {
+                remoteConfirmed = true
+            } else {
+                val err = remote.exceptionOrNull()
+                if (!MadaImmoApiClient.isConnectivityFailure(err)) {
+                    return@withContext Result.failure(err ?: IllegalStateException("Erreur serveur lors de la confirmation du contrat."))
+                }
+            }
+        }
+
         inTx {
             interactionDao.markContractConfirmedByClient(contractId, actor.id, now)
+            if (remoteConfirmed) {
+                interactionDao.updateContractSyncState(contractId, contract.serverId, "SYNCED", now)
+            }
             extensionDao.insertContractEvent(
                 ContractEvent(
                     contractId = contractId,
@@ -676,7 +747,34 @@ class FinanceAndContractRepository(
         }
         val finalRef = cleanRef.ifBlank { "ESP-${System.currentTimeMillis() % 100000}" }
         val now = System.currentTimeMillis()
-        val beneficiaryId = contract.agentId ?: contract.ownerId
+        val beneficiaryId = contract.ownerId
+        val mutationUuid = java.util.UUID.randomUUID().toString()
+
+        val clientForRemote = activeApiClient()
+        var remotePaymentDto: com.example.data.remote.PaymentTransactionDto? = null
+        if (clientForRemote != null && contract.serverId != null &&
+            (contract.contractType != TransactionType.RENT || schedule.serverId != null)
+        ) {
+            val remote = clientForRemote.submitPayment(
+                SubmitPaymentRequestDto(
+                    contractId = contract.serverId,
+                    scheduleId = schedule.serverId,
+                    amountMga = amountMga,
+                    paymentMethod = paymentMethod.name,
+                    referenceCode = finalRef,
+                    note = note.trim(),
+                    clientMutationUuid = mutationUuid
+                )
+            )
+            if (remote.isSuccess) {
+                remotePaymentDto = remote.getOrThrow()
+            } else {
+                val err = remote.exceptionOrNull()
+                if (!MadaImmoApiClient.isConnectivityFailure(err)) {
+                    return@withContext Result.failure(err ?: IllegalStateException("Erreur serveur lors de la déclaration de paiement."))
+                }
+            }
+        }
 
         val createdTx = inTx {
             val tx = PaymentTransaction(
@@ -690,7 +788,11 @@ class FinanceAndContractRepository(
                 referenceCode = finalRef,
                 note = note.trim(),
                 status = PaymentTransactionStatus.PENDING_CONFIRMATION,
-                submittedAt = now
+                submittedAt = now,
+                serverId = remotePaymentDto?.id,
+                syncStatus = if (remotePaymentDto != null) "SYNCED" else "PENDING_CREATE",
+                lastSyncedAt = if (remotePaymentDto != null) now else null,
+                clientMutationUuid = mutationUuid
             )
             val txId = extensionDao.insertPaymentTransaction(tx)
 
@@ -783,6 +885,24 @@ class FinanceAndContractRepository(
         val payerUser = userDao.getUserByIdSync(tx.payerUserId)
         val config = ensureDefaultCommissionConfig()
 
+        val clientForRemote = activeApiClient()
+        var remoteConfirmed = false
+        if (clientForRemote != null && tx.serverId != null) {
+            val remote = if (confirm) {
+                clientForRemote.confirmPayment(tx.serverId).map { Unit }
+            } else {
+                clientForRemote.rejectPayment(tx.serverId, cleanReject).map { Unit }
+            }
+            if (remote.isSuccess) {
+                remoteConfirmed = true
+            } else {
+                val err = remote.exceptionOrNull()
+                if (!MadaImmoApiClient.isConnectivityFailure(err)) {
+                    return@withContext Result.failure(err ?: IllegalStateException("Erreur serveur lors de la validation du paiement."))
+                }
+            }
+        }
+
         val issuedReceipt = inTx {
             if (confirm) {
                 extensionDao.updatePaymentTransactionDecision(
@@ -792,6 +912,9 @@ class FinanceAndContractRepository(
                     confirmedAt = now,
                     rejectionReason = ""
                 )
+                if (remoteConfirmed) {
+                    extensionDao.updatePaymentTransactionSyncState(tx.id, tx.serverId, "SYNCED", now)
+                }
                 schedule?.let { sched ->
                     extensionDao.updateRentScheduleStatus(
                         scheduleId = sched.id,

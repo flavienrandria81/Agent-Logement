@@ -4,6 +4,7 @@ import com.auth0.jwt.interfaces.Payload
 import com.madaimmo.backend.models.dto.ApiErrorResponse
 import com.madaimmo.backend.security.AuthPrincipal
 import com.madaimmo.backend.security.JwtService
+import com.madaimmo.backend.security.RateLimitExceededException
 import io.ktor.http.HttpHeaders
 import io.ktor.http.HttpMethod
 import io.ktor.http.HttpStatusCode
@@ -222,6 +223,18 @@ fun Application.configurePlugins(
                     status = HttpStatusCode.Conflict.value,
                     error = "CONFLICT",
                     message = cause.message ?: "Conflit d'état de la ressource.",
+                    path = call.request.path()
+                )
+            )
+        }
+        exception<RateLimitExceededException> { call, cause ->
+            call.response.headers.append(HttpHeaders.RetryAfter, cause.retryAfterSeconds.toString())
+            call.respond(
+                HttpStatusCode.TooManyRequests,
+                ApiErrorResponse(
+                    status = HttpStatusCode.TooManyRequests.value,
+                    error = "RATE_LIMITED",
+                    message = cause.message ?: "Trop de requêtes effectuées. Réessayez plus tard.",
                     path = call.request.path()
                 )
             )

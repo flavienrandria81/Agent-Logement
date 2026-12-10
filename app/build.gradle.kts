@@ -27,6 +27,21 @@ android {
       keyAlias = "androiddebugkey"
       keyPassword = "android"
     }
+    val relKeystorePath = System.getenv("MADAIMMO_RELEASE_KEYSTORE_PATH")
+    val relStorePwd = System.getenv("MADAIMMO_RELEASE_KEYSTORE_PASSWORD")
+    val relAlias = System.getenv("MADAIMMO_RELEASE_KEY_ALIAS")
+    val relKeyPwd = System.getenv("MADAIMMO_RELEASE_KEY_PASSWORD")
+    if (!relKeystorePath.isNullOrBlank() && !relStorePwd.isNullOrBlank() &&
+        !relAlias.isNullOrBlank() && !relKeyPwd.isNullOrBlank() &&
+        file(relKeystorePath).exists()
+    ) {
+      create("releaseConfig") {
+        storeFile = file(relKeystorePath)
+        storePassword = relStorePwd
+        keyAlias = relAlias
+        keyPassword = relKeyPwd
+      }
+    }
   }
 
   buildTypes {
@@ -34,8 +49,12 @@ android {
       signingConfig = signingConfigs.getByName("debugConfig")
     }
     release {
-      isMinifyEnabled = false
+      isMinifyEnabled = true
+      isShrinkResources = true
       proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
+      signingConfigs.findByName("releaseConfig")?.let {
+        signingConfig = it
+      }
     }
   }
   compileOptions {
@@ -59,6 +78,20 @@ tasks.matching { it.name.startsWith("ksp") && it.name.contains("UnitTest") }.con
 secrets {
   propertiesFileName = ".env"
   defaultPropertiesFileName = ".env.example"
+  ignoreList.addAll(
+    listOf(
+      "MADAIMMO_ENV",
+      "KTOR_PORT",
+      "POSTGRES_.*",
+      "DB_URL",
+      "JWT_.*",
+      "UPLOAD_DIR",
+      "CORS_.*",
+      "SMTP_.*",
+      "FCM_.*",
+      "SMS_.*"
+    )
+  )
 }
 
 dependencies {

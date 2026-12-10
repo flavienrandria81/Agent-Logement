@@ -94,6 +94,7 @@ fun RegisterScreen(
     var licenseNumber by remember { mutableStateOf("") }
     var passwordVisible by remember { mutableStateOf(false) }
     var localError by remember { mutableStateOf<String?>(null) }
+    var showLegalDialog by remember { mutableStateOf(false) }
 
     Column(
         modifier = modifier
@@ -512,6 +513,21 @@ fun RegisterScreen(
                 )
             }
         }
+
+        TextButton(
+            onClick = { showLegalDialog = true },
+            modifier = Modifier.testTag("register_legal_notice_btn")
+        ) {
+            Text(
+                text = "Confidentialité & CGU (Loi 2014-038)",
+                fontSize = 12.sp,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+        }
     }
+}
+
+if (showLegalDialog) {
+    com.example.ui.components.LegalNoticeDialog(onDismiss = { showLegalDialog = false })
 }
 }

@@ -162,6 +162,45 @@ object JwtManager {
         return hash.joinToString("") { "%02x".format(it) }
     }
 
+    private const val PBKDF2_PREFIX = "PBKDF2"
+    private const val PBKDF2_ITERATIONS = 100_000
+    private const val PBKDF2_KEY_BITS = 256
+
+    fun hashPasswordSalted(password: String): String {
+        val salt = ByteArray(16).also { SecureRandom().nextBytes(it) }
+        val derived = derivePbkdf2(password.toCharArray(), salt, PBKDF2_ITERATIONS, PBKDF2_KEY_BITS)
+        val saltB64 = base64UrlEncode(salt)
+        val hashB64 = base64UrlEncode(derived)
+        return "$PBKDF2_PREFIX\$$PBKDF2_ITERATIONS\$$saltB64\$$hashB64"
+    }
+
+    fun verifyPassword(password: String, storedHash: String): Boolean {
+        if (storedHash.isBlank() || password.isBlank()) return false
+        if (storedHash.startsWith("$PBKDF2_PREFIX$")) {
+            val parts = storedHash.split('$')
+            if (parts.size != 4) return false
+            val iterations = parts[1].toIntOrNull() ?: return false
+            val salt = runCatching { base64UrlDecode(parts[2]) }.getOrNull() ?: return false
+            val expected = runCatching { base64UrlDecode(parts[3]) }.getOrNull() ?: return false
+            val actual = derivePbkdf2(password.toCharArray(), salt, iterations, expected.size * 8)
+            return MessageDigest.isEqual(actual, expected)
+        }
+        val legacyInput = hashPassword(password).toByteArray(StandardCharsets.UTF_8)
+        val legacyStored = storedHash.toByteArray(StandardCharsets.UTF_8)
+        return MessageDigest.isEqual(legacyInput, legacyStored)
+    }
+
+    private fun derivePbkdf2(
+        password: CharArray,
+        salt: ByteArray,
+        iterations: Int,
+        keyBits: Int
+    ): ByteArray {
+        val spec = javax.crypto.spec.PBEKeySpec(password, salt, iterations, keyBits)
+        val factory = javax.crypto.SecretKeyFactory.getInstance("PBKDF2WithHmacSHA256")
+        return factory.generateSecret(spec).encoded
+    }
+
     private fun hmacSha256(data: String, secret: ByteArray): ByteArray {
         val mac = Mac.getInstance("HmacSHA256")
         val secretKey = SecretKeySpec(secret, "HmacSHA256")

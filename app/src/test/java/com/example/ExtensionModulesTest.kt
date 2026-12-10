@@ -878,6 +878,16 @@ class ExtensionModulesTest {
                     ) else it
                 }
             }
+            override suspend fun updatePaymentTransactionSyncState(
+                id: Long,
+                serverId: Long?,
+                syncStatus: String,
+                lastSyncedAt: Long?
+            ) {
+                transactionsFlow.value = transactionsFlow.value.map {
+                    if (it.id == id) it.copy(serverId = serverId, syncStatus = syncStatus, lastSyncedAt = lastSyncedAt) else it
+                }
+            }
 
             override fun getAllPaymentReceipts(): Flow<List<PaymentReceipt>> = receiptsFlow
             override fun getPaymentReceiptsForUser(userId: Long): Flow<List<PaymentReceipt>> =

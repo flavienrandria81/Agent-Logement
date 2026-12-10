@@ -1,6 +1,7 @@
 package com.madaimmo.backend.routes
 
 import com.madaimmo.backend.config.BadRequestException
+import com.madaimmo.backend.config.RateLimitConfig
 import com.madaimmo.backend.models.dto.AdminChangeRoleRequestDto
 import com.madaimmo.backend.models.dto.AdminCreateUserRequestDto
 import com.madaimmo.backend.models.dto.AdminSuspendRequestDto
@@ -15,6 +16,9 @@ import com.madaimmo.backend.models.dto.PasswordResetRequestDto
 import com.madaimmo.backend.models.dto.ProfileUpdateRequestDto
 import com.madaimmo.backend.models.dto.RefreshTokenRequestDto
 import com.madaimmo.backend.models.dto.RegisterRequestDto
+import com.madaimmo.backend.security.RateLimitExceededException
+import com.madaimmo.backend.security.RateLimitPolicy
+import com.madaimmo.backend.security.SlidingWindowRateLimiter
 import com.madaimmo.backend.security.optionalAuthPrincipal
 import com.madaimmo.backend.security.requireAuth
 import com.madaimmo.backend.services.AuthAndUserService
@@ -38,10 +42,47 @@ import io.ktor.server.routing.post
 import io.ktor.server.routing.put
 import io.ktor.server.routing.route
 
-fun Route.registerAuthAndUserRoutes(service: AuthAndUserService) {
+fun Route.registerAuthAndUserRoutes(
+    service: AuthAndUserService,
+    rateLimiter: SlidingWindowRateLimiter = SlidingWindowRateLimiter(),
+    rateLimitConfig: RateLimitConfig = RateLimitConfig()
+) {
+    fun enforceLimit(
+        clientIp: String,
+        userAgent: String?,
+        resource: String,
+        policy: RateLimitPolicy
+    ) {
+        try {
+            rateLimiter.checkOrThrow(clientIp, policy)
+        } catch (ex: RateLimitExceededException) {
+            runCatching {
+                service.log(
+                    userId = null,
+                    userEmail = null,
+                    userRole = "ANONYMOUS",
+                    action = "RATE_LIMIT_EXCEEDED_${policy.name}",
+                    resource = resource,
+                    statusCode = 429,
+                    details = "Seuil anti-brute-force dépassé (${policy.maxRequests} req/${policy.windowMillis / 1000}s) depuis $clientIp.",
+                    isThreat = true,
+                    ipAddress = clientIp,
+                    userAgent = userAgent
+                )
+            }
+            throw ex
+        }
+    }
+
     route("/api/v1") {
         route("/auth") {
             post("/register") {
+                enforceLimit(
+                    clientIp = call.request.origin.remoteAddress,
+                    userAgent = call.request.userAgent(),
+                    resource = "/api/v1/auth/register",
+                    policy = RateLimitPolicy("REGISTER", rateLimitConfig.registerMaxPerMinute, rateLimitConfig.windowMillis)
+                )
                 val request = call.receive<RegisterRequestDto>()
                 val created = service.register(
                     request = request,
@@ -52,6 +93,12 @@ fun Route.registerAuthAndUserRoutes(service: AuthAndUserService) {
             }
 
             post("/login") {
+                enforceLimit(
+                    clientIp = call.request.origin.remoteAddress,
+                    userAgent = call.request.userAgent(),
+                    resource = "/api/v1/auth/login",
+                    policy = RateLimitPolicy("LOGIN", rateLimitConfig.loginMaxPerMinute, rateLimitConfig.windowMillis)
+                )
                 val request = call.receive<LoginRequestDto>()
                 val auth = service.login(
                     request = request,
@@ -62,6 +109,12 @@ fun Route.registerAuthAndUserRoutes(service: AuthAndUserService) {
             }
 
             post("/refresh") {
+                enforceLimit(
+                    clientIp = call.request.origin.remoteAddress,
+                    userAgent = call.request.userAgent(),
+                    resource = "/api/v1/auth/refresh",
+                    policy = RateLimitPolicy("REFRESH", rateLimitConfig.refreshMaxPerMinute, rateLimitConfig.windowMillis)
+                )
                 val request = call.receive<RefreshTokenRequestDto>()
                 val auth = service.refresh(
                     request = request,
@@ -72,11 +125,23 @@ fun Route.registerAuthAndUserRoutes(service: AuthAndUserService) {
             }
 
             post("/password-reset/request") {
+                enforceLimit(
+                    clientIp = call.request.origin.remoteAddress,
+                    userAgent = call.request.userAgent(),
+                    resource = "/api/v1/auth/password-reset/request",
+                    policy = RateLimitPolicy("PWD_RESET_REQ", rateLimitConfig.passwordResetMaxPerMinute, rateLimitConfig.windowMillis)
+                )
                 val request = call.receive<PasswordResetRequestDto>()
                 call.respond(HttpStatusCode.OK, service.requestPasswordReset(request))
             }
 
             post("/password-reset/confirm") {
+                enforceLimit(
+                    clientIp = call.request.origin.remoteAddress,
+                    userAgent = call.request.userAgent(),
+                    resource = "/api/v1/auth/password-reset/confirm",
+                    policy = RateLimitPolicy("PWD_RESET_CONFIRM", rateLimitConfig.passwordResetMaxPerMinute, rateLimitConfig.windowMillis)
+                )
                 val request = call.receive<PasswordResetConfirmDto>()
                 call.respond(HttpStatusCode.OK, service.resetPassword(request))
             }

@@ -143,6 +143,7 @@ fun ProfileScreen(
     var scheduleFilter by remember { mutableStateOf<RentScheduleStatus?>(null) }
     var scheduleToPay by remember { mutableStateOf<RentSchedule?>(null) }
     var receiptToView by remember { mutableStateOf<PaymentReceipt?>(null) }
+    var showLegalDialog by remember { mutableStateOf(false) }
 
     if (!isAuthenticated || currentUser == null) {
         Column(
@@ -214,6 +215,22 @@ fun ProfileScreen(
                 Spacer(modifier = Modifier.width(Spacing.xs))
                 Text("Portail Administrateur", fontWeight = FontWeight.SemiBold)
             }
+
+            Spacer(modifier = Modifier.height(Spacing.md))
+
+            TextButton(
+                onClick = { showLegalDialog = true },
+                modifier = Modifier.testTag("profile_guest_legal_btn")
+            ) {
+                Text(
+                    text = "Confidentialité & CGU",
+                    fontSize = 12.sp,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+        }
+        if (showLegalDialog) {
+            com.example.ui.components.LegalNoticeDialog(onDismiss = { showLegalDialog = false })
         }
         return
     }
@@ -987,6 +1004,17 @@ fun ProfileScreen(
                             fontSize = 13.sp
                         )
                     }
+                    Spacer(modifier = Modifier.height(Spacing.sm))
+                    TextButton(
+                        onClick = { showLegalDialog = true },
+                        modifier = Modifier.fillMaxWidth().testTag("profile_legal_notice_btn")
+                    ) {
+                        Text(
+                            text = "Confidentialité & CGU (Loi 2014-038)",
+                            fontSize = 12.sp,
+                            color = MaterialTheme.colorScheme.primary
+                        )
+                    }
                 }
             }
         }
@@ -1270,5 +1298,9 @@ fun ProfileScreen(
             receipt = receiptToView!!,
             onDismiss = { receiptToView = null }
         )
+    }
+
+    if (showLegalDialog) {
+        com.example.ui.components.LegalNoticeDialog(onDismiss = { showLegalDialog = false })
     }
 }

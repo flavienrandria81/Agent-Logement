@@ -715,6 +715,9 @@ class ExposedFinanceService : FinanceService {
             .where { PropertyContractsTable.id eq tx[PaymentTransactionsTable.contractId].value }
             .single()
         assertContractManagerOrAdmin(principal, contract)
+        if (tx[PaymentTransactionsTable.payerUserId].value == principal.userId) {
+            throw ForbiddenException("Le payeur ne peut pas rejeter sa propre déclaration de paiement.")
+        }
 
         if (tx[PaymentTransactionsTable.status] != "PENDING_CONFIRMATION") {
             throw ConflictException("Seul un paiement PENDING_CONFIRMATION peut être rejeté.")

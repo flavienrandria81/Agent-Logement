@@ -77,6 +77,48 @@ class MadaImmoApiClient(
 
     private fun url(path: String): String = "$normalizedBaseUrl${if (path.startsWith("/")) path else "/$path"}"
 
+    fun resolveMediaUrl(rawUrl: String): String {
+        val trimmed = rawUrl.trim()
+        if (trimmed.isBlank()) return ""
+        return if (trimmed.startsWith("/")) "$normalizedBaseUrl$trimmed" else trimmed
+    }
+
+    private fun encodeBase64(bytes: ByteArray): String = try {
+        android.util.Base64.encodeToString(bytes, android.util.Base64.NO_WRAP)
+    } catch (_: Throwable) {
+        java.util.Base64.getEncoder().encodeToString(bytes)
+    }
+
+    suspend fun uploadMedia(fileName: String, category: String, bytes: ByteArray): Result<MediaUploadResponseDto> =
+        safeCall(requiresAuth = true) { token ->
+            client.post(url("/api/v1/media/upload")) {
+                if (!token.isNullOrBlank()) header(HttpHeaders.Authorization, "Bearer $token")
+                contentType(ContentType.Application.Json)
+                setBody(
+                    MediaUploadRequestDto(
+                        fileName = fileName,
+                        category = category,
+                        contentBase64 = encodeBase64(bytes)
+                    )
+                )
+            }
+        }
+
+    suspend fun uploadMyPhoto(fileName: String, bytes: ByteArray): Result<UserDto> =
+        safeCall(requiresAuth = true) { token ->
+            client.post(url("/api/v1/users/me/photo")) {
+                if (!token.isNullOrBlank()) header(HttpHeaders.Authorization, "Bearer $token")
+                contentType(ContentType.Application.Json)
+                setBody(
+                    MediaUploadRequestDto(
+                        fileName = fileName,
+                        category = "avatars",
+                        contentBase64 = encodeBase64(bytes)
+                    )
+                )
+            }
+        }
+
     suspend fun login(email: String, password: String): Result<AuthResponseDto> =
         safeCall(requiresAuth = false) {
             client.post(url("/api/v1/auth/login")) {
@@ -197,6 +239,13 @@ class MadaImmoApiClient(
             }
         }
 
+    suspend fun deleteProperty(propertyServerId: Long): Result<MessageResponseDto> =
+        safeCall(requiresAuth = true) { token ->
+            client.delete(url("/api/v1/properties/$propertyServerId")) {
+                if (!token.isNullOrBlank()) header(HttpHeaders.Authorization, "Bearer $token")
+            }
+        }
+
     suspend fun createInquiry(request: CreateInquiryRequestDto): Result<InquiryDto> =
         safeCall(requiresAuth = true) { token ->
             client.post(url("/api/v1/inquiries")) {
@@ -242,6 +291,29 @@ class MadaImmoApiClient(
             }
         }
 
+    suspend fun rescheduleVisit(
+        visitServerId: Long,
+        requestedDate: String,
+        requestedTime: String,
+        reason: String = ""
+    ): Result<VisitDto> =
+        safeCall(requiresAuth = true) { token ->
+            client.post(url("/api/v1/visits/$visitServerId/reschedule")) {
+                if (!token.isNullOrBlank()) header(HttpHeaders.Authorization, "Bearer $token")
+                contentType(ContentType.Application.Json)
+                setBody(RescheduleVisitRequestDto(requestedDate = requestedDate, requestedTime = requestedTime, reason = reason))
+            }
+        }
+
+    suspend fun startOrGetConversation(propertyServerId: Long, recipientServerId: Long): Result<ConversationDto> =
+        safeCall(requiresAuth = true) { token ->
+            client.post(url("/api/v1/conversations")) {
+                if (!token.isNullOrBlank()) header(HttpHeaders.Authorization, "Bearer $token")
+                contentType(ContentType.Application.Json)
+                setBody(StartConversationRequestDto(propertyId = propertyServerId, recipientId = recipientServerId))
+            }
+        }
+
     suspend fun sendMessage(conversationServerId: Long, request: SendMessageRequestDto): Result<MessageDto> =
         safeCall(requiresAuth = true) { token ->
             client.post(url("/api/v1/conversations/$conversationServerId/messages")) {
@@ -257,6 +329,13 @@ class MadaImmoApiClient(
                 if (!token.isNullOrBlank()) header(HttpHeaders.Authorization, "Bearer $token")
                 contentType(ContentType.Application.Json)
                 setBody(request)
+            }
+        }
+
+    suspend fun clientConfirmContract(contractServerId: Long): Result<ContractDto> =
+        safeCall(requiresAuth = true) { token ->
+            client.post(url("/api/v1/contracts/$contractServerId/confirm")) {
+                if (!token.isNullOrBlank()) header(HttpHeaders.Authorization, "Bearer $token")
             }
         }
 

@@ -196,3 +196,19 @@ data class AgencyDto(
     val website: String = "",
     val isActive: Boolean = true
 )
+
+@Serializable
+data class MediaUploadRequestDto(
+    val fileName: String,
+    val category: String = "properties",
+    val contentBase64: String
+)
+
+@Serializable
+data class MediaUploadResponseDto(
+    val relativePath: String,
+    val url: String,
+    val mimeType: String,
+    val fileSizeBytes: Long,
+    val sha256Checksum: String
+)

@@ -85,6 +85,7 @@ fun LoginScreen(
     var email by remember { mutableStateOf("") }
     var password by remember { mutableStateOf("") }
     var passwordVisible by remember { mutableStateOf(false) }
+    var showLegalDialog by remember { mutableStateOf(false) }
 
     Column(
         modifier = modifier
@@ -334,6 +335,23 @@ fun LoginScreen(
                 )
             }
         }
+
+        Spacer(modifier = Modifier.height(Spacing.xs))
+
+        TextButton(
+            onClick = { showLegalDialog = true },
+            modifier = Modifier.testTag("login_legal_notice_btn")
+        ) {
+            Text(
+                text = "Confidentialité & CGU",
+                fontSize = 12.sp,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+        }
     }
+}
+
+if (showLegalDialog) {
+    com.example.ui.components.LegalNoticeDialog(onDismiss = { showLegalDialog = false })
 }
 }

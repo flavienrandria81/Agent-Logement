@@ -1,21 +1,38 @@
-# Add project specific ProGuard rules here.
-# You can control the set of applied configuration files using the
-# proguardFiles setting in build.gradle.
-#
-# For more details, see
-#   http://developer.android.com/guide/developing/tools/proguard.html
+# MadaImmo Release ProGuard / R8 Rules
+-keepattributes *Annotation*,Signature,InnerClasses,EnclosingMethod,SourceFile,LineNumberTable
+-renamesourcefileattribute SourceFile
 
-# If your project uses WebView with JS, uncomment the following
-# and specify the fully qualified class name to the JavaScript interface
-# class:
-#-keepclassmembers class fqcn.of.javascript.interface.for.webview {
-#   public *;
-#}
+# Kotlinx Serialization DTOs & Serializers
+-keepattributes *Annotation*
+-keepclassmembers class kotlinx.serialization.json.** {
+    *** Companion;
+}
+-keepclasseswithmembers class kotlinx.serialization.json.** {
+    kotlinx.serialization.KSerializer serializer(...);
+}
+-keep,includedescriptorclasses class com.example.data.remote.**$$serializer { *; }
+-keepclassmembers class com.example.data.remote.** {
+    *** Companion;
+}
+-keepclasseswithmembers class com.example.data.remote.** {
+    kotlinx.serialization.KSerializer serializer(...);
+}
+-keep @kotlinx.serialization.Serializable class com.example.data.remote.** { *; }
+-keep @kotlinx.serialization.Serializable class com.example.ui.navigation.** { *; }
 
-# Uncomment this to preserve the line number information for
-# debugging stack traces.
-#-keepattributes SourceFile,LineNumberTable
+# Room entities, DAOs & TypeConverters
+-keep class * extends androidx.room.RoomDatabase
+-keep @androidx.room.Entity class com.example.data.model.** { *; }
+-keep @androidx.room.Dao interface com.example.data.local.** { *; }
 
-# If you keep the line number information, uncomment this to
-# hide the original source file name.
-#-renamesourcefileattribute SourceFile
+# Ktor Client & OkHttp
+-dontwarn io.ktor.**
+-dontwarn org.slf4j.**
+-dontwarn okhttp3.**
+-dontwarn okio.**
+-keep class io.ktor.** { *; }
+
+# Coil & OSMDroid
+-dontwarn coil.**
+-dontwarn org.osmdroid.**
+-keep class org.osmdroid.** { *; }

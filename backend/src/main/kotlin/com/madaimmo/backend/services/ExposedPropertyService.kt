@@ -427,7 +427,7 @@ class ExposedPropertyService(
                 } else {
                     "Votre annonce « ${row[PropertiesTable.title]} » a été refusée : ${request.rejectionReason?.trim()}."
                 }
-                it[type] = "PROPERTY"
+                it[type] = "PROPERTY_STATUS"
                 it[relatedEntityType] = "PROPERTY"
                 it[relatedEntityId] = propertyId
                 it[createdAt] = now

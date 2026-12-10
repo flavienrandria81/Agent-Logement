@@ -589,7 +589,7 @@ class ExposedAuthAndUserService(
                 } else {
                     "Votre demande d'activation de compte a été refusée par l'administrateur."
                 }
-                it[type] = "ACCOUNT"
+                it[type] = "SYSTEM"
                 it[isRead] = false
                 it[relatedEntityType] = "USER"
                 it[relatedEntityId] = targetUserId

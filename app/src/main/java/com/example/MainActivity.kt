@@ -612,37 +612,39 @@ fun LogementApp(viewModel: MainViewModel = viewModel()) {
                                 }
                             }
 
-                            Surface(
-                                shape = RoundedCornerShape(CornerRadius.pill),
-                                color = MaterialTheme.colorScheme.primaryContainer,
-                                border = BorderStroke(BorderWidth.hairline, MaterialTheme.colorScheme.primary.copy(alpha = 0.35f)),
-                                modifier = Modifier
-                                    .clickable { showRoleSwitcherDialog = true }
-                                    .testTag("top_bar_role_switcher_pill")
-                            ) {
-                                Row(
-                                    modifier = Modifier.padding(
-                                        horizontal = if (isCompactPhone) Spacing.xs else Spacing.sm,
-                                        vertical = 6.dp
-                                    ),
-                                    verticalAlignment = Alignment.CenterVertically
+                            if (com.example.BuildConfig.DEBUG) {
+                                Surface(
+                                    shape = RoundedCornerShape(CornerRadius.pill),
+                                    color = MaterialTheme.colorScheme.primaryContainer,
+                                    border = BorderStroke(BorderWidth.hairline, MaterialTheme.colorScheme.primary.copy(alpha = 0.35f)),
+                                    modifier = Modifier
+                                        .clickable { showRoleSwitcherDialog = true }
+                                        .testTag("top_bar_role_switcher_pill")
                                 ) {
-                                    Text(
-                                        text = when {
-                                            !isAuthenticated -> if (isCompactPhone) "⚡ Rôles ▾" else "⚡ Rôles Démo ▾"
-                                            role == UserRole.ADMIN -> if (isCompactPhone) "👑 Admin" else "👑 Admin ▾"
-                                            role == UserRole.AGENT -> if (isCompactPhone) "🏢 Agent" else "🏢 Agent ▾"
-                                            role == UserRole.OWNER -> if (isCompactPhone) "🏡 Bailleur" else "🏡 Propriétaire ▾"
-                                            else -> if (isCompactPhone) "👤 Profil" else "👤 Chercheur ▾"
-                                        },
-                                        fontSize = if (isCompactPhone) 10.sp else 11.sp,
-                                        fontWeight = FontWeight.Bold,
-                                        color = MaterialTheme.colorScheme.primary
-                                    )
+                                    Row(
+                                        modifier = Modifier.padding(
+                                            horizontal = if (isCompactPhone) Spacing.xs else Spacing.sm,
+                                            vertical = 6.dp
+                                        ),
+                                        verticalAlignment = Alignment.CenterVertically
+                                    ) {
+                                        Text(
+                                            text = when {
+                                                !isAuthenticated -> if (isCompactPhone) "⚡ Rôles ▾" else "⚡ Rôles Démo ▾"
+                                                role == UserRole.ADMIN -> if (isCompactPhone) "👑 Admin" else "👑 Admin ▾"
+                                                role == UserRole.AGENT -> if (isCompactPhone) "🏢 Agent" else "🏢 Agent ▾"
+                                                role == UserRole.OWNER -> if (isCompactPhone) "🏡 Bailleur" else "🏡 Propriétaire ▾"
+                                                else -> if (isCompactPhone) "👤 Profil" else "👤 Chercheur ▾"
+                                            },
+                                            fontSize = if (isCompactPhone) 10.sp else 11.sp,
+                                            fontWeight = FontWeight.Bold,
+                                            color = MaterialTheme.colorScheme.primary
+                                        )
+                                    }
                                 }
-                            }
 
-                            Spacer(modifier = Modifier.width(Spacing.xs))
+                                Spacer(modifier = Modifier.width(Spacing.xs))
+                            }
 
                             if (!isAuthenticated) {
                                 Surface(
@@ -986,7 +988,7 @@ fun LogementApp(viewModel: MainViewModel = viewModel()) {
             )
         }
 
-        if (showRoleSwitcherDialog) {
+        if (com.example.BuildConfig.DEBUG && showRoleSwitcherDialog) {
             com.example.ui.components.RoleSwitcherDialog(
                 currentRole = currentUser?.role,
                 onSelectRole = { email, pwd ->

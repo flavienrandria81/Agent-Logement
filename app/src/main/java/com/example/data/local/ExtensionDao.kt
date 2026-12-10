@@ -125,6 +125,9 @@ interface ExtensionDao {
         rejectionReason: String = ""
     )
 
+    @Query("UPDATE payment_transactions SET serverId = :serverId, syncStatus = :syncStatus, lastSyncedAt = :lastSyncedAt WHERE id = :id")
+    suspend fun updatePaymentTransactionSyncState(id: Long, serverId: Long?, syncStatus: String, lastSyncedAt: Long?)
+
     @Query("SELECT * FROM payment_receipts ORDER BY issuedAt DESC")
     fun getAllPaymentReceipts(): Flow<List<PaymentReceipt>>
 

@@ -377,9 +377,28 @@ interface InteractionDao {
     @Query("UPDATE messages SET serverId = :serverId, syncStatus = :syncStatus, lastSyncedAt = :lastSyncedAt WHERE id = :id")
     suspend fun updateMessageSyncState(id: Long, serverId: Long?, syncStatus: String, lastSyncedAt: Long?)
 
+    @Query("""
+        SELECT COUNT(*) FROM property_inquiries
+        WHERE userId = :userId
+          AND propertyId = :propertyId
+          AND inquiryType = :inquiryType
+          AND status IN ('PENDING', 'ACCEPTED')
+    """)
+    suspend fun countActiveInquiriesForProperty(
+        userId: Long,
+        propertyId: Long,
+        inquiryType: com.example.data.model.InquiryType
+    ): Int
+
+    @Query("UPDATE property_contracts SET serverId = :serverId, syncStatus = :syncStatus, lastSyncedAt = :lastSyncedAt WHERE id = :id")
+    suspend fun updateContractSyncState(id: Long, serverId: Long?, syncStatus: String, lastSyncedAt: Long?)
+
     @Query("SELECT * FROM conversations WHERE id = :id LIMIT 1")
     suspend fun getConversationByIdSync(id: Long): Conversation?
 
     @Query("SELECT * FROM conversations WHERE serverId = :serverId LIMIT 1")
     suspend fun getConversationByServerIdSync(serverId: Long): Conversation?
+
+    @Query("UPDATE conversations SET serverId = :serverId, syncStatus = :syncStatus, lastSyncedAt = :lastSyncedAt WHERE id = :id")
+    suspend fun updateConversationSyncState(id: Long, serverId: Long?, syncStatus: String, lastSyncedAt: Long?)
 }

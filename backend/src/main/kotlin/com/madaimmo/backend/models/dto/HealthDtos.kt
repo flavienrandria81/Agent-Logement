@@ -20,12 +20,20 @@ data class DatabaseStatusDto(
 )
 
 @Serializable
+data class MessagingChannelsStatusDto(
+    val smtpConfigured: Boolean = false,
+    val fcmConfigured: Boolean = false,
+    val smsConfigured: Boolean = false
+)
+
+@Serializable
 data class HealthResponse(
     val status: String,
     val service: String,
     val environment: String,
     val timestampMillis: Long,
-    val database: DatabaseStatusDto
+    val database: DatabaseStatusDto,
+    val messaging: MessagingChannelsStatusDto = MessagingChannelsStatusDto()
 )
 
 @Serializable

@@ -10,9 +10,11 @@ import com.madaimmo.backend.routes.registerFinanceRoutes
 import com.madaimmo.backend.routes.registerHealthRoutes
 import com.madaimmo.backend.routes.registerInteractionRoutes
 import com.madaimmo.backend.routes.registerLegalGeoAnalyticsRoutes
+import com.madaimmo.backend.routes.registerMediaRoutes
 import com.madaimmo.backend.routes.registerPropertyRoutes
 import com.madaimmo.backend.security.JwtService
 import com.madaimmo.backend.security.PrivateFileStorage
+import com.madaimmo.backend.security.SlidingWindowRateLimiter
 import com.madaimmo.backend.services.BackendServices
 import com.madaimmo.backend.services.ExposedAuthAndUserService
 import com.madaimmo.backend.services.ExposedFinanceService
@@ -58,12 +60,13 @@ fun Application.module(
     }
 
     val jwtService = JwtService(appConfig.jwt)
+    val fileStorage = PrivateFileStorage(
+        rootDirPath = appConfig.storage.uploadDir,
+        maxFileSizeBytes = appConfig.storage.maxFileSizeBytes
+    )
+    val rateLimiter = SlidingWindowRateLimiter()
     val services = servicesOverride ?: databaseFactory?.let { factory ->
         val db = factory.init()
-        val fileStorage = PrivateFileStorage(
-            rootDirPath = appConfig.storage.uploadDir,
-            maxFileSizeBytes = appConfig.storage.maxFileSizeBytes
-        )
         val authAndUserService = ExposedAuthAndUserService(
             db = db,
             jwtConfig = appConfig.jwt,
@@ -112,7 +115,12 @@ fun Application.module(
             healthChecker = effectiveHealthChecker
         )
         if (services != null) {
-            registerAuthAndUserRoutes(services.authAndUserService)
+            registerAuthAndUserRoutes(
+                service = services.authAndUserService,
+                rateLimiter = rateLimiter,
+                rateLimitConfig = appConfig.rateLimit
+            )
+            registerMediaRoutes(fileStorage, services.authAndUserService)
             registerPropertyRoutes(services.propertyService, services.authAndUserService)
             registerInteractionRoutes(services.interactionService, services.authAndUserService)
             registerFinanceRoutes(services.financeService, services.authAndUserService)

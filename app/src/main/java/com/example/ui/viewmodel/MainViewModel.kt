@@ -92,6 +92,7 @@ import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import java.io.File
 import java.io.IOException
 
@@ -1083,11 +1084,16 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 targetFile.writeBytes(bytes)
 
                 val photoUrl = "file://${targetFile.absolutePath}"
-                val updateResult = repository.updateUserPhoto(_currentUserId.value, photoUrl)
+                val updateResult = authRepository.uploadProfilePhotoBytes(
+                    userId = _currentUserId.value,
+                    fileName = targetFile.name,
+                    bytes = bytes,
+                    localFallbackUrl = photoUrl
+                )
                 updateResult.onSuccess {
                     _uiMessage.value = "Photo de profil enregistrée avec succès !"
                 }.onFailure {
-                    _photoUploadError.value = "Erreur lors de l'enregistrement de la photo en base."
+                    _photoUploadError.value = it.message ?: "Erreur lors de l'enregistrement de la photo en base."
                 }
             } catch (e: Exception) {
                 _photoUploadError.value = e.message ?: "Erreur lors de l'import de l'image."
@@ -1099,7 +1105,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
     fun removeProfilePhoto() {
         viewModelScope.launch {
-            val result = repository.updateUserPhoto(_currentUserId.value, "")
+            val result = authRepository.updateUserPhoto(_currentUserId.value, "")
             result.onSuccess {
                 _uiMessage.value = "Photo de profil supprimée."
             }
@@ -1157,7 +1163,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun importPropertyImages(context: Context, uris: List<Uri>, onImagesImported: (List<String>) -> Unit) {
-        viewModelScope.launch {
+        viewModelScope.launch(Dispatchers.IO) {
             _isUploadingPhoto.value = true
             _photoUploadError.value = null
             try {
@@ -1173,15 +1179,20 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                     if (bytes.size > 15 * 1024 * 1024) {
                         continue
                     }
-                    val targetFile = File(
-                        propertyImagesDir,
-                        "prop_${System.currentTimeMillis()}_${java.util.UUID.randomUUID().toString().take(8)}.jpg"
-                    )
-                    targetFile.writeBytes(bytes)
-                    savedPaths.add("file://${targetFile.absolutePath}")
+                    val fileName = "prop_${System.currentTimeMillis()}_${java.util.UUID.randomUUID().toString().take(8)}.jpg"
+                    val uploadedUrl = repository.uploadPropertyMediaBytes(fileName, bytes).getOrNull()
+                    if (!uploadedUrl.isNullOrBlank()) {
+                        savedPaths.add(uploadedUrl)
+                    } else {
+                        val targetFile = File(propertyImagesDir, fileName)
+                        targetFile.writeBytes(bytes)
+                        savedPaths.add("file://${targetFile.absolutePath}")
+                    }
                 }
                 if (savedPaths.isNotEmpty()) {
-                    onImagesImported(savedPaths)
+                    withContext(Dispatchers.Main) {
+                        onImagesImported(savedPaths)
+                    }
                 }
             } catch (e: Exception) {
                 _photoUploadError.value = "Erreur lors de l'import des images : ${e.message}"
@@ -1530,11 +1541,13 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 submitForValidation = submitForValidation,
                 ownerId = ownerId
             )
-            result.onSuccess {
+            result.onSuccess { propId ->
                 val user = currentUser.value
+                val isSynced = repository.isPropertySynced(propId)
                 val isDirectlyPublished = user?.role == UserRole.ADMIN || (user?.isApproved == true && submitForValidation)
                 _uiMessage.value = when {
                     !submitForValidation -> "Annonce enregistrée en tant que brouillon !"
+                    !isSynced -> "Annonce enregistrée localement (en attente de synchronisation serveur)."
                     isDirectlyPublished -> "Annonce publiée avec succès ! Elle est immédiatement visible en ligne."
                     else -> "Annonce créée et soumise pour validation par les administrateurs !"
                 }

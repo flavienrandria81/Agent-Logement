@@ -117,8 +117,7 @@ class AuthRepository(
             return@withContext Result.failure(IllegalStateException("Ce compte a été suspendu par un administrateur."))
         }
 
-        val inputHash = JwtManager.hashPassword(request.password)
-        val passwordMatches = user.passwordHash.isNotBlank() && user.passwordHash == inputHash
+        val passwordMatches = JwtManager.verifyPassword(request.password, user.passwordHash)
 
         if (!passwordMatches) {
             return@withContext Result.failure(IllegalArgumentException("Mot de passe incorrect."))
@@ -185,7 +184,7 @@ class AuthRepository(
             return@withContext Result.failure(IllegalArgumentException("Un compte existe déjà avec cette adresse email."))
         }
 
-        val passwordHash = JwtManager.hashPassword(request.password)
+        val passwordHash = JwtManager.hashPasswordSalted(request.password)
         val initialStatus = if (request.role == UserRole.USER) AccountStatus.ACTIVE else AccountStatus.PENDING_APPROVAL
         val newUser = User(
             id = 0,
@@ -250,12 +249,62 @@ class AuthRepository(
     }
 
     suspend fun updateUserPhoto(userId: Long, photoUrl: String): Result<User> = withContext(Dispatchers.IO) {
+        val token = dataStoreStorage.getAccessToken()
+        val current = userDao.getUserByIdSync(userId)
+        if (!token.isNullOrBlank() && current != null && !photoUrl.startsWith("file://")) {
+            val remoteUpdate = apiClient.updateMe(
+                ProfileUpdateRequestDto(
+                    firstName = current.firstName,
+                    lastName = current.lastName,
+                    phone = current.phone,
+                    bio = current.bio,
+                    photoUrl = photoUrl
+                )
+            )
+            if (remoteUpdate.isSuccess) {
+                val synced = upsertUserFromDto(remoteUpdate.getOrThrow())
+                if (_authenticatedUser.value?.id == synced.id) {
+                    _authenticatedUser.value = synced
+                }
+                return@withContext Result.success(synced)
+            }
+            val err = remoteUpdate.exceptionOrNull()
+            if (!MadaImmoApiClient.isConnectivityFailure(err)) {
+                return@withContext Result.failure(err ?: IllegalStateException("Échec de mise à jour de la photo."))
+            }
+        }
         userDao.updateUserPhoto(userId, photoUrl)
         val updated = userDao.getUserByIdSync(userId) ?: return@withContext Result.failure(IllegalStateException("Utilisateur introuvable."))
         if (_authenticatedUser.value?.id == userId) {
             _authenticatedUser.value = updated
         }
         Result.success(updated)
+    }
+
+    suspend fun uploadProfilePhotoBytes(
+        userId: Long,
+        fileName: String,
+        bytes: ByteArray,
+        localFallbackUrl: String
+    ): Result<User> = withContext(Dispatchers.IO) {
+        val token = dataStoreStorage.getAccessToken()
+        if (!token.isNullOrBlank()) {
+            val remote = apiClient.uploadMyPhoto(fileName, bytes)
+            if (remote.isSuccess) {
+                val dto = remote.getOrThrow()
+                val resolvedDto = dto.copy(photoUrl = apiClient.resolveMediaUrl(dto.photoUrl))
+                val synced = upsertUserFromDto(resolvedDto)
+                if (_authenticatedUser.value?.id == synced.id) {
+                    _authenticatedUser.value = synced
+                }
+                return@withContext Result.success(synced)
+            }
+            val err = remote.exceptionOrNull()
+            if (!MadaImmoApiClient.isConnectivityFailure(err)) {
+                return@withContext Result.failure(err ?: IllegalStateException("Erreur serveur lors du téléversement."))
+            }
+        }
+        updateUserPhoto(userId, localFallbackUrl)
     }
 
     suspend fun approveUser(adminId: Long, targetUserId: Long, token: String? = null): Result<Unit> = withContext(Dispatchers.IO) {
@@ -437,7 +486,7 @@ class AuthRepository(
             if (remote.isSuccess) {
                 val user = userDao.getUserByEmail(cleanEmail)
                 if (user != null) {
-                    userDao.updateUserPassword(user.id, JwtManager.hashPassword(newPassword))
+                    userDao.updateUserPassword(user.id, JwtManager.hashPasswordSalted(newPassword))
                 }
                 return@withContext Result.success(Unit)
             }
@@ -450,7 +499,7 @@ class AuthRepository(
         val user = userDao.getUserByEmail(cleanEmail)
             ?: return@withContext Result.failure(IllegalArgumentException("Utilisateur introuvable."))
 
-        val newHash = JwtManager.hashPassword(newPassword)
+        val newHash = JwtManager.hashPasswordSalted(newPassword)
         userDao.updateUserPassword(user.id, newHash)
         Result.success(Unit)
     }
@@ -463,7 +512,7 @@ class AuthRepository(
         val cleanEmail = dto.email.trim().lowercase()
         val existing = userDao.getUserByServerIdSync(dto.id) ?: userDao.getUserByEmail(cleanEmail)
         val cachedPasswordHash = when {
-            !rawPasswordForOfflineCache.isNullOrBlank() -> JwtManager.hashPassword(rawPasswordForOfflineCache)
+            !rawPasswordForOfflineCache.isNullOrBlank() -> JwtManager.hashPasswordSalted(rawPasswordForOfflineCache)
             else -> existing?.passwordHash.orEmpty()
         }
         val mapped = User(

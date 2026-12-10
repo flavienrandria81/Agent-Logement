@@ -715,6 +715,7 @@ class DashboardAnalyticsIntegrationTest {
             override suspend fun countPendingTransactionsForSchedule(scheduleId: Long): Int = 0
             override suspend fun insertPaymentTransaction(transaction: PaymentTransaction): Long = 1L
             override suspend fun updatePaymentTransactionDecision(transactionId: Long, status: PaymentTransactionStatus, actorUserId: Long, confirmedAt: Long, rejectionReason: String) {}
+            override suspend fun updatePaymentTransactionSyncState(id: Long, serverId: Long?, syncStatus: String, lastSyncedAt: Long?) {}
 
             override fun getAllPaymentReceipts(): Flow<List<PaymentReceipt>> = receiptsFlow
             override fun getPaymentReceiptsForUser(userId: Long): Flow<List<PaymentReceipt>> =

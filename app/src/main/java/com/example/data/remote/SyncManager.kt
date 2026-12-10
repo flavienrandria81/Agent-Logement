@@ -362,7 +362,7 @@ class SyncManager(
                 val imgEntities = dto.images.map { img ->
                     PropertyImage(
                         propertyId = mapped.id,
-                        imageUrl = img.imageUrl,
+                        imageUrl = apiClient.resolveMediaUrl(img.imageUrl),
                         isPrimary = img.isPrimary,
                         displayOrder = img.displayOrder
                     )

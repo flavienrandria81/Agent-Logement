@@ -27,12 +27,12 @@ services:
       postgres:
         condition: service_healthy
     environment:
-      MADAIMMO_ENV: ${MADAIMMO_ENV:-production}
+      MADAIMMO_ENV: ${MADAIMMO_ENV:-development}
       PORT: ${KTOR_PORT:-8080}
       DB_URL: jdbc:postgresql://postgres:5432/${POSTGRES_DB:-madaimmo}
       DB_USER: ${POSTGRES_USER:-madaimmo}
       DB_PASSWORD: ${POSTGRES_PASSWORD:-madaimmo_dev_password}
-      JWT_SECRET: ${JWT_SECRET:-change_me_min_32_chars_random_jwt_secret}
+      JWT_SECRET: ${JWT_SECRET:-}
       JWT_ISSUER: ${JWT_ISSUER:-madaimmo-backend}
       JWT_AUDIENCE: ${JWT_AUDIENCE:-madaimmo-clients}
       JWT_ACCESS_TTL_MINUTES: ${JWT_ACCESS_TTL_MINUTES:-60}

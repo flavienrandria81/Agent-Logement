@@ -34,13 +34,29 @@ data class StorageConfig(
     val maxFileSizeBytes: Long = 15L * 1024L * 1024L
 )
 
+data class RateLimitConfig(
+    val loginMaxPerMinute: Int = 15,
+    val registerMaxPerMinute: Int = 10,
+    val refreshMaxPerMinute: Int = 30,
+    val passwordResetMaxPerMinute: Int = 10,
+    val windowMillis: Long = 60_000L
+)
+
+data class ExternalMessagingConfig(
+    val smtpConfigured: Boolean = false,
+    val fcmConfigured: Boolean = false,
+    val smsConfigured: Boolean = false
+)
+
 data class AppConfig(
     val environment: String,
     val port: Int,
     val database: DatabaseConfig,
     val jwt: JwtConfig = JwtConfig(),
     val storage: StorageConfig = StorageConfig(),
-    val corsAllowedOrigins: List<String> = listOf("http://localhost:8080", "http://10.0.2.2:8080")
+    val corsAllowedOrigins: List<String> = listOf("http://localhost:8080", "http://10.0.2.2:8080"),
+    val rateLimit: RateLimitConfig = RateLimitConfig(),
+    val messaging: ExternalMessagingConfig = ExternalMessagingConfig()
 ) {
     companion object {
         private val logger = LoggerFactory.getLogger(AppConfig::class.java)
@@ -107,13 +123,21 @@ data class AppConfig(
                 .filter { it.isNotBlank() }
                 .ifEmpty { listOf("http://localhost:8080", "http://10.0.2.2:8080") }
 
+            val messagingConfig = ExternalMessagingConfig(
+                smtpConfigured = !System.getenv("SMTP_HOST").isNullOrBlank() &&
+                    !System.getenv("SMTP_FROM").isNullOrBlank(),
+                fcmConfigured = !System.getenv("FCM_CREDENTIALS_PATH").isNullOrBlank(),
+                smsConfigured = !System.getenv("SMS_API_KEY").isNullOrBlank()
+            )
+
             return AppConfig(
                 environment = environmentName,
                 port = port,
                 database = dbConfig,
                 jwt = jwtConfig,
                 storage = storageConfig,
-                corsAllowedOrigins = allowedOrigins
+                corsAllowedOrigins = allowedOrigins,
+                messaging = messagingConfig
             )
         }
     }

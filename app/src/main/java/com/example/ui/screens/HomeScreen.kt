@@ -796,236 +796,238 @@ fun HomeScreen(
             }
         }
 
-        item {
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(top = Spacing.md)
-            ) {
-                Row(
+        if (com.example.BuildConfig.DEBUG) {
+            item {
+                Column(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(horizontal = Spacing.lg, vertical = Spacing.xs),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
+                        .padding(top = Spacing.md)
                 ) {
-                    Text(
-                        text = "Espaces Métier & Portails",
-                        style = MaterialTheme.typography.titleMedium,
-                        fontWeight = FontWeight.Bold,
-                        color = MaterialTheme.colorScheme.onBackground
-                    )
-                    Text(
-                        text = "Accès rapide",
-                        style = MaterialTheme.typography.labelMedium,
-                        color = MaterialTheme.colorScheme.primary,
-                        fontWeight = FontWeight.SemiBold
-                    )
-                }
-
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .horizontalScroll(rememberScrollState())
-                        .padding(horizontal = Spacing.lg, vertical = Spacing.xs),
-                    horizontalArrangement = Arrangement.spacedBy(Spacing.sm)
-                ) {
-
-                    Card(
-                        shape = RoundedCornerShape(CornerRadius.lg),
-                        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-                        border = BorderStroke(BorderWidth.hairline, DesignColors.Primary.copy(alpha = 0.35f)),
-                        elevation = CardDefaults.cardElevation(defaultElevation = Elevation.none),
+                    Row(
                         modifier = Modifier
-                            .width(184.dp)
-                            .clickable {
-                                if (currentUser?.role != UserRole.ADMIN) {
-                                    viewModel.login("sophie.bernard@logement-admin.fr", "admin123")
-                                }
-                                viewModel.navigateToTab(AppTab.ADMIN)
-                            }
-                            .testTag("home_shortcut_admin_btn")
+                            .fillMaxWidth()
+                            .padding(horizontal = Spacing.lg, vertical = Spacing.xs),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
                     ) {
-                        Column(modifier = Modifier.padding(Spacing.md)) {
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.SpaceBetween,
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
-                                Surface(
-                                    shape = CircleShape,
-                                    color = DesignColors.Primary.copy(alpha = 0.12f),
-                                    modifier = Modifier.size(36.dp)
-                                ) {
-                                    Box(contentAlignment = Alignment.Center) {
-                                        Icon(
-                                            Icons.Default.Security,
-                                            contentDescription = null,
-                                            tint = DesignColors.Primary,
-                                            modifier = Modifier.size(IconSize.md)
-                                        )
-                                    }
-                                }
-                                Surface(
-                                    shape = RoundedCornerShape(CornerRadius.pill),
-                                    color = DesignColors.PrimaryContainer
-                                ) {
-                                    Text(
-                                        text = "SUPERVISION",
-                                        fontSize = 10.sp,
-                                        fontWeight = FontWeight.Bold,
-                                        color = DesignColors.Primary,
-                                        modifier = Modifier.padding(horizontal = 7.dp, vertical = 2.dp)
-                                    )
-                                }
-                            }
-                            Spacer(modifier = Modifier.height(Spacing.sm))
-                            Text(
-                                text = "Administrateur",
-                                style = MaterialTheme.typography.titleSmall,
-                                fontWeight = FontWeight.Bold,
-                                color = MaterialTheme.colorScheme.onSurface
-                            )
-                            Text(
-                                text = "Modération, CRUD & stats",
-                                style = MaterialTheme.typography.bodySmall,
-                                fontSize = 11.sp,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis
-                            )
-                        }
+                        Text(
+                            text = "Espaces Métier & Portails",
+                            style = MaterialTheme.typography.titleMedium,
+                            fontWeight = FontWeight.Bold,
+                            color = MaterialTheme.colorScheme.onBackground
+                        )
+                        Text(
+                            text = "Accès rapide",
+                            style = MaterialTheme.typography.labelMedium,
+                            color = MaterialTheme.colorScheme.primary,
+                            fontWeight = FontWeight.SemiBold
+                        )
                     }
 
-                    Card(
-                        shape = RoundedCornerShape(CornerRadius.lg),
-                        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-                        border = BorderStroke(BorderWidth.hairline, DesignColors.Accent.copy(alpha = 0.35f)),
-                        elevation = CardDefaults.cardElevation(defaultElevation = Elevation.none),
+                    Row(
                         modifier = Modifier
-                            .width(184.dp)
-                            .clickable {
-                                if (currentUser?.role != UserRole.OWNER) {
-                                    viewModel.login("claire.martin@proprietaire.fr", "password123")
-                                }
-                                viewModel.navigateToTab(AppTab.MY_PROPERTIES)
-                            }
-                            .testTag("home_shortcut_owner_btn")
+                            .fillMaxWidth()
+                            .horizontalScroll(rememberScrollState())
+                            .padding(horizontal = Spacing.lg, vertical = Spacing.xs),
+                        horizontalArrangement = Arrangement.spacedBy(Spacing.sm)
                     ) {
-                        Column(modifier = Modifier.padding(Spacing.md)) {
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.SpaceBetween,
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
-                                Surface(
-                                    shape = CircleShape,
-                                    color = DesignColors.Accent.copy(alpha = 0.12f),
-                                    modifier = Modifier.size(36.dp)
-                                ) {
-                                    Box(contentAlignment = Alignment.Center) {
-                                        Icon(
-                                            Icons.Default.HomeWork,
-                                            contentDescription = null,
-                                            tint = DesignColors.Accent,
-                                            modifier = Modifier.size(IconSize.md)
-                                        )
-                                    }
-                                }
-                                Surface(
-                                    shape = RoundedCornerShape(CornerRadius.pill),
-                                    color = DesignColors.AccentContainer
-                                ) {
-                                    Text(
-                                        text = "BAILLEUR",
-                                        fontSize = 10.sp,
-                                        fontWeight = FontWeight.Bold,
-                                        color = DesignColors.Accent,
-                                        modifier = Modifier.padding(horizontal = 7.dp, vertical = 2.dp)
-                                    )
-                                }
-                            }
-                            Spacer(modifier = Modifier.height(Spacing.sm))
-                            Text(
-                                text = "Propriétaire",
-                                style = MaterialTheme.typography.titleSmall,
-                                fontWeight = FontWeight.Bold,
-                                color = MaterialTheme.colorScheme.onSurface
-                            )
-                            Text(
-                                text = "Mes biens & locataires",
-                                style = MaterialTheme.typography.bodySmall,
-                                fontSize = 11.sp,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis
-                            )
-                        }
-                    }
 
-                    Card(
-                        shape = RoundedCornerShape(CornerRadius.lg),
-                        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-                        border = BorderStroke(BorderWidth.hairline, DesignColors.Secondary.copy(alpha = 0.35f)),
-                        elevation = CardDefaults.cardElevation(defaultElevation = Elevation.none),
-                        modifier = Modifier
-                            .width(184.dp)
-                            .clickable {
-                                if (currentUser?.role != UserRole.AGENT) {
-                                    viewModel.login("marc.lefebvre@agence-horizon.fr", "password123")
+                        Card(
+                            shape = RoundedCornerShape(CornerRadius.lg),
+                            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+                            border = BorderStroke(BorderWidth.hairline, DesignColors.Primary.copy(alpha = 0.35f)),
+                            elevation = CardDefaults.cardElevation(defaultElevation = Elevation.none),
+                            modifier = Modifier
+                                .width(184.dp)
+                                .clickable {
+                                    if (currentUser?.role != UserRole.ADMIN) {
+                                        viewModel.login("sophie.bernard@logement-admin.fr", "admin123")
+                                    }
+                                    viewModel.navigateToTab(AppTab.ADMIN)
                                 }
-                                viewModel.navigateToTab(AppTab.MY_PROPERTIES)
-                            }
-                            .testTag("home_shortcut_agent_btn")
-                    ) {
-                        Column(modifier = Modifier.padding(Spacing.md)) {
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.SpaceBetween,
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
-                                Surface(
-                                    shape = CircleShape,
-                                    color = DesignColors.Secondary.copy(alpha = 0.12f),
-                                    modifier = Modifier.size(36.dp)
+                                .testTag("home_shortcut_admin_btn")
+                        ) {
+                            Column(modifier = Modifier.padding(Spacing.md)) {
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                    verticalAlignment = Alignment.CenterVertically
                                 ) {
-                                    Box(contentAlignment = Alignment.Center) {
-                                        Icon(
-                                            Icons.Default.Apartment,
-                                            contentDescription = null,
-                                            tint = DesignColors.Secondary,
-                                            modifier = Modifier.size(IconSize.md)
+                                    Surface(
+                                        shape = CircleShape,
+                                        color = DesignColors.Primary.copy(alpha = 0.12f),
+                                        modifier = Modifier.size(36.dp)
+                                    ) {
+                                        Box(contentAlignment = Alignment.Center) {
+                                            Icon(
+                                                Icons.Default.Security,
+                                                contentDescription = null,
+                                                tint = DesignColors.Primary,
+                                                modifier = Modifier.size(IconSize.md)
+                                            )
+                                        }
+                                    }
+                                    Surface(
+                                        shape = RoundedCornerShape(CornerRadius.pill),
+                                        color = DesignColors.PrimaryContainer
+                                    ) {
+                                        Text(
+                                            text = "SUPERVISION",
+                                            fontSize = 10.sp,
+                                            fontWeight = FontWeight.Bold,
+                                            color = DesignColors.Primary,
+                                            modifier = Modifier.padding(horizontal = 7.dp, vertical = 2.dp)
                                         )
                                     }
                                 }
-                                Surface(
-                                    shape = RoundedCornerShape(CornerRadius.pill),
-                                    color = DesignColors.SecondaryContainer
-                                ) {
-                                    Text(
-                                        text = "AGENCE",
-                                        fontSize = 10.sp,
-                                        fontWeight = FontWeight.Bold,
-                                        color = DesignColors.Secondary,
-                                        modifier = Modifier.padding(horizontal = 7.dp, vertical = 2.dp)
-                                    )
-                                }
+                                Spacer(modifier = Modifier.height(Spacing.sm))
+                                Text(
+                                    text = "Administrateur",
+                                    style = MaterialTheme.typography.titleSmall,
+                                    fontWeight = FontWeight.Bold,
+                                    color = MaterialTheme.colorScheme.onSurface
+                                )
+                                Text(
+                                    text = "Modération, CRUD & stats",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    fontSize = 11.sp,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
                             }
-                            Spacer(modifier = Modifier.height(Spacing.sm))
-                            Text(
-                                text = "Agent Immobilier",
-                                style = MaterialTheme.typography.titleSmall,
-                                fontWeight = FontWeight.Bold,
-                                color = MaterialTheme.colorScheme.onSurface
-                            )
-                            Text(
-                                text = "Mandats & acquéreurs",
-                                style = MaterialTheme.typography.bodySmall,
-                                fontSize = 11.sp,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis
-                            )
+                        }
+
+                        Card(
+                            shape = RoundedCornerShape(CornerRadius.lg),
+                            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+                            border = BorderStroke(BorderWidth.hairline, DesignColors.Accent.copy(alpha = 0.35f)),
+                            elevation = CardDefaults.cardElevation(defaultElevation = Elevation.none),
+                            modifier = Modifier
+                                .width(184.dp)
+                                .clickable {
+                                    if (currentUser?.role != UserRole.OWNER) {
+                                        viewModel.login("claire.martin@proprietaire.fr", "password123")
+                                    }
+                                    viewModel.navigateToTab(AppTab.MY_PROPERTIES)
+                                }
+                                .testTag("home_shortcut_owner_btn")
+                        ) {
+                            Column(modifier = Modifier.padding(Spacing.md)) {
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Surface(
+                                        shape = CircleShape,
+                                        color = DesignColors.Accent.copy(alpha = 0.12f),
+                                        modifier = Modifier.size(36.dp)
+                                    ) {
+                                        Box(contentAlignment = Alignment.Center) {
+                                            Icon(
+                                                Icons.Default.HomeWork,
+                                                contentDescription = null,
+                                                tint = DesignColors.Accent,
+                                                modifier = Modifier.size(IconSize.md)
+                                            )
+                                        }
+                                    }
+                                    Surface(
+                                        shape = RoundedCornerShape(CornerRadius.pill),
+                                        color = DesignColors.AccentContainer
+                                    ) {
+                                        Text(
+                                            text = "BAILLEUR",
+                                            fontSize = 10.sp,
+                                            fontWeight = FontWeight.Bold,
+                                            color = DesignColors.Accent,
+                                            modifier = Modifier.padding(horizontal = 7.dp, vertical = 2.dp)
+                                        )
+                                    }
+                                }
+                                Spacer(modifier = Modifier.height(Spacing.sm))
+                                Text(
+                                    text = "Propriétaire",
+                                    style = MaterialTheme.typography.titleSmall,
+                                    fontWeight = FontWeight.Bold,
+                                    color = MaterialTheme.colorScheme.onSurface
+                                )
+                                Text(
+                                    text = "Mes biens & locataires",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    fontSize = 11.sp,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            }
+                        }
+
+                        Card(
+                            shape = RoundedCornerShape(CornerRadius.lg),
+                            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+                            border = BorderStroke(BorderWidth.hairline, DesignColors.Secondary.copy(alpha = 0.35f)),
+                            elevation = CardDefaults.cardElevation(defaultElevation = Elevation.none),
+                            modifier = Modifier
+                                .width(184.dp)
+                                .clickable {
+                                    if (currentUser?.role != UserRole.AGENT) {
+                                        viewModel.login("marc.lefebvre@agence-horizon.fr", "password123")
+                                    }
+                                    viewModel.navigateToTab(AppTab.MY_PROPERTIES)
+                                }
+                                .testTag("home_shortcut_agent_btn")
+                        ) {
+                            Column(modifier = Modifier.padding(Spacing.md)) {
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Surface(
+                                        shape = CircleShape,
+                                        color = DesignColors.Secondary.copy(alpha = 0.12f),
+                                        modifier = Modifier.size(36.dp)
+                                    ) {
+                                        Box(contentAlignment = Alignment.Center) {
+                                            Icon(
+                                                Icons.Default.Apartment,
+                                                contentDescription = null,
+                                                tint = DesignColors.Secondary,
+                                                modifier = Modifier.size(IconSize.md)
+                                            )
+                                        }
+                                    }
+                                    Surface(
+                                        shape = RoundedCornerShape(CornerRadius.pill),
+                                        color = DesignColors.SecondaryContainer
+                                    ) {
+                                        Text(
+                                            text = "AGENCE",
+                                            fontSize = 10.sp,
+                                            fontWeight = FontWeight.Bold,
+                                            color = DesignColors.Secondary,
+                                            modifier = Modifier.padding(horizontal = 7.dp, vertical = 2.dp)
+                                        )
+                                    }
+                                }
+                                Spacer(modifier = Modifier.height(Spacing.sm))
+                                Text(
+                                    text = "Agent Immobilier",
+                                    style = MaterialTheme.typography.titleSmall,
+                                    fontWeight = FontWeight.Bold,
+                                    color = MaterialTheme.colorScheme.onSurface
+                                )
+                                Text(
+                                    text = "Mandats & acquéreurs",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    fontSize = 11.sp,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            }
                         }
                     }
                 }

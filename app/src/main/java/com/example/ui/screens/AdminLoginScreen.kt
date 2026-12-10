@@ -459,43 +459,45 @@ fun AdminLoginScreen(
             }
         }
 
-        Spacer(modifier = Modifier.height(Spacing.lg))
+        if (com.example.BuildConfig.DEBUG) {
+            Spacer(modifier = Modifier.height(Spacing.lg))
 
-        Surface(
-            shape = RoundedCornerShape(CornerRadius.lg),
-            color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.35f),
-            border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.2f)),
-            modifier = Modifier.fillMaxWidth()
-        ) {
-            Column(modifier = Modifier.padding(Spacing.md)) {
-                Text(
-                    text = "Identifiants administrateur de démonstration :",
-                    fontSize = 12.sp,
-                    fontWeight = FontWeight.Bold,
-                    color = MaterialTheme.colorScheme.primary
-                )
-                Spacer(modifier = Modifier.height(Spacing.xxs))
-                Text(
-                    text = "E-mail : sophie.bernard@logement-admin.fr\nMot de passe : admin123",
-                    fontSize = 12.sp,
-                    color = MaterialTheme.colorScheme.onSurface
-                )
-                Spacer(modifier = Modifier.height(Spacing.xs))
-                TextButton(
-                    onClick = {
-                        email = "sophie.bernard@logement-admin.fr"
-                        password = "admin123"
-                        emailValidationError = null
-                        passwordValidationError = null
-                    },
-                    modifier = Modifier.testTag("admin_fill_demo_credentials_btn")
-                ) {
+            Surface(
+                shape = RoundedCornerShape(CornerRadius.lg),
+                color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.35f),
+                border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.2f)),
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Column(modifier = Modifier.padding(Spacing.md)) {
                     Text(
-                        text = "Remplir automatiquement",
+                        text = "Identifiants administrateur de démonstration :",
                         fontSize = 12.sp,
                         fontWeight = FontWeight.Bold,
                         color = MaterialTheme.colorScheme.primary
                     )
+                    Spacer(modifier = Modifier.height(Spacing.xxs))
+                    Text(
+                        text = "E-mail : sophie.bernard@logement-admin.fr\nMot de passe : admin123",
+                        fontSize = 12.sp,
+                        color = MaterialTheme.colorScheme.onSurface
+                    )
+                    Spacer(modifier = Modifier.height(Spacing.xs))
+                    TextButton(
+                        onClick = {
+                            email = "sophie.bernard@logement-admin.fr"
+                            password = "admin123"
+                            emailValidationError = null
+                            passwordValidationError = null
+                        },
+                        modifier = Modifier.testTag("admin_fill_demo_credentials_btn")
+                    ) {
+                        Text(
+                            text = "Remplir automatiquement",
+                            fontSize = 12.sp,
+                            fontWeight = FontWeight.Bold,
+                            color = MaterialTheme.colorScheme.primary
+                        )
+                    }
                 }
             }
         }
