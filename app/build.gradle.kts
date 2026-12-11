@@ -11,7 +11,12 @@ android {
   compileSdk = 36
 
   defaultConfig {
-    applicationId = "com.aistudio.logement.rhvpmk"
+    val configuredApplicationId = (project.findProperty("MADAIMMO_APPLICATION_ID") as? String)
+      ?.trim()
+      ?.ifBlank { null }
+      ?: System.getenv("MADAIMMO_APPLICATION_ID")?.trim()?.ifBlank { null }
+      ?: "com.aistudio.logement.rhvpmk"
+    applicationId = configuredApplicationId
     minSdk = 24
     targetSdk = 36
     versionCode = 1
@@ -80,8 +85,8 @@ secrets {
   defaultPropertiesFileName = ".env.example"
   ignoreList.addAll(
     listOf(
-      "MADAIMMO_ENV",
-      "KTOR_PORT",
+      "MADAIMMO_.*",
+      "KTOR_.*",
       "POSTGRES_.*",
       "DB_URL",
       "JWT_.*",

@@ -331,6 +331,9 @@ interface InteractionDao {
     @Query("SELECT * FROM property_inquiries WHERE serverId = :serverId LIMIT 1")
     suspend fun getInquiryByServerIdSync(serverId: Long): com.example.data.model.PropertyInquiry?
 
+    @Query("SELECT * FROM property_inquiries WHERE clientMutationUuid = :uuid LIMIT 1")
+    suspend fun getInquiryByMutationUuidSync(uuid: String): com.example.data.model.PropertyInquiry?
+
     @Query("SELECT * FROM property_inquiries WHERE syncStatus LIKE 'PENDING%' ORDER BY updatedAt ASC")
     suspend fun getPendingSyncInquiries(): List<com.example.data.model.PropertyInquiry>
 
@@ -340,11 +343,30 @@ interface InteractionDao {
     @Query("SELECT * FROM visit_requests WHERE serverId = :serverId LIMIT 1")
     suspend fun getVisitByServerIdSync(serverId: Long): VisitRequest?
 
+    @Query("SELECT * FROM visit_requests WHERE clientMutationUuid = :uuid LIMIT 1")
+    suspend fun getVisitByMutationUuidSync(uuid: String): VisitRequest?
+
     @Query("SELECT * FROM visit_requests WHERE syncStatus LIKE 'PENDING%' ORDER BY updatedAt ASC")
     suspend fun getPendingSyncVisits(): List<VisitRequest>
 
     @Query("UPDATE visit_requests SET serverId = :serverId, syncStatus = :syncStatus, lastSyncedAt = :lastSyncedAt WHERE id = :id")
     suspend fun updateVisitSyncState(id: Long, serverId: Long?, syncStatus: String, lastSyncedAt: Long?)
+
+    @Query("""
+        UPDATE visit_requests
+        SET serverId = :serverId,
+            rescheduledFromVisitId = COALESCE(:rescheduledFromVisitId, rescheduledFromVisitId),
+            syncStatus = :syncStatus,
+            lastSyncedAt = :lastSyncedAt
+        WHERE id = :id
+    """)
+    suspend fun updateVisitRescheduledSyncState(
+        id: Long,
+        serverId: Long?,
+        rescheduledFromVisitId: Long?,
+        syncStatus: String,
+        lastSyncedAt: Long?
+    )
 
     @Query("SELECT * FROM property_contracts WHERE serverId = :serverId LIMIT 1")
     suspend fun getContractByServerIdSync(serverId: Long): com.example.data.model.PropertyContract?
@@ -352,8 +374,14 @@ interface InteractionDao {
     @Query("SELECT * FROM property_contracts WHERE contractReference = :ref LIMIT 1")
     suspend fun getContractByReferenceSync(ref: String): com.example.data.model.PropertyContract?
 
+    @Query("SELECT * FROM property_contracts WHERE syncStatus LIKE 'PENDING%' ORDER BY createdAt ASC")
+    suspend fun getPendingSyncContracts(): List<com.example.data.model.PropertyContract>
+
     @Query("SELECT * FROM rent_schedules WHERE serverId = :serverId LIMIT 1")
     suspend fun getRentScheduleByServerIdSync(serverId: Long): com.example.data.model.RentSchedule?
+
+    @Query("SELECT * FROM rent_schedules WHERE contractId = :contractId AND installmentNumber = :installmentNumber LIMIT 1")
+    suspend fun getRentScheduleByContractAndInstallmentSync(contractId: Long, installmentNumber: Int): com.example.data.model.RentSchedule?
 
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun insertRentScheduleSync(schedule: com.example.data.model.RentSchedule): Long
@@ -403,6 +431,15 @@ interface InteractionDao {
 
     @Query("UPDATE property_contracts SET serverId = :serverId, syncStatus = :syncStatus, lastSyncedAt = :lastSyncedAt WHERE id = :id")
     suspend fun updateContractSyncState(id: Long, serverId: Long?, syncStatus: String, lastSyncedAt: Long?)
+
+    @Query("UPDATE property_contracts SET contractReference = :contractReference, serverId = :serverId, syncStatus = :syncStatus, lastSyncedAt = :lastSyncedAt WHERE id = :id")
+    suspend fun updateContractServerReferenceAndSyncState(
+        id: Long,
+        contractReference: String,
+        serverId: Long?,
+        syncStatus: String,
+        lastSyncedAt: Long?
+    )
 
     @Query("SELECT * FROM conversations WHERE id = :id LIMIT 1")
     suspend fun getConversationByIdSync(id: Long): Conversation?

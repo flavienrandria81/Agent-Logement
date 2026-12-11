@@ -693,6 +693,7 @@ class DashboardAnalyticsIntegrationTest {
             override suspend fun getRentScheduleById(scheduleId: Long): RentSchedule? = null
             override suspend fun insertRentSchedules(schedules: List<RentSchedule>): List<Long> = emptyList()
             override suspend fun updateRentScheduleStatus(scheduleId: Long, status: RentScheduleStatus, paidAt: Long?) {}
+            override suspend fun updateRentScheduleSyncState(id: Long, serverId: Long?, syncStatus: String, lastSyncedAt: Long?) {}
             override suspend fun waiveUnpaidSchedulesForContract(contractId: Long) {}
 
             override fun getAllPaymentTransactions(): Flow<List<PaymentTransaction>> = transactionsFlow
@@ -712,6 +713,8 @@ class DashboardAnalyticsIntegrationTest {
                 transactionsFlow.map { list -> list.filter { it.payerUserId == userId } }
             override fun getTransactionsForContract(contractId: Long): Flow<List<PaymentTransaction>> = transactionsFlow
             override suspend fun getPaymentTransactionById(transactionId: Long): PaymentTransaction? = null
+            override suspend fun getPaymentTransactionByMutationUuidSync(uuid: String): PaymentTransaction? = null
+            override suspend fun getPendingSyncPaymentTransactions(): List<PaymentTransaction> = emptyList()
             override suspend fun countPendingTransactionsForSchedule(scheduleId: Long): Int = 0
             override suspend fun insertPaymentTransaction(transaction: PaymentTransaction): Long = 1L
             override suspend fun updatePaymentTransactionDecision(transactionId: Long, status: PaymentTransactionStatus, actorUserId: Long, confirmedAt: Long, rejectionReason: String) {}

@@ -50,6 +50,7 @@ class SyncManager(
     private val userDao = database.userDao()
     private val propertyDao = database.propertyDao()
     private val interactionDao = database.interactionDao()
+    private val extensionDao = database.extensionDao()
 
     suspend fun syncAll(currentUser: User?): SyncReport = withContext(Dispatchers.IO) {
         val currentAccountKey = currentUser?.let { "${it.serverId ?: it.id}:${it.email.trim().lowercase()}" }
@@ -65,6 +66,8 @@ class SyncManager(
         pushed += pushPendingInquiries()
         pushed += pushPendingVisits()
         pushed += pushPendingMessages()
+        pushed += pushPendingContracts()
+        pushed += pushPendingPayments()
 
         if (currentUser?.role == UserRole.AGENT || currentUser?.role == UserRole.ADMIN) {
             apiClient.listOwners().onSuccess { owners ->
@@ -151,8 +154,8 @@ class SyncManager(
                 null
             }
 
-            val remoteResult = if (prop.serverId == null) {
-                apiClient.createProperty(
+            val remoteResult = when {
+                prop.serverId == null -> apiClient.createProperty(
                     CreatePropertyRequestDto(
                         ownerId = ownerServerId,
                         managedByAgentId = agentServerId,
@@ -184,8 +187,24 @@ class SyncManager(
                         clientMutationUuid = mutationUuid
                     )
                 )
-            } else {
-                apiClient.updateProperty(
+                prop.syncStatus == "PENDING_ARCHIVE" -> apiClient.archiveProperty(
+                    propertyServerId = prop.serverId,
+                    reason = prop.archivedReason.orEmpty()
+                )
+                prop.syncStatus == "PENDING_REACTIVATE" -> apiClient.reactivateProperty(
+                    propertyServerId = prop.serverId,
+                    request = ReactivatePropertyRequestDto(
+                        confirmEndOfRental = true,
+                        confirmAvailabilityChecked = true,
+                        verificationNote = "Synchronisation hors ligne"
+                    )
+                )
+                prop.syncStatus == "PENDING_MODERATE" -> apiClient.moderateProperty(
+                    propertyServerId = prop.serverId,
+                    status = prop.status.name,
+                    reason = prop.rejectionReason
+                )
+                else -> apiClient.updateProperty(
                     propertyServerId = prop.serverId,
                     request = UpdatePropertyRequestDto(
                         title = prop.title,
@@ -225,6 +244,16 @@ class SyncManager(
                     mutationUuid = mutationUuid
                 )
                 count++
+            }.onFailure { err ->
+                if (!MadaImmoApiClient.isConnectivityFailure(err)) {
+                    propertyDao.updatePropertySyncState(
+                        id = prop.id,
+                        serverId = prop.serverId,
+                        syncStatus = "SYNC_CONFLICT",
+                        lastSyncedAt = prop.lastSyncedAt,
+                        mutationUuid = mutationUuid
+                    )
+                }
             }
         }
         return count
@@ -236,25 +265,58 @@ class SyncManager(
             val localProp = propertyDao.getPropertyByIdSync(inq.propertyId) ?: continue
             val targetPropServerId = localProp.serverId ?: continue
             val mutationUuid = inq.clientMutationUuid ?: UUID.randomUUID().toString()
-            apiClient.createInquiry(
-                CreateInquiryRequestDto(
-                    propertyId = targetPropServerId,
-                    inquiryType = inq.inquiryType.name,
-                    applicantPhone = inq.applicantPhone,
-                    message = inq.message,
-                    proposedPrice = inq.proposedPrice,
-                    monthlyIncome = inq.monthlyIncome,
-                    guarantorAvailable = inq.guarantorAvailable,
-                    clientMutationUuid = mutationUuid
-                )
-            ).onSuccess { dto ->
-                interactionDao.updateInquirySyncState(
-                    id = inq.id,
-                    serverId = dto.id,
-                    syncStatus = "SYNCED",
-                    lastSyncedAt = System.currentTimeMillis()
-                )
-                count++
+            if (inq.serverId == null) {
+                apiClient.createInquiry(
+                    CreateInquiryRequestDto(
+                        propertyId = targetPropServerId,
+                        inquiryType = inq.inquiryType.name,
+                        applicantPhone = inq.applicantPhone,
+                        message = inq.message,
+                        proposedPrice = inq.proposedPrice,
+                        monthlyIncome = inq.monthlyIncome,
+                        guarantorAvailable = inq.guarantorAvailable,
+                        clientMutationUuid = mutationUuid
+                    )
+                ).onSuccess { dto ->
+                    var finalResult: Result<InquiryDto> = Result.success(dto)
+                    if (inq.status != InquiryStatus.PENDING) {
+                        finalResult = apiClient.updateInquiryStatus(dto.id, inq.status.name, inq.rejectionReason)
+                    }
+                    finalResult.onSuccess { updatedDto ->
+                        interactionDao.updateInquirySyncState(
+                            id = inq.id,
+                            serverId = updatedDto.id,
+                            syncStatus = "SYNCED",
+                            lastSyncedAt = System.currentTimeMillis()
+                        )
+                        count++
+                    }.onFailure { err ->
+                        val nextStatus = if (MadaImmoApiClient.isConnectivityFailure(err)) "PENDING_UPDATE" else "SYNC_CONFLICT"
+                        interactionDao.updateInquirySyncState(inq.id, dto.id, nextStatus, inq.lastSyncedAt)
+                    }
+                }.onFailure { err ->
+                    if (!MadaImmoApiClient.isConnectivityFailure(err)) {
+                        interactionDao.updateInquirySyncState(inq.id, inq.serverId, "SYNC_CONFLICT", inq.lastSyncedAt)
+                    }
+                }
+            } else {
+                apiClient.updateInquiryStatus(
+                    inquiryServerId = inq.serverId,
+                    status = inq.status.name,
+                    rejectionReason = inq.rejectionReason
+                ).onSuccess { dto ->
+                    interactionDao.updateInquirySyncState(
+                        id = inq.id,
+                        serverId = dto.id,
+                        syncStatus = "SYNCED",
+                        lastSyncedAt = System.currentTimeMillis()
+                    )
+                    count++
+                }.onFailure { err ->
+                    if (!MadaImmoApiClient.isConnectivityFailure(err)) {
+                        interactionDao.updateInquirySyncState(inq.id, inq.serverId, "SYNC_CONFLICT", inq.lastSyncedAt)
+                    }
+                }
             }
         }
         return count
@@ -266,22 +328,85 @@ class SyncManager(
             val localProp = propertyDao.getPropertyByIdSync(visit.propertyId) ?: continue
             val targetPropServerId = localProp.serverId ?: continue
             val mutationUuid = visit.clientMutationUuid ?: UUID.randomUUID().toString()
-            apiClient.createVisit(
-                CreateVisitRequestDto(
-                    propertyId = targetPropServerId,
+            if (visit.serverId == null) {
+                apiClient.createVisit(
+                    CreateVisitRequestDto(
+                        propertyId = targetPropServerId,
+                        requestedDate = visit.requestedDate,
+                        requestedTime = visit.requestedTime,
+                        message = visit.message,
+                        clientMutationUuid = mutationUuid
+                    )
+                ).onSuccess { dto ->
+                    var finalResult: Result<VisitDto> = Result.success(dto)
+                    if (visit.status != VisitStatus.PENDING) {
+                        finalResult = apiClient.updateVisitStatus(
+                            visitServerId = dto.id,
+                            status = visit.status.name,
+                            reason = if (visit.status == VisitStatus.REJECTED || visit.status == VisitStatus.CANCELLED) {
+                                visit.cancellationReason
+                            } else "",
+                            completedNotes = if (visit.status == VisitStatus.COMPLETED) visit.completedNotes else ""
+                        )
+                    }
+                    finalResult.onSuccess { updatedDto ->
+                        interactionDao.updateVisitSyncState(
+                            id = visit.id,
+                            serverId = updatedDto.id,
+                            syncStatus = "SYNCED",
+                            lastSyncedAt = System.currentTimeMillis()
+                        )
+                        count++
+                    }.onFailure { err ->
+                        val nextStatus = if (MadaImmoApiClient.isConnectivityFailure(err)) "PENDING_UPDATE" else "SYNC_CONFLICT"
+                        interactionDao.updateVisitSyncState(visit.id, dto.id, nextStatus, visit.lastSyncedAt)
+                    }
+                }.onFailure { err ->
+                    if (!MadaImmoApiClient.isConnectivityFailure(err)) {
+                        interactionDao.updateVisitSyncState(visit.id, visit.serverId, "SYNC_CONFLICT", visit.lastSyncedAt)
+                    }
+                }
+            } else if (visit.syncStatus == "PENDING_RESCHEDULE") {
+                apiClient.rescheduleVisit(
+                    visitServerId = visit.serverId,
                     requestedDate = visit.requestedDate,
                     requestedTime = visit.requestedTime,
-                    message = visit.message,
-                    clientMutationUuid = mutationUuid
-                )
-            ).onSuccess { dto ->
-                interactionDao.updateVisitSyncState(
-                    id = visit.id,
-                    serverId = dto.id,
-                    syncStatus = "SYNCED",
-                    lastSyncedAt = System.currentTimeMillis()
-                )
-                count++
+                    reason = visit.cancellationReason
+                ).onSuccess { dto ->
+                    interactionDao.updateVisitRescheduledSyncState(
+                        id = visit.id,
+                        serverId = dto.id,
+                        rescheduledFromVisitId = dto.rescheduledFromVisitId ?: visit.serverId,
+                        syncStatus = "SYNCED",
+                        lastSyncedAt = System.currentTimeMillis()
+                    )
+                    count++
+                }.onFailure { err ->
+                    if (!MadaImmoApiClient.isConnectivityFailure(err)) {
+                        interactionDao.updateVisitSyncState(visit.id, visit.serverId, "SYNC_CONFLICT", visit.lastSyncedAt)
+                    }
+                }
+            } else {
+                apiClient.updateVisitStatus(
+                    visitServerId = visit.serverId,
+                    status = visit.status.name,
+                    reason = if (visit.status == VisitStatus.REJECTED || visit.status == VisitStatus.CANCELLED) {
+                        visit.cancellationReason
+                    } else "",
+                    completedNotes = if (visit.status == VisitStatus.COMPLETED) visit.completedNotes else ""
+                ).onSuccess { dto ->
+                    interactionDao.updateVisitSyncState(
+                        id = visit.id,
+                        serverId = dto.id,
+                        syncStatus = "SYNCED",
+                        lastSyncedAt = System.currentTimeMillis()
+                    )
+                    count++
+                }.onFailure { err ->
+                    if (!MadaImmoApiClient.isConnectivityFailure(err)) {
+                        interactionDao.updateVisitSyncState(visit.id, visit.serverId, "SYNC_CONFLICT", visit.lastSyncedAt)
+                    }
+                }
             }
         }
         return count
@@ -307,6 +432,185 @@ class SyncManager(
                     lastSyncedAt = System.currentTimeMillis()
                 )
                 count++
+            }
+        }
+        return count
+    }
+
+    private suspend fun pushPendingContracts(): Int {
+        var count = 0
+        for (c in interactionDao.getPendingSyncContracts()) {
+            val prop = propertyDao.getPropertyByIdSync(c.propertyId) ?: continue
+            val propServerId = prop.serverId ?: continue
+            val now = System.currentTimeMillis()
+            if (c.serverId == null) {
+                val localSchedules = extensionDao.getRentSchedulesForContractSync(c.id)
+                val monthsCount = localSchedules.size.takeIf { it > 0 } ?: 6
+                apiClient.createContract(
+                    CreateContractRequestDto(
+                        propertyId = propServerId,
+                        clientName = c.clientName,
+                        clientEmail = c.clientEmail,
+                        clientPhone = c.clientPhone,
+                        contractType = c.contractType.name,
+                        amountMga = c.amount,
+                        depositAmountMga = c.depositAmount,
+                        startDate = c.startDate,
+                        endDate = c.endDate.ifBlank { null },
+                        specialTerms = c.specialTerms,
+                        activateImmediately = (c.status != ContractStatus.DRAFT),
+                        rentalMonthsCount = monthsCount
+                    )
+                ).onSuccess { dto ->
+                    if (localSchedules.isNotEmpty()) {
+                        apiClient.listRentSchedules().onSuccess { remoteSchedules ->
+                            val matchingRemote = remoteSchedules.filter { it.contractId == dto.id }
+                            for (localSched in localSchedules) {
+                                val remoteSched = matchingRemote.firstOrNull {
+                                    it.installmentNumber == localSched.installmentNumber
+                                }
+                                if (remoteSched != null) {
+                                    extensionDao.updateRentScheduleSyncState(
+                                        id = localSched.id,
+                                        serverId = remoteSched.id,
+                                        syncStatus = "SYNCED",
+                                        lastSyncedAt = now
+                                    )
+                                }
+                            }
+                        }
+                    }
+
+                    if (c.clientConfirmedAt != null) {
+                        apiClient.clientConfirmContract(dto.id)
+                    }
+                    if (c.status == ContractStatus.COMPLETED || c.status == ContractStatus.CANCELLED) {
+                        apiClient.updateContractStatus(dto.id, c.status.name, c.cancellationReason)
+                    }
+
+                    interactionDao.updateContractServerReferenceAndSyncState(
+                        id = c.id,
+                        contractReference = dto.contractReference,
+                        serverId = dto.id,
+                        syncStatus = "SYNCED",
+                        lastSyncedAt = now
+                    )
+                    count++
+                }.onFailure { err ->
+                    if (!MadaImmoApiClient.isConnectivityFailure(err)) {
+                        interactionDao.updateContractSyncState(c.id, c.serverId, "SYNC_CONFLICT", c.lastSyncedAt)
+                    }
+                }
+            } else {
+                val remoteResult = if (c.syncStatus == "PENDING_CLIENT_CONFIRM") {
+                    apiClient.clientConfirmContract(c.serverId)
+                } else {
+                    apiClient.updateContractStatus(c.serverId, c.status.name, c.cancellationReason)
+                }
+                remoteResult.onSuccess { dto ->
+                    interactionDao.updateContractSyncState(
+                        id = c.id,
+                        serverId = dto.id,
+                        syncStatus = "SYNCED",
+                        lastSyncedAt = now
+                    )
+                    count++
+                }.onFailure { err ->
+                    if (!MadaImmoApiClient.isConnectivityFailure(err)) {
+                        interactionDao.updateContractSyncState(c.id, c.serverId, "SYNC_CONFLICT", c.lastSyncedAt)
+                    }
+                }
+            }
+        }
+        return count
+    }
+
+    private suspend fun pushPendingPayments(): Int {
+        var count = 0
+        for (tx in extensionDao.getPendingSyncPaymentTransactions()) {
+            val contract = interactionDao.getContractById(tx.contractId) ?: continue
+            val contractServerId = contract.serverId ?: continue
+            val now = System.currentTimeMillis()
+            if (tx.serverId == null) {
+                var scheduleServerId: Long? = null
+                if (tx.scheduleId != null) {
+                    val localSched = extensionDao.getRentScheduleById(tx.scheduleId)
+                    scheduleServerId = localSched?.serverId
+                    if (localSched != null && scheduleServerId == null) {
+                        apiClient.listRentSchedules().onSuccess { remoteList ->
+                            val matched = remoteList.firstOrNull {
+                                it.contractId == contractServerId && it.installmentNumber == localSched.installmentNumber
+                            }
+                            if (matched != null) {
+                                scheduleServerId = matched.id
+                                extensionDao.updateRentScheduleSyncState(
+                                    id = localSched.id,
+                                    serverId = matched.id,
+                                    syncStatus = "SYNCED",
+                                    lastSyncedAt = now
+                                )
+                            }
+                        }
+                    }
+                    if (contract.contractType == TransactionType.RENT && scheduleServerId == null) {
+                        continue
+                    }
+                }
+
+                val mutationUuid = tx.clientMutationUuid ?: UUID.randomUUID().toString()
+                apiClient.submitPayment(
+                    SubmitPaymentRequestDto(
+                        contractId = contractServerId,
+                        scheduleId = scheduleServerId,
+                        amountMga = tx.amountMga,
+                        paymentMethod = tx.paymentMethod.name,
+                        referenceCode = tx.referenceCode,
+                        note = tx.note,
+                        clientMutationUuid = mutationUuid
+                    )
+                ).onSuccess { dto ->
+                    var finalResult: Result<Unit> = Result.success(Unit)
+                    if (tx.status == PaymentTransactionStatus.CONFIRMED) {
+                        finalResult = apiClient.confirmPayment(dto.id).map { }
+                    } else if (tx.status == PaymentTransactionStatus.REJECTED) {
+                        finalResult = apiClient.rejectPayment(dto.id, tx.rejectionReason).map { }
+                    }
+                    finalResult.onSuccess {
+                        extensionDao.updatePaymentTransactionSyncState(
+                            id = tx.id,
+                            serverId = dto.id,
+                            syncStatus = "SYNCED",
+                            lastSyncedAt = now
+                        )
+                        count++
+                    }.onFailure { err ->
+                        val nextStatus = if (MadaImmoApiClient.isConnectivityFailure(err)) "PENDING_DECISION" else "SYNC_CONFLICT"
+                        extensionDao.updatePaymentTransactionSyncState(tx.id, dto.id, nextStatus, tx.lastSyncedAt)
+                    }
+                }.onFailure { err ->
+                    if (!MadaImmoApiClient.isConnectivityFailure(err)) {
+                        extensionDao.updatePaymentTransactionSyncState(tx.id, tx.serverId, "SYNC_CONFLICT", tx.lastSyncedAt)
+                    }
+                }
+            } else if (tx.syncStatus == "PENDING_DECISION") {
+                val decisionResult = when (tx.status) {
+                    PaymentTransactionStatus.CONFIRMED -> apiClient.confirmPayment(tx.serverId).map { }
+                    PaymentTransactionStatus.REJECTED -> apiClient.rejectPayment(tx.serverId, tx.rejectionReason).map { }
+                    else -> Result.success(Unit)
+                }
+                decisionResult.onSuccess {
+                    extensionDao.updatePaymentTransactionSyncState(
+                        id = tx.id,
+                        serverId = tx.serverId,
+                        syncStatus = "SYNCED",
+                        lastSyncedAt = now
+                    )
+                    count++
+                }.onFailure { err ->
+                    if (!MadaImmoApiClient.isConnectivityFailure(err)) {
+                        extensionDao.updatePaymentTransactionSyncState(tx.id, tx.serverId, "SYNC_CONFLICT", tx.lastSyncedAt)
+                    }
+                }
             }
         }
         return count
@@ -427,6 +731,7 @@ class SyncManager(
                     ?: continue
                 val localApplicantId = ensureLocalUser(dto.userId, dto.applicantName, dto.applicantEmail, UserRole.USER, now)
                 val existing = interactionDao.getInquiryByServerIdSync(dto.id)
+                    ?: dto.clientMutationUuid?.let { interactionDao.getInquiryByMutationUuidSync(it) }
                 if (existing != null && existing.syncStatus.startsWith("PENDING")) continue
 
                 interactionDao.insertInquiry(
@@ -462,6 +767,7 @@ class SyncManager(
                     ?: continue
                 val localVisitorId = ensureLocalUser(dto.userId, null, null, UserRole.USER, now)
                 val existing = interactionDao.getVisitByServerIdSync(dto.id)
+                    ?: dto.clientMutationUuid?.let { interactionDao.getVisitByMutationUuidSync(it) }
                 if (existing != null && existing.syncStatus.startsWith("PENDING")) continue
 
                 interactionDao.insertVisitRequest(
@@ -497,6 +803,7 @@ class SyncManager(
                 val localAgentId = dto.agentId?.let { ensureLocalUser(it, null, null, UserRole.AGENT, now) }
                 val existing = interactionDao.getContractByServerIdSync(dto.id)
                     ?: interactionDao.getContractByReferenceSync(dto.contractReference)
+                if (existing != null && existing.syncStatus.startsWith("PENDING")) continue
 
                 interactionDao.insertContract(
                     PropertyContract(
@@ -532,6 +839,7 @@ class SyncManager(
             for (dto in pull.rentSchedules) {
                 val localContract = interactionDao.getContractByServerIdSync(dto.contractId) ?: continue
                 val existing = interactionDao.getRentScheduleByServerIdSync(dto.id)
+                    ?: interactionDao.getRentScheduleByContractAndInstallmentSync(localContract.id, dto.installmentNumber)
                 val dueMillis = parseDateMillis(dto.dueDate, dto.createdAtMillis)
                 interactionDao.insertRentScheduleSync(
                     RentSchedule(
@@ -568,6 +876,8 @@ class SyncManager(
                 val localPayerId = ensureLocalUser(dto.payerUserId, null, null, UserRole.USER, now)
                 val localBeneficiaryId = ensureLocalUser(dto.beneficiaryUserId, null, null, UserRole.OWNER, now)
                 val existing = interactionDao.getPaymentTransactionByServerIdSync(dto.id)
+                    ?: dto.clientMutationUuid?.let { extensionDao.getPaymentTransactionByMutationUuidSync(it) }
+                if (existing != null && existing.syncStatus.startsWith("PENDING")) continue
 
                 interactionDao.insertPaymentTransactionSync(
                     PaymentTransaction(

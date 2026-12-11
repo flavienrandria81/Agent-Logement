@@ -901,6 +901,7 @@ class RealEstateRepository(
         }
 
         val reasonToSave = if (newStatus == PropertyStatus.REJECTED) rejectionReason else null
+        var remoteSynced = false
         if (property.serverId != null && !safeAccessToken().isNullOrBlank()) {
             val remoteResult = when {
                 user.role == UserRole.ADMIN && (newStatus == PropertyStatus.PUBLISHED || newStatus == PropertyStatus.REJECTED) ->
@@ -909,14 +910,28 @@ class RealEstateRepository(
                     apiClient.archiveProperty(property.serverId, rejectionReason ?: "")
                 else -> null
             }
-            if (remoteResult != null && remoteResult.isFailure) {
-                val err = remoteResult.exceptionOrNull()
-                if (!com.example.data.remote.MadaImmoApiClient.isConnectivityFailure(err)) {
-                    return@withContext Result.failure(err ?: IllegalStateException("Erreur serveur lors du changement de statut."))
+            if (remoteResult != null) {
+                if (remoteResult.isSuccess) {
+                    remoteSynced = true
+                } else {
+                    val err = remoteResult.exceptionOrNull()
+                    if (!com.example.data.remote.MadaImmoApiClient.isConnectivityFailure(err)) {
+                        return@withContext Result.failure(err ?: IllegalStateException("Erreur serveur lors du changement de statut."))
+                    }
                 }
             }
         }
         propertyDao.updatePropertyStatus(propertyId, newStatus, reasonToSave)
+        if (property.serverId != null) {
+            val nowSync = System.currentTimeMillis()
+            when {
+                remoteSynced -> propertyDao.updatePropertySyncState(propertyId, property.serverId, "SYNCED", nowSync)
+                newStatus == PropertyStatus.ARCHIVED ->
+                    propertyDao.updatePropertySyncState(propertyId, property.serverId, "PENDING_ARCHIVE", property.lastSyncedAt)
+                user.role == UserRole.ADMIN && (newStatus == PropertyStatus.PUBLISHED || newStatus == PropertyStatus.REJECTED) ->
+                    propertyDao.updatePropertySyncState(propertyId, property.serverId, "PENDING_MODERATE", property.lastSyncedAt)
+            }
+        }
 
         if (user.role == UserRole.ADMIN) {
             val title = when (newStatus) {
@@ -993,11 +1008,37 @@ class RealEstateRepository(
         userId: Long,
         propertyId: Long,
         reason: String? = null
-    ): Result<Property> = propertyLifecycleRepository.archivePropertyManually(
-        actorUserId = userId,
-        propertyId = propertyId,
-        reason = reason
-    )
+    ): Result<Property> = withContext(Dispatchers.IO) {
+        val before = propertyDao.getPropertyByIdSync(propertyId)
+        val localResult = propertyLifecycleRepository.archivePropertyManually(
+            actorUserId = userId,
+            propertyId = propertyId,
+            reason = reason
+        )
+        val archived = localResult.getOrElse { return@withContext localResult }
+        val serverId = before?.serverId ?: archived.serverId
+        if (serverId != null) {
+            var remoteSynced = false
+            if (!safeAccessToken().isNullOrBlank()) {
+                val remote = apiClient.archiveProperty(serverId, archived.archivedReason ?: reason.orEmpty())
+                if (remote.isSuccess) {
+                    remoteSynced = true
+                } else {
+                    val err = remote.exceptionOrNull()
+                    if (!com.example.data.remote.MadaImmoApiClient.isConnectivityFailure(err)) {
+                        before?.let { propertyDao.updateProperty(it) }
+                        return@withContext Result.failure(err ?: IllegalStateException("Erreur serveur lors de l'archivage du bien."))
+                    }
+                }
+            }
+            val now = System.currentTimeMillis()
+            val syncState = if (remoteSynced) "SYNCED" else "PENDING_ARCHIVE"
+            val lastSync = if (remoteSynced) now else archived.lastSyncedAt
+            propertyDao.updatePropertySyncState(propertyId, serverId, syncState, lastSync)
+            return@withContext Result.success(archived.copy(syncStatus = syncState, lastSyncedAt = lastSync))
+        }
+        Result.success(archived)
+    }
 
     suspend fun reactivateProperty(
         userId: Long,
@@ -1005,13 +1046,46 @@ class RealEstateRepository(
         confirmEndOfRental: Boolean = false,
         confirmAvailabilityChecked: Boolean = false,
         verificationNote: String = ""
-    ): Result<Property> = propertyLifecycleRepository.reactivateProperty(
-        actorUserId = userId,
-        propertyId = propertyId,
-        confirmEndOfRental = confirmEndOfRental,
-        confirmAvailabilityChecked = confirmAvailabilityChecked,
-        verificationNote = verificationNote
-    )
+    ): Result<Property> = withContext(Dispatchers.IO) {
+        val before = propertyDao.getPropertyByIdSync(propertyId)
+        val localResult = propertyLifecycleRepository.reactivateProperty(
+            actorUserId = userId,
+            propertyId = propertyId,
+            confirmEndOfRental = confirmEndOfRental,
+            confirmAvailabilityChecked = confirmAvailabilityChecked,
+            verificationNote = verificationNote
+        )
+        val reactivated = localResult.getOrElse { return@withContext localResult }
+        val serverId = before?.serverId ?: reactivated.serverId
+        if (serverId != null) {
+            var remoteSynced = false
+            if (!safeAccessToken().isNullOrBlank()) {
+                val remote = apiClient.reactivateProperty(
+                    propertyServerId = serverId,
+                    request = com.example.data.remote.ReactivatePropertyRequestDto(
+                        confirmEndOfRental = confirmEndOfRental,
+                        confirmAvailabilityChecked = confirmAvailabilityChecked,
+                        verificationNote = verificationNote.trim()
+                    )
+                )
+                if (remote.isSuccess) {
+                    remoteSynced = true
+                } else {
+                    val err = remote.exceptionOrNull()
+                    if (!com.example.data.remote.MadaImmoApiClient.isConnectivityFailure(err)) {
+                        before?.let { propertyDao.updateProperty(it) }
+                        return@withContext Result.failure(err ?: IllegalStateException("Erreur serveur lors de la réactivation du bien."))
+                    }
+                }
+            }
+            val now = System.currentTimeMillis()
+            val syncState = if (remoteSynced) "SYNCED" else "PENDING_REACTIVATE"
+            val lastSync = if (remoteSynced) now else reactivated.lastSyncedAt
+            propertyDao.updatePropertySyncState(propertyId, serverId, syncState, lastSync)
+            return@withContext Result.success(reactivated.copy(syncStatus = syncState, lastSyncedAt = lastSync))
+        }
+        Result.success(reactivated)
+    }
 
     fun getArchivedPropertiesForActor(actorUser: User?): Flow<List<PropertyWithDetails>> =
         propertyLifecycleRepository.getArchivedPropertiesForActor(actorUser)
@@ -1350,7 +1424,7 @@ class RealEstateRepository(
         if (remoteSynced) {
             interactionDao.updateVisitSyncState(requestId, updatedServerId, "SYNCED", now)
         } else if (visit.serverId != null) {
-            interactionDao.updateVisitSyncState(requestId, visit.serverId, "PENDING_UPDATE", visit.lastSyncedAt)
+            interactionDao.updateVisitSyncState(requestId, visit.serverId, "PENDING_RESCHEDULE", visit.lastSyncedAt)
         }
         val recipientId = if (visit.userId == userId) (property.managedByAgentId ?: property.ownerId) else visit.userId
         interactionDao.insertNotification(
@@ -1545,15 +1619,29 @@ class RealEstateRepository(
             return@withContext Result.failure(Exception("Action non autorisée"))
         }
 
+        var remoteSynced = false
         if (inquiry.serverId != null && !safeAccessToken().isNullOrBlank()) {
             val remote = apiClient.updateInquiryStatus(inquiry.serverId, status.name, reason)
-            val err = remote.exceptionOrNull()
-            if (remote.isFailure && !com.example.data.remote.MadaImmoApiClient.isConnectivityFailure(err)) {
-                return@withContext Result.failure(err ?: IllegalStateException("Erreur serveur lors de la mise à jour de l'offre."))
+            if (remote.isSuccess) {
+                remoteSynced = true
+            } else {
+                val err = remote.exceptionOrNull()
+                if (!com.example.data.remote.MadaImmoApiClient.isConnectivityFailure(err)) {
+                    return@withContext Result.failure(err ?: IllegalStateException("Erreur serveur lors de la mise à jour de l'offre."))
+                }
             }
         }
 
-        interactionDao.updateInquiryStatus(inquiryId, status, userId, reason)
+        val nowInquiry = System.currentTimeMillis()
+        interactionDao.updateInquiryStatus(inquiryId, status, userId, reason, updatedAt = nowInquiry)
+        if (inquiry.serverId != null) {
+            interactionDao.updateInquirySyncState(
+                id = inquiryId,
+                serverId = inquiry.serverId,
+                syncStatus = if (remoteSynced) "SYNCED" else "PENDING_UPDATE",
+                lastSyncedAt = if (remoteSynced) nowInquiry else inquiry.lastSyncedAt
+            )
+        }
 
         // Une offre acceptée réserve le bien sans finaliser automatiquement la vente/location.
         // La finalisation réelle dépend du contrat actif et des paiements confirmés.
@@ -2126,6 +2214,14 @@ class RealEstateRepository(
         if (check.isFailure) {
             return@withContext Result.failure(check.exceptionOrNull() ?: ForbiddenException())
         }
+        val targetUser = userDao.getUserByIdSync(targetUserId)
+        if (targetUser?.serverId != null && !safeAccessToken().isNullOrBlank()) {
+            val remote = apiClient.approveUser(targetUser.serverId)
+            val err = remote.exceptionOrNull()
+            if (remote.isFailure && !com.example.data.remote.MadaImmoApiClient.isConnectivityFailure(err)) {
+                return@withContext Result.failure(err ?: IllegalStateException("Erreur serveur lors de l'approbation."))
+            }
+        }
         userDao.updateUserStatus(targetUserId, com.example.data.model.AccountStatus.ACTIVE)
         securityManager.recordSecurityLog(
             userId = adminId,
@@ -2150,6 +2246,14 @@ class RealEstateRepository(
         if (check.isFailure) {
             return@withContext Result.failure(check.exceptionOrNull() ?: ForbiddenException())
         }
+        val targetUser = userDao.getUserByIdSync(targetUserId)
+        if (targetUser?.serverId != null && !safeAccessToken().isNullOrBlank()) {
+            val remote = apiClient.rejectUser(targetUser.serverId)
+            val err = remote.exceptionOrNull()
+            if (remote.isFailure && !com.example.data.remote.MadaImmoApiClient.isConnectivityFailure(err)) {
+                return@withContext Result.failure(err ?: IllegalStateException("Erreur serveur lors du rejet."))
+            }
+        }
         userDao.updateUserStatus(targetUserId, com.example.data.model.AccountStatus.REJECTED)
         securityManager.recordSecurityLog(
             userId = adminId,
@@ -2173,8 +2277,8 @@ class RealEstateRepository(
     }
 
     suspend fun archiveProperty(userId: Long, propertyId: Long, reason: String? = null): Result<Unit> =
-        propertyLifecycleRepository.archivePropertyManually(
-            actorUserId = userId,
+        archivePropertyManually(
+            userId = userId,
             propertyId = propertyId,
             reason = reason
         ).map { }

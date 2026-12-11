@@ -10,9 +10,14 @@ import com.example.data.auth.LoginRequest
 import com.example.data.local.AppDatabase
 import com.example.data.local.DatabaseInitializer
 import com.example.data.model.AccountStatus
+import com.example.data.model.ContractStatus
+import com.example.data.model.InquiryStatus
 import com.example.data.model.InquiryType
+import com.example.data.model.PaymentMethod
+import com.example.data.model.PaymentTransactionStatus
 import com.example.data.model.Property
 import com.example.data.model.PropertyImage
+import com.example.data.model.PropertyInquiry
 import com.example.data.model.PropertyStatus
 import com.example.data.model.PropertyType
 import com.example.data.model.Report
@@ -26,23 +31,31 @@ import com.example.data.remote.ApiHttpException
 import com.example.data.remote.AuthResponseDto
 import com.example.data.remote.AuthTokensDto
 import com.example.data.remote.ContractDto
+import com.example.data.remote.CreateContractRequestDto
 import com.example.data.remote.CreatePropertyRequestDto
 import com.example.data.remote.EmailVerificationConfirmDto
 import com.example.data.remote.EmailVerificationRequestDto
 import com.example.data.remote.FcmTokenDeleteRequestDto
 import com.example.data.remote.FcmTokenRegisterRequestDto
 import com.example.data.remote.FcmTokenResponseDto
+import com.example.data.remote.InquiryDto
 import com.example.data.remote.MadaImmoApiClient
 import com.example.data.remote.MediaUploadResponseDto
 import com.example.data.remote.MessageResponseDto
+import com.example.data.remote.PaymentReceiptDto
+import com.example.data.remote.PaymentTransactionDto
 import com.example.data.remote.PropertyDto
 import com.example.data.remote.PropertyImageDto
+import com.example.data.remote.RentScheduleDto
 import com.example.data.remote.ReportDto
 import com.example.data.remote.ResolveReportRequestDto
+import com.example.data.remote.SubmitPaymentRequestDto
 import com.example.data.remote.SyncManager
 import com.example.data.remote.SyncPullResponseDto
+import com.example.data.remote.UpdateInquiryStatusRequestDto
 import com.example.data.remote.UserDto
 import com.example.data.remote.VisitDto
+import com.example.data.repository.FinanceAndContractRepository
 import com.example.data.repository.RealEstateRepository
 import com.example.notifications.FcmTokenManager
 import io.ktor.client.engine.mock.MockEngine
@@ -899,6 +912,484 @@ class ProductionReadinessClientTest {
         val switchLogin = authRepo.login(LoginRequest("owner.$unique@mada.mg", "Owner123!"))
         assertTrue(switchLogin.isSuccess)
         assertEquals(0L, tokenStorage.getLastSyncAtMillis())
+
+        tokenStorage.clearSession()
+    }
+
+    @Test
+    fun `SyncManager replays offline inquiry status update, visit reschedule, and property archive reactivate cleanly`(): Unit = runBlocking {
+        val db = AppDatabase.getDatabase(context)
+        val tokenStorage = DataStoreTokenStorage(context)
+        tokenStorage.clearSession()
+
+        val unique = System.nanoTime()
+        val ownerId = db.userDao().insertUser(
+            User(
+                firstName = "Hanja",
+                lastName = "Owner",
+                email = "hanja.offline.$unique@mada.mg",
+                passwordHash = JwtManager.hashPasswordSalted("Owner123!"),
+                role = UserRole.OWNER,
+                accountStatus = AccountStatus.ACTIVE,
+                emailVerified = true,
+                serverId = 2001L,
+                syncStatus = "SYNCED"
+            )
+        )
+        val buyerId = db.userDao().insertUser(
+            User(
+                firstName = "Faly",
+                lastName = "Client",
+                email = "faly.offline.$unique@mada.mg",
+                passwordHash = JwtManager.hashPasswordSalted("Client123!"),
+                role = UserRole.USER,
+                accountStatus = AccountStatus.ACTIVE,
+                emailVerified = true,
+                serverId = 2002L,
+                syncStatus = "SYNCED"
+            )
+        )
+
+        tokenStorage.saveTokens(
+            AuthTokens(accessToken = "offline_sync_access", refreshToken = "offline_sync_refresh", expiresIn = 3600L),
+            User(
+                id = ownerId,
+                serverId = 2001L,
+                firstName = "Hanja",
+                lastName = "Owner",
+                email = "hanja.offline.$unique@mada.mg",
+                role = UserRole.OWNER,
+                accountStatus = AccountStatus.ACTIVE
+            )
+        )
+
+        val propId = db.propertyDao().insertProperty(
+            Property(
+                ownerId = ownerId,
+                title = "Loft Ankorondrano",
+                description = "Bien de test offline",
+                price = 2_400_000.0,
+                propertyType = PropertyType.APARTMENT,
+                transactionType = TransactionType.RENT,
+                address = "Ankorondrano",
+                city = "Antananarivo",
+                district = "Ankorondrano",
+                latitude = -18.885,
+                longitude = 47.525,
+                area = 95.0,
+                bedrooms = 2,
+                bathrooms = 1,
+                rooms = 3,
+                status = PropertyStatus.PUBLISHED,
+                serverId = 3001L,
+                syncStatus = "SYNCED"
+            )
+        )
+
+        val inquiryId = db.interactionDao().insertInquiry(
+            PropertyInquiry(
+                userId = buyerId,
+                propertyId = propId,
+                inquiryType = InquiryType.RENTAL,
+                applicantName = "Faly Client",
+                applicantEmail = "faly.offline.$unique@mada.mg",
+                applicantPhone = "0341122334",
+                message = "Offre offline",
+                status = InquiryStatus.PENDING,
+                serverId = 4001L,
+                syncStatus = "SYNCED",
+                clientMutationUuid = "inq-mut-$unique"
+            )
+        )
+
+        val visitId = db.interactionDao().insertVisitRequest(
+            VisitRequest(
+                userId = buyerId,
+                propertyId = propId,
+                requestedDate = "2026-07-01",
+                requestedTime = "09:00",
+                status = VisitStatus.ACCEPTED,
+                serverId = 5001L,
+                syncStatus = "SYNCED",
+                clientMutationUuid = "vis-mut-$unique"
+            )
+        )
+
+        var networkOnline = false
+        val calledEndpoints = mutableListOf<String>()
+        val engine = MockEngine { request ->
+            if (!networkOnline) {
+                throw java.io.IOException("Offline mode")
+            }
+            val path = request.url.encodedPath
+            val bodyBytes = (request.body as? OutgoingContent.ByteArrayContent)?.bytes()?.toString(Charsets.UTF_8).orEmpty()
+            calledEndpoints += "${request.method.value} $path"
+            when {
+                path == "/api/v1/inquiries/4001/status" && request.method == HttpMethod.Patch -> {
+                    val req = json.decodeFromString<UpdateInquiryStatusRequestDto>(bodyBytes)
+                    respond(
+                        content = json.encodeToString(
+                            InquiryDto(
+                                id = 4001L,
+                                userId = 2002L,
+                                propertyId = 3001L,
+                                ownerId = 2001L,
+                                inquiryType = "RENTAL",
+                                applicantName = "Faly Client",
+                                applicantEmail = "faly.offline.$unique@mada.mg",
+                                status = req.status,
+                                processedByUserId = 2001L,
+                                createdAtMillis = 1000L,
+                                updatedAtMillis = 2000L
+                            )
+                        ),
+                        status = HttpStatusCode.OK,
+                        headers = headersOf(HttpHeaders.ContentType, ContentType.Application.Json.toString())
+                    )
+                }
+                path == "/api/v1/visits/5001/reschedule" && request.method == HttpMethod.Post -> respond(
+                    content = json.encodeToString(
+                        VisitDto(
+                            id = 5002L,
+                            userId = 2002L,
+                            propertyId = 3001L,
+                            ownerId = 2001L,
+                            requestedDate = "2026-07-10",
+                            requestedTime = "15:00",
+                            status = "PENDING",
+                            rescheduledFromVisitId = 5001L,
+                            createdAtMillis = 1000L,
+                            updatedAtMillis = 2000L
+                        )
+                    ),
+                    status = HttpStatusCode.OK,
+                    headers = headersOf(HttpHeaders.ContentType, ContentType.Application.Json.toString())
+                )
+                path == "/api/v1/properties/3001/archive" && request.method == HttpMethod.Post -> respond(
+                    content = json.encodeToString(
+                        PropertyDto(
+                            id = 3001L,
+                            ownerId = 2001L,
+                            title = "Loft Ankorondrano",
+                            description = "Bien de test offline",
+                            price = 2_400_000.0,
+                            propertyType = "APARTMENT",
+                            transactionType = "RENT",
+                            status = "ARCHIVED",
+                            archivedReason = "Pause travaux",
+                            createdAtMillis = 1000L,
+                            updatedAtMillis = 2500L
+                        )
+                    ),
+                    status = HttpStatusCode.OK,
+                    headers = headersOf(HttpHeaders.ContentType, ContentType.Application.Json.toString())
+                )
+                path == "/api/v1/sync/pull" -> respond(
+                    content = json.encodeToString(SyncPullResponseDto(serverTimestampMillis = 9000L)),
+                    status = HttpStatusCode.OK,
+                    headers = headersOf(HttpHeaders.ContentType, ContentType.Application.Json.toString())
+                )
+                else -> respond(
+                    content = """{"error":"NOT_FOUND","message":"Unexpected $path"}""",
+                    status = HttpStatusCode.NotFound,
+                    headers = headersOf(HttpHeaders.ContentType, ContentType.Application.Json.toString())
+                )
+            }
+        }
+
+        val apiClient = MadaImmoApiClient(tokenStorage = tokenStorage, baseUrl = "https://api.madaimmo.mg", engine = engine)
+        val repo = RealEstateRepository(context = context, apiClientOverride = apiClient)
+
+        // Perform mutations offline
+        assertTrue(repo.updateInquiryStatus(ownerId, inquiryId, InquiryStatus.ACCEPTED, null).isSuccess)
+        assertTrue(repo.rescheduleVisit(buyerId, visitId, "2026-07-10", "15:00").isSuccess)
+        assertTrue(repo.archivePropertyManually(ownerId, propId, "Pause travaux").isSuccess)
+
+        assertEquals("PENDING_UPDATE", db.interactionDao().getInquiryById(inquiryId)?.syncStatus)
+        assertEquals("PENDING_RESCHEDULE", db.interactionDao().getVisitById(visitId)?.syncStatus)
+        assertEquals("PENDING_ARCHIVE", db.propertyDao().getPropertyByIdSync(propId)?.syncStatus)
+
+        // Go online and run SyncManager
+        networkOnline = true
+        val syncManager = SyncManager(db, apiClient, tokenStorage)
+        val report = syncManager.syncAll(db.userDao().getUserByIdSync(ownerId))
+
+        assertTrue(report.pushedCount >= 3)
+        assertTrue(calledEndpoints.contains("PATCH /api/v1/inquiries/4001/status"))
+        assertTrue(calledEndpoints.contains("POST /api/v1/visits/5001/reschedule"))
+        assertTrue(calledEndpoints.contains("POST /api/v1/properties/3001/archive"))
+
+        val syncedInquiry = db.interactionDao().getInquiryById(inquiryId)
+        val syncedVisit = db.interactionDao().getVisitById(visitId)
+        val syncedProperty = db.propertyDao().getPropertyByIdSync(propId)
+        assertEquals("SYNCED", syncedInquiry?.syncStatus)
+        assertEquals(5002L, syncedVisit?.serverId)
+        assertEquals(5001L, syncedVisit?.rescheduledFromVisitId)
+        assertEquals("SYNCED", syncedVisit?.syncStatus)
+        assertEquals("SYNCED", syncedProperty?.syncStatus)
+
+        tokenStorage.clearSession()
+    }
+
+    @Test
+    fun `SyncManager replays offline contract, rent schedule reconciliation, and payment submission without duplicates`(): Unit = runBlocking {
+        val db = AppDatabase.getDatabase(context)
+        val tokenStorage = DataStoreTokenStorage(context)
+        tokenStorage.clearSession()
+
+        val unique = System.nanoTime()
+        val ownerId = db.userDao().insertUser(
+            User(
+                firstName = "Koto",
+                lastName = "Owner",
+                email = "koto.finance.$unique@mada.mg",
+                passwordHash = JwtManager.hashPasswordSalted("Owner123!"),
+                role = UserRole.OWNER,
+                accountStatus = AccountStatus.ACTIVE,
+                emailVerified = true,
+                serverId = 6001L,
+                syncStatus = "SYNCED"
+            )
+        )
+        val clientId = db.userDao().insertUser(
+            User(
+                firstName = "Bema",
+                lastName = "Tenant",
+                email = "bema.finance.$unique@mada.mg",
+                passwordHash = JwtManager.hashPasswordSalted("Tenant123!"),
+                role = UserRole.USER,
+                accountStatus = AccountStatus.ACTIVE,
+                emailVerified = true,
+                serverId = 6002L,
+                syncStatus = "SYNCED"
+            )
+        )
+        val propId = db.propertyDao().insertProperty(
+            Property(
+                ownerId = ownerId,
+                title = "Studio Isoraka",
+                description = "Pour contrat offline",
+                price = 900_000.0,
+                propertyType = PropertyType.STUDIO,
+                transactionType = TransactionType.RENT,
+                address = "Isoraka",
+                city = "Antananarivo",
+                district = "Isoraka",
+                latitude = -18.905,
+                longitude = 47.520,
+                area = 38.0,
+                bedrooms = 1,
+                bathrooms = 1,
+                rooms = 2,
+                status = PropertyStatus.PUBLISHED,
+                serverId = 7001L,
+                syncStatus = "SYNCED"
+            )
+        )
+
+        tokenStorage.saveTokens(
+            AuthTokens(accessToken = "finance_access", refreshToken = "finance_refresh", expiresIn = 3600L),
+            User(
+                id = ownerId,
+                serverId = 6001L,
+                firstName = "Koto",
+                lastName = "Owner",
+                email = "koto.finance.$unique@mada.mg",
+                role = UserRole.OWNER,
+                accountStatus = AccountStatus.ACTIVE
+            )
+        )
+
+        var networkOnline = false
+        var submittedPaymentScheduleServerId: Long? = null
+        var confirmedPaymentServerId: Long? = null
+        val remoteScheduleDto = RentScheduleDto(
+            id = 8801L,
+            contractId = 8501L,
+            propertyId = 7001L,
+            payerUserId = 6002L,
+            payerEmail = "bema.finance.$unique@mada.mg",
+            ownerId = 6001L,
+            installmentNumber = 1,
+            periodLabel = "Loyer Mois 1",
+            dueDate = "2026-08-05",
+            amountMga = 900_000.0,
+            status = "DUE",
+            createdAtMillis = 1000L
+        )
+
+        val engine = MockEngine { request ->
+            if (!networkOnline) {
+                throw java.io.IOException("Network unavailable")
+            }
+            val path = request.url.encodedPath
+            val bodyBytes = (request.body as? OutgoingContent.ByteArrayContent)?.bytes()?.toString(Charsets.UTF_8).orEmpty()
+            when {
+                path == "/api/v1/contracts" && request.method == HttpMethod.Post -> {
+                    val req = json.decodeFromString<CreateContractRequestDto>(bodyBytes)
+                    respond(
+                        content = json.encodeToString(
+                            ContractDto(
+                                id = 8501L,
+                                contractReference = "CTR-SRV-8501",
+                                propertyId = req.propertyId,
+                                ownerId = 6001L,
+                                clientUserId = 6002L,
+                                clientName = req.clientName,
+                                clientEmail = req.clientEmail,
+                                contractType = req.contractType,
+                                amountMga = req.amountMga,
+                                depositAmountMga = req.depositAmountMga,
+                                startDate = req.startDate,
+                                status = "ACTIVE",
+                                createdAtMillis = 1000L,
+                                updatedAtMillis = 1500L
+                            )
+                        ),
+                        status = HttpStatusCode.Created,
+                        headers = headersOf(HttpHeaders.ContentType, ContentType.Application.Json.toString())
+                    )
+                }
+                path == "/api/v1/rent-schedules" && request.method == HttpMethod.Get -> respond(
+                    content = json.encodeToString(listOf(remoteScheduleDto)),
+                    status = HttpStatusCode.OK,
+                    headers = headersOf(HttpHeaders.ContentType, ContentType.Application.Json.toString())
+                )
+                path == "/api/v1/payments" && request.method == HttpMethod.Post -> {
+                    val req = json.decodeFromString<SubmitPaymentRequestDto>(bodyBytes)
+                    submittedPaymentScheduleServerId = req.scheduleId
+                    respond(
+                        content = json.encodeToString(
+                            PaymentTransactionDto(
+                                id = 9101L,
+                                scheduleId = req.scheduleId,
+                                contractId = req.contractId,
+                                propertyId = 7001L,
+                                payerUserId = 6002L,
+                                beneficiaryUserId = 6001L,
+                                amountMga = req.amountMga,
+                                paymentMethod = req.paymentMethod,
+                                referenceCode = req.referenceCode,
+                                status = "PENDING_CONFIRMATION",
+                                submittedAtMillis = 2000L,
+                                clientMutationUuid = req.clientMutationUuid
+                            )
+                        ),
+                        status = HttpStatusCode.Created,
+                        headers = headersOf(HttpHeaders.ContentType, ContentType.Application.Json.toString())
+                    )
+                }
+                path == "/api/v1/payments/9101/confirm" && request.method == HttpMethod.Post -> {
+                    confirmedPaymentServerId = 9101L
+                    respond(
+                        content = json.encodeToString(
+                            PaymentReceiptDto(
+                                id = 9201L,
+                                receiptNumber = "QUITT-SRV-9201",
+                                transactionId = 9101L,
+                                scheduleId = 8801L,
+                                contractId = 8501L,
+                                propertyId = 7001L,
+                                payerUserId = 6002L,
+                                payerName = "Bema Tenant",
+                                beneficiaryName = "Koto Owner",
+                                propertyTitle = "Studio Isoraka",
+                                periodLabel = "Loyer Mois 1",
+                                amountMga = 900_000.0,
+                                paymentMethod = "MVOLA",
+                                referenceCode = "MVL-998877",
+                                issuedAtMillis = 3000L
+                            )
+                        ),
+                        status = HttpStatusCode.OK,
+                        headers = headersOf(HttpHeaders.ContentType, ContentType.Application.Json.toString())
+                    )
+                }
+                path == "/api/v1/sync/pull" -> respond(
+                    content = json.encodeToString(
+                        SyncPullResponseDto(
+                            serverTimestampMillis = 9999L,
+                            rentSchedules = listOf(remoteScheduleDto)
+                        )
+                    ),
+                    status = HttpStatusCode.OK,
+                    headers = headersOf(HttpHeaders.ContentType, ContentType.Application.Json.toString())
+                )
+                else -> respond(
+                    content = """{"error":"NOT_FOUND","message":"Unexpected $path"}""",
+                    status = HttpStatusCode.NotFound,
+                    headers = headersOf(HttpHeaders.ContentType, ContentType.Application.Json.toString())
+                )
+            }
+        }
+
+        val apiClient = MadaImmoApiClient(tokenStorage = tokenStorage, baseUrl = "https://api.madaimmo.mg", engine = engine)
+        val financeRepo = FinanceAndContractRepository(
+            database = db,
+            apiClientProvider = { apiClient },
+            tokenProvider = { tokenStorage.getAccessToken() }
+        )
+
+        // 1. Offline contract creation
+        val contract = financeRepo.createContractWithSchedule(
+            actorUserId = ownerId,
+            propertyId = propId,
+            clientName = "Bema Tenant",
+            clientEmail = "bema.finance.$unique@mada.mg",
+            clientPhone = "0345566778",
+            contractType = TransactionType.RENT,
+            amountMga = 900_000.0,
+            depositAmountMga = 900_000.0,
+            startDate = "05/08/2026",
+            endDate = "",
+            specialTerms = "Paiement mensuel",
+            activateImmediately = true,
+            rentalMonthsCount = 2
+        ).getOrThrow()
+        assertEquals("PENDING_CREATE", contract.syncStatus)
+
+        val localSchedulesBefore = db.extensionDao().getRentSchedulesForContractSync(contract.id)
+        assertEquals(2, localSchedulesBefore.size)
+        val firstSchedule = localSchedulesBefore.first()
+
+        // 2. Offline payment declaration + owner offline confirmation
+        val tx = financeRepo.submitPaymentDeclaration(
+            payerUserId = clientId,
+            scheduleId = firstSchedule.id,
+            amountMga = 900_000.0,
+            paymentMethod = PaymentMethod.MVOLA,
+            referenceCode = "MVL-998877"
+        ).getOrThrow()
+        assertEquals("PENDING_CREATE", tx.syncStatus)
+
+        financeRepo.confirmOrRejectPayment(
+            actorUserId = ownerId,
+            transactionId = tx.id,
+            confirm = true
+        ).getOrThrow()
+
+        // 3. Online SyncManager replays contract, reconciles schedule serverId, submits payment, confirms it, and pulls without duplicating schedule #1
+        networkOnline = true
+        val syncManager = SyncManager(db, apiClient, tokenStorage)
+        val report = syncManager.syncAll(db.userDao().getUserByIdSync(ownerId))
+
+        assertTrue(report.pushedCount >= 2)
+        assertEquals(8801L, submittedPaymentScheduleServerId)
+        assertEquals(9101L, confirmedPaymentServerId)
+
+        val syncedContract = db.interactionDao().getContractById(contract.id)
+        assertEquals(8501L, syncedContract?.serverId)
+        assertEquals("CTR-SRV-8501", syncedContract?.contractReference)
+        assertEquals("SYNCED", syncedContract?.syncStatus)
+
+        val syncedTx = db.extensionDao().getPaymentTransactionById(tx.id)
+        assertEquals(9101L, syncedTx?.serverId)
+        assertEquals(PaymentTransactionStatus.CONFIRMED, syncedTx?.status)
+        assertEquals("SYNCED", syncedTx?.syncStatus)
+
+        val localSchedulesAfter = db.extensionDao().getRentSchedulesForContractSync(contract.id)
+        assertEquals(2, localSchedulesAfter.size)
+        assertEquals(8801L, localSchedulesAfter.first { it.installmentNumber == 1 }.serverId)
 
         tokenStorage.clearSession()
     }

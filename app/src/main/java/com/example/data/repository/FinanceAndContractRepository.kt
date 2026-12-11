@@ -376,9 +376,12 @@ class FinanceAndContractRepository(
         val config = ensureDefaultCommissionConfig()
 
         val clientForRemote = activeApiClient()
+        var remoteSynced = false
         if (clientForRemote != null && contract.serverId != null) {
             val remote = clientForRemote.updateContractStatus(contract.serverId, newStatus.name, reason.trim())
-            if (remote.isFailure) {
+            if (remote.isSuccess) {
+                remoteSynced = true
+            } else {
                 val err = remote.exceptionOrNull()
                 if (!MadaImmoApiClient.isConnectivityFailure(err)) {
                     return@withContext Result.failure(err ?: IllegalStateException("Erreur serveur lors de la mise à jour du contrat."))
@@ -394,6 +397,14 @@ class FinanceAndContractRepository(
                 completedAt = completedAt,
                 reason = if (newStatus == ContractStatus.CANCELLED) reason.trim() else contract.cancellationReason
             )
+            if (contract.serverId != null) {
+                interactionDao.updateContractSyncState(
+                    id = contractId,
+                    serverId = contract.serverId,
+                    syncStatus = if (remoteSynced) "SYNCED" else "PENDING_STATUS_UPDATE",
+                    lastSyncedAt = if (remoteSynced) now else contract.lastSyncedAt
+                )
+            }
 
             extensionDao.insertContractEvent(
                 ContractEvent(
@@ -490,8 +501,13 @@ class FinanceAndContractRepository(
 
         inTx {
             interactionDao.markContractConfirmedByClient(contractId, actor.id, now)
-            if (remoteConfirmed) {
-                interactionDao.updateContractSyncState(contractId, contract.serverId, "SYNCED", now)
+            if (contract.serverId != null) {
+                interactionDao.updateContractSyncState(
+                    id = contractId,
+                    serverId = contract.serverId,
+                    syncStatus = if (remoteConfirmed) "SYNCED" else "PENDING_CLIENT_CONFIRM",
+                    lastSyncedAt = if (remoteConfirmed) now else contract.lastSyncedAt
+                )
             }
             extensionDao.insertContractEvent(
                 ContractEvent(
@@ -912,8 +928,13 @@ class FinanceAndContractRepository(
                     confirmedAt = now,
                     rejectionReason = ""
                 )
-                if (remoteConfirmed) {
-                    extensionDao.updatePaymentTransactionSyncState(tx.id, tx.serverId, "SYNCED", now)
+                if (tx.serverId != null) {
+                    extensionDao.updatePaymentTransactionSyncState(
+                        id = tx.id,
+                        serverId = tx.serverId,
+                        syncStatus = if (remoteConfirmed) "SYNCED" else "PENDING_DECISION",
+                        lastSyncedAt = if (remoteConfirmed) now else tx.lastSyncedAt
+                    )
                 }
                 schedule?.let { sched ->
                     extensionDao.updateRentScheduleStatus(
@@ -1006,6 +1027,14 @@ class FinanceAndContractRepository(
                     confirmedAt = now,
                     rejectionReason = cleanReject
                 )
+                if (tx.serverId != null) {
+                    extensionDao.updatePaymentTransactionSyncState(
+                        id = tx.id,
+                        serverId = tx.serverId,
+                        syncStatus = if (remoteConfirmed) "SYNCED" else "PENDING_DECISION",
+                        lastSyncedAt = if (remoteConfirmed) now else tx.lastSyncedAt
+                    )
+                }
                 schedule?.let { sched ->
                     val restoredStatus = if (sched.dueDateMillis < now) RentScheduleStatus.LATE else RentScheduleStatus.DUE
                     extensionDao.updateRentScheduleStatus(

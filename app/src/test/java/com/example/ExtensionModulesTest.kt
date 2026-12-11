@@ -830,6 +830,11 @@ class ExtensionModulesTest {
                     if (it.id == scheduleId) it.copy(status = status, paidAt = paidAt) else it
                 }
             }
+            override suspend fun updateRentScheduleSyncState(id: Long, serverId: Long?, syncStatus: String, lastSyncedAt: Long?) {
+                schedulesFlow.value = schedulesFlow.value.map {
+                    if (it.id == id) it.copy(serverId = serverId, syncStatus = syncStatus, lastSyncedAt = lastSyncedAt) else it
+                }
+            }
             override suspend fun waiveUnpaidSchedulesForContract(contractId: Long) {
                 schedulesFlow.value = schedulesFlow.value.map {
                     if (it.contractId == contractId && it.status in listOf(RentScheduleStatus.UPCOMING, RentScheduleStatus.DUE, RentScheduleStatus.LATE)) {
@@ -857,6 +862,10 @@ class ExtensionModulesTest {
                 transactionsFlow.map { list -> list.filter { it.contractId == contractId } }
             override suspend fun getPaymentTransactionById(transactionId: Long): PaymentTransaction? =
                 transactionsFlow.value.firstOrNull { it.id == transactionId }
+            override suspend fun getPaymentTransactionByMutationUuidSync(uuid: String): PaymentTransaction? =
+                transactionsFlow.value.firstOrNull { it.clientMutationUuid == uuid }
+            override suspend fun getPendingSyncPaymentTransactions(): List<PaymentTransaction> =
+                transactionsFlow.value.filter { it.syncStatus.startsWith("PENDING") }
             override suspend fun countPendingTransactionsForSchedule(scheduleId: Long): Int =
                 transactionsFlow.value.count { it.scheduleId == scheduleId && it.status == PaymentTransactionStatus.PENDING_CONFIRMATION }
             override suspend fun insertPaymentTransaction(transaction: PaymentTransaction): Long {

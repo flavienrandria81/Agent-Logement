@@ -412,6 +412,13 @@ class MadaImmoApiClient(
             }
         }
 
+    suspend fun listRentSchedules(): Result<List<RentScheduleDto>> =
+        safeCall(requiresAuth = true) { token ->
+            client.get(url("/api/v1/rent-schedules")) {
+                if (!token.isNullOrBlank()) header(HttpHeaders.Authorization, "Bearer $token")
+            }
+        }
+
     suspend fun submitPayment(request: SubmitPaymentRequestDto): Result<PaymentTransactionDto> =
         safeCall(requiresAuth = true) { token ->
             client.post(url("/api/v1/payments")) {

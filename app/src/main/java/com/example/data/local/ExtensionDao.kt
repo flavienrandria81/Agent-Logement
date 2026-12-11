@@ -67,6 +67,9 @@ interface ExtensionDao {
     @Query("UPDATE rent_schedules SET status = :status, paidAt = :paidAt WHERE id = :scheduleId")
     suspend fun updateRentScheduleStatus(scheduleId: Long, status: RentScheduleStatus, paidAt: Long? = null)
 
+    @Query("UPDATE rent_schedules SET serverId = :serverId, syncStatus = :syncStatus, lastSyncedAt = :lastSyncedAt WHERE id = :id")
+    suspend fun updateRentScheduleSyncState(id: Long, serverId: Long?, syncStatus: String, lastSyncedAt: Long?)
+
     @Query("UPDATE rent_schedules SET status = 'WAIVED' WHERE contractId = :contractId AND status IN ('UPCOMING', 'DUE', 'LATE')")
     suspend fun waiveUnpaidSchedulesForContract(contractId: Long)
 
@@ -99,6 +102,12 @@ interface ExtensionDao {
 
     @Query("SELECT * FROM payment_transactions WHERE id = :transactionId LIMIT 1")
     suspend fun getPaymentTransactionById(transactionId: Long): PaymentTransaction?
+
+    @Query("SELECT * FROM payment_transactions WHERE clientMutationUuid = :uuid LIMIT 1")
+    suspend fun getPaymentTransactionByMutationUuidSync(uuid: String): PaymentTransaction?
+
+    @Query("SELECT * FROM payment_transactions WHERE syncStatus LIKE 'PENDING%' ORDER BY submittedAt ASC")
+    suspend fun getPendingSyncPaymentTransactions(): List<PaymentTransaction>
 
     @Query("""
         SELECT COUNT(*) FROM payment_transactions
