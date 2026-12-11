@@ -100,8 +100,21 @@ object RefreshTokensTable : LongIdTable("refresh_tokens") {
 object PasswordResetTokensTable : LongIdTable("password_reset_tokens") {
     val userId = reference("user_id", UsersTable, onDelete = ReferenceOption.CASCADE)
     val email = varchar("email", 180)
+    val purpose = varchar("purpose", 32).default("PASSWORD_RESET")
     val codeHash = varchar("code_hash", 128)
     val expiresAt = timestampWithTimeZone("expires_at")
     val usedAt = timestampWithTimeZone("used_at").nullable()
     val createdAt = timestampWithTimeZone("created_at")
 }
+
+object UserFcmTokensTable : LongIdTable("user_fcm_tokens") {
+    val userId = reference("user_id", UsersTable, onDelete = ReferenceOption.CASCADE)
+    val fcmToken = text("fcm_token").uniqueIndex("uq_user_fcm_tokens_token")
+    val deviceId = varchar("device_id", 120).default("")
+    val platform = varchar("platform", 20).default("ANDROID")
+    val isActive = bool("is_active").default(true)
+    val lastSeenAt = timestampWithTimeZone("last_seen_at")
+    val createdAt = timestampWithTimeZone("created_at")
+    val updatedAt = timestampWithTimeZone("updated_at")
+}
+

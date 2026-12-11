@@ -16,17 +16,19 @@ object SchemaRegistry {
         SecurityAuditLogsTable,
         RefreshTokensTable,
         PasswordResetTokensTable,
+        UserFcmTokensTable,
         // Domaine 2 : Biens immobiliers, Images & Historique (3)
         PropertiesTable,
         PropertyImagesTable,
         PropertyChangeLogsTable,
-        // Domaine 3 : Offres, Visites, Messagerie, Notifications, Favoris, Alertes, Vues & Signalements (10)
+        // Domaine 3 : Offres, Visites, Messagerie, Notifications, Favoris, Alertes, Vues & Signalements (11)
         PropertyInquiriesTable,
         VisitRequestsTable,
         ConversationsTable,
         ConversationParticipantsTable,
         MessagesTable,
         NotificationsTable,
+        NotificationDeliveryLogsTable,
         FavoritesTable,
         PropertyAlertsTable,
         PropertyViewsTable,

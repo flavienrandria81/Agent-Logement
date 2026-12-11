@@ -2,6 +2,7 @@ package com.madaimmo.backend
 
 import com.madaimmo.backend.config.AppConfig
 import com.madaimmo.backend.config.BadRequestException
+import com.madaimmo.backend.config.ConflictException
 import com.madaimmo.backend.config.DatabaseConfig
 import com.madaimmo.backend.config.JwtConfig
 import com.madaimmo.backend.config.StorageConfig
@@ -137,6 +138,48 @@ class SecurityAndWorkflowRegressionTest {
                     imageUrls = listOf("data:text/html,<script>alert(1)</script>")
                 )
             )
+        }
+    }
+
+    @Test
+    fun `visit lifecycle guardrails block invalid transitions and non-active reschedules`() {
+        // Valid transitions
+        ExposedInteractionService.validateVisitStatusTransition("PENDING", "ACCEPTED")
+        ExposedInteractionService.validateVisitStatusTransition("PENDING", "REJECTED")
+        ExposedInteractionService.validateVisitStatusTransition("PENDING", "CANCELLED")
+        ExposedInteractionService.validateVisitStatusTransition("ACCEPTED", "COMPLETED")
+        ExposedInteractionService.validateVisitStatusTransition("ACCEPTED", "CANCELLED")
+
+        // Terminal statuses cannot transition again
+        assertThrows(ConflictException::class.java) {
+            ExposedInteractionService.validateVisitStatusTransition("COMPLETED", "CANCELLED")
+        }
+        assertThrows(ConflictException::class.java) {
+            ExposedInteractionService.validateVisitStatusTransition("CANCELLED", "ACCEPTED")
+        }
+        assertThrows(ConflictException::class.java) {
+            ExposedInteractionService.validateVisitStatusTransition("REJECTED", "ACCEPTED")
+        }
+
+        // Cannot revert back to PENDING or jump directly from PENDING -> COMPLETED
+        assertThrows(BadRequestException::class.java) {
+            ExposedInteractionService.validateVisitStatusTransition("ACCEPTED", "PENDING")
+        }
+        assertThrows(ConflictException::class.java) {
+            ExposedInteractionService.validateVisitStatusTransition("PENDING", "COMPLETED")
+        }
+
+        // Reschedule guardrails
+        ExposedInteractionService.validateVisitReschedulable("PENDING")
+        ExposedInteractionService.validateVisitReschedulable("ACCEPTED")
+        assertThrows(ConflictException::class.java) {
+            ExposedInteractionService.validateVisitReschedulable("COMPLETED")
+        }
+        assertThrows(ConflictException::class.java) {
+            ExposedInteractionService.validateVisitReschedulable("CANCELLED")
+        }
+        assertThrows(ConflictException::class.java) {
+            ExposedInteractionService.validateVisitReschedulable("REJECTED")
         }
     }
 

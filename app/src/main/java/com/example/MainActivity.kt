@@ -1,10 +1,19 @@
 package com.example
 
+import android.Manifest
+import android.content.Context
+import android.content.pm.PackageManager
+import android.net.ConnectivityManager
+import android.net.Network
+import android.os.Build
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.BackHandler
+import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.core.content.ContextCompat
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.FastOutSlowInEasing
@@ -81,6 +90,7 @@ import androidx.compose.material.icons.filled.HourglassTop
 import androidx.compose.material.icons.filled.Lock
 import com.example.ui.viewmodel.PendingAction
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -103,6 +113,7 @@ import coil.compose.AsyncImage
 import com.example.R
 import com.example.data.model.UserRole
 import com.example.data.model.VisitStatus
+import com.example.notifications.NotificationChannelHelper
 import com.example.ui.components.AvatarWithBadge
 import com.example.ui.components.ForgotPasswordDialog
 import com.example.ui.screens.AdminLoginScreen
@@ -211,12 +222,58 @@ fun LogementApp(viewModel: MainViewModel = viewModel()) {
     }
 
     val context = androidx.compose.ui.platform.LocalContext.current
+    var hasRequestedNotificationPermission by remember { mutableStateOf(false) }
+    val notificationPermissionLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.RequestPermission()
+    ) { granted ->
+        if (granted) {
+            viewModel.syncFcmToken()
+        }
+    }
+
     LaunchedEffect(Unit) {
+        NotificationChannelHelper.ensureChannel(context)
         val activity = context as? ComponentActivity
         val uri = activity?.intent?.data
         if (uri != null && (uri.path == "/admin/login" || ((uri.scheme == "madaimmo" || uri.scheme == "logement") && uri.host == "admin" && uri.path == "/login"))) {
             viewModel.setGuestMode(false)
             authScreenMode = AuthScreenState.ADMIN_LOGIN
+        }
+    }
+
+    DisposableEffect(context) {
+        val connectivityManager = runCatching {
+            context.getSystemService(Context.CONNECTIVITY_SERVICE) as? ConnectivityManager
+        }.getOrNull()
+        val networkCallback = object : ConnectivityManager.NetworkCallback() {
+            override fun onAvailable(network: Network) {
+                viewModel.onNetworkAvailable()
+            }
+        }
+        val registered = runCatching {
+            connectivityManager?.registerDefaultNetworkCallback(networkCallback)
+            connectivityManager != null
+        }.getOrDefault(false)
+        onDispose {
+            if (registered) {
+                runCatching { connectivityManager?.unregisterNetworkCallback(networkCallback) }
+            }
+        }
+    }
+
+    LaunchedEffect(isAuthenticated) {
+        if (isAuthenticated) {
+            viewModel.syncFcmToken()
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU && !hasRequestedNotificationPermission) {
+                val granted = ContextCompat.checkSelfPermission(
+                    context,
+                    Manifest.permission.POST_NOTIFICATIONS
+                ) == PackageManager.PERMISSION_GRANTED
+                if (!granted) {
+                    hasRequestedNotificationPermission = true
+                    notificationPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+                }
+            }
         }
     }
 

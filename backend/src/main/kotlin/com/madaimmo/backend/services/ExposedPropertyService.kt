@@ -9,6 +9,8 @@ import com.madaimmo.backend.models.dto.*
 import com.madaimmo.backend.security.AuthPrincipal
 import com.madaimmo.backend.security.SecurityAuditLogger
 import com.madaimmo.backend.services.DateTimeUtils.toEpochMillis
+import com.madaimmo.backend.services.messaging.MessagingGateway
+import com.madaimmo.backend.services.messaging.NotificationDispatchCommand
 import org.jetbrains.exposed.sql.*
 import org.jetbrains.exposed.sql.SqlExpressionBuilder.eq
 import org.jetbrains.exposed.sql.transactions.transaction
@@ -16,7 +18,8 @@ import java.math.BigDecimal
 
 class ExposedPropertyService(
     private val db: Database,
-    private val auditLogger: SecurityAuditLogger
+    private val auditLogger: SecurityAuditLogger,
+    private val messagingGateway: MessagingGateway? = null
 ) : PropertyService {
 
     companion object {
@@ -405,7 +408,7 @@ class ExposedPropertyService(
         }
 
         val now = DateTimeUtils.nowUtc()
-        return transaction(db) {
+        val (dto, commands) = transaction(db) {
             val row = PropertiesTable.selectAll()
                 .where { (PropertiesTable.id eq propertyId) and PropertiesTable.deletedAt.isNull() }
                 .singleOrNull()
@@ -418,25 +421,48 @@ class ExposedPropertyService(
                 it[updatedAt] = now
             }
 
-            val targetRecipient = row[PropertiesTable.managedByAgentId]?.value ?: row[PropertiesTable.ownerId].value
-            NotificationsTable.insert {
-                it[userId] = targetRecipient
-                it[title] = if (targetStatus == "PUBLISHED") "Annonce publiée" else "Annonce refusée"
-                it[message] = if (targetStatus == "PUBLISHED") {
-                    "Votre annonce « ${row[PropertiesTable.title]} » est désormais en ligne."
-                } else {
-                    "Votre annonce « ${row[PropertiesTable.title]} » a été refusée : ${request.rejectionReason?.trim()}."
-                }
-                it[type] = "PROPERTY_STATUS"
-                it[relatedEntityType] = "PROPERTY"
-                it[relatedEntityId] = propertyId
-                it[createdAt] = now
+            val propTitle = row[PropertiesTable.title]
+            val ownerId = row[PropertiesTable.ownerId].value
+            val agentId = row[PropertiesTable.managedByAgentId]?.value
+            val notifTitle = if (targetStatus == "PUBLISHED") "Annonce publiée" else "Annonce refusée"
+            val notifMessage = if (targetStatus == "PUBLISHED") {
+                "Votre annonce « $propTitle » est désormais en ligne."
+            } else {
+                "Votre annonce « $propTitle » a été refusée : ${request.rejectionReason?.trim()}."
+            }
+            val eventType = if (targetStatus == "PUBLISHED") "PROPERTY_PUBLISHED" else "PROPERTY_REJECTED"
+
+            val recipients = buildSet {
+                if (agentId != null) add(agentId)
+                add(ownerId)
+            }
+            val pendingCommands = recipients.map { recipientId ->
+                val notifId = NotificationsTable.insertAndGetId {
+                    it[userId] = recipientId
+                    it[title] = notifTitle
+                    it[message] = notifMessage
+                    it[type] = "PROPERTY_STATUS"
+                    it[relatedEntityType] = "PROPERTY"
+                    it[relatedEntityId] = propertyId
+                    it[createdAt] = now
+                }.value
+                NotificationDispatchCommand(
+                    userId = recipientId,
+                    notificationId = notifId,
+                    eventType = eventType,
+                    title = notifTitle,
+                    body = notifMessage,
+                    data = mapOf("propertyId" to propertyId.toString()),
+                    sendEmail = true,
+                    sendSms = true,
+                    sendPush = true
+                )
             }
 
             PropertyChangeLogsTable.insert {
                 it[PropertyChangeLogsTable.propertyId] = propertyId
                 it[actorUserId] = principal.userId
-                it[propertyTitle] = row[PropertiesTable.title]
+                it[propertyTitle] = propTitle
                 it[authorName] = loadUserFullName(principal.userId)
                 it[authorRole] = principal.role
                 it[actionType] = if (targetStatus == "PUBLISHED") "MODERATED_PUBLISHED" else "MODERATED_REJECTED"
@@ -447,8 +473,10 @@ class ExposedPropertyService(
             }
 
             val refreshed = PropertiesTable.selectAll().where { PropertiesTable.id eq propertyId }.single()
-            hydrateProperties(listOf(refreshed)).first()
+            hydrateProperties(listOf(refreshed)).first() to pendingCommands
         }
+        commands.forEach { messagingGateway?.dispatchNotification(it) }
+        return dto
     }
 
     override fun archiveProperty(

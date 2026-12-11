@@ -43,7 +43,9 @@ data class RefreshTokenRequestDto(
 
 @Serializable
 data class LogoutRequestDto(
-    val refreshToken: String? = null
+    val refreshToken: String? = null,
+    val fcmToken: String? = null,
+    val deviceId: String? = null
 )
 
 @Serializable
@@ -637,4 +639,66 @@ data class MediaUploadResponseDto(
     val mimeType: String,
     val fileSizeBytes: Long,
     val sha256Checksum: String
+)
+
+@Serializable
+data class FcmTokenRegisterRequestDto(
+    val fcmToken: String,
+    val deviceId: String = "",
+    val platform: String = "ANDROID"
+)
+
+@Serializable
+data class FcmTokenDeleteRequestDto(
+    val fcmToken: String? = null,
+    val deviceId: String? = null
+)
+
+@Serializable
+data class FcmTokenResponseDto(
+    val id: Long,
+    val userId: Long,
+    val platform: String,
+    val deviceId: String,
+    val isActive: Boolean,
+    val lastSeenAtMillis: Long
+)
+
+@Serializable
+data class EmailVerificationRequestDto(
+    val email: String? = null
+)
+
+@Serializable
+data class EmailVerificationConfirmDto(
+    val email: String,
+    val code: String
+)
+
+@Serializable
+data class EditMessageRequestDto(
+    val content: String
+)
+
+@Serializable
+data class AdminCreateUserRequestDto(
+    val firstName: String,
+    val lastName: String,
+    val email: String,
+    val phone: String = "",
+    val password: String,
+    val role: String,
+    val agencyId: Long? = null,
+    val approveImmediately: Boolean = true
+)
+
+@Serializable
+data class AdminChangeRoleRequestDto(
+    val role: String
+)
+
+@Serializable
+data class AdminSuspendRequestDto(
+    val suspended: Boolean,
+    val reason: String = ""
 )

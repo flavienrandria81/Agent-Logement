@@ -12,6 +12,7 @@ import com.example.data.remote.ProfileUpdateRequestDto
 import com.example.data.remote.RegisterRequestDto
 import com.example.data.remote.UserDto
 import com.example.di.DatabaseModule
+import com.example.notifications.FcmTokenManager
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -20,7 +21,8 @@ import kotlinx.coroutines.withContext
 
 class AuthRepository(
     context: Context,
-    private val apiClient: MadaImmoApiClient = DatabaseModule.provideApiClient(context)
+    private val apiClient: MadaImmoApiClient = DatabaseModule.provideApiClient(context),
+    private val fcmTokenManager: FcmTokenManager = DatabaseModule.provideFcmTokenManager(context)
 ) {
     private val database: AppDatabase = DatabaseModule.provideDatabase(context)
     private val userDao = database.userDao()
@@ -47,6 +49,9 @@ class AuthRepository(
                 if (!syncedUser.isSuspended) {
                     _authenticatedUser.value = syncedUser
                     _isSessionInitialized.value = true
+                    val accountKey = syncedUser.toFcmAccountKey()
+                    runCatching { fcmTokenManager.flushPendingRevocation(currentAccountKey = accountKey) }
+                    runCatching { fcmTokenManager.syncTokenIfAuthenticated(accountKey) }
                     return@withContext syncedUser
                 }
             } else {
@@ -55,6 +60,7 @@ class AuthRepository(
                     dataStoreStorage.clearSession()
                     _authenticatedUser.value = null
                     _isSessionInitialized.value = true
+                    runCatching { fcmTokenManager.flushPendingRevocation(currentAccountKey = null) }
                     return@withContext null
                 }
 
@@ -77,6 +83,9 @@ class AuthRepository(
                 if (user != null) {
                     _authenticatedUser.value = user
                     _isSessionInitialized.value = true
+                    val accountKey = user.toFcmAccountKey()
+                    runCatching { fcmTokenManager.flushPendingRevocation(currentAccountKey = accountKey) }
+                    runCatching { fcmTokenManager.syncTokenIfAuthenticated(accountKey) }
                     return@withContext user
                 }
             }
@@ -85,6 +94,7 @@ class AuthRepository(
         dataStoreStorage.clearSession()
         _authenticatedUser.value = null
         _isSessionInitialized.value = true
+        runCatching { fcmTokenManager.flushPendingRevocation(currentAccountKey = null) }
         null
     }
 
@@ -94,13 +104,20 @@ class AuthRepository(
             return@withContext Result.failure(IllegalArgumentException("Email et mot de passe requis."))
         }
 
+        val previousUserId = dataStoreStorage.getSavedUserId()
         val remoteResult = apiClient.login(cleanEmail, request.password)
         if (remoteResult.isSuccess) {
             val authDto = remoteResult.getOrThrow()
             val syncedUser = upsertUserFromDto(authDto.user, rawPasswordForOfflineCache = request.password)
             val tokens = authDto.toLocalTokens()
             dataStoreStorage.saveTokens(tokens, syncedUser)
+            if (previousUserId != null && previousUserId != syncedUser.id) {
+                dataStoreStorage.saveLastSyncAtMillis(0L)
+            }
             _authenticatedUser.value = syncedUser
+            val accountKey = syncedUser.toFcmAccountKey()
+            runCatching { fcmTokenManager.flushPendingRevocation(currentAccountKey = accountKey) }
+            runCatching { fcmTokenManager.syncTokenIfAuthenticated(accountKey) }
             return@withContext Result.success(AuthResult(user = syncedUser, tokens = tokens))
         }
 
@@ -125,6 +142,9 @@ class AuthRepository(
 
         val tokens = JwtManager.generateTokens(user)
         dataStoreStorage.saveTokens(tokens, user)
+        if (previousUserId != null && previousUserId != user.id) {
+            dataStoreStorage.saveLastSyncAtMillis(0L)
+        }
         _authenticatedUser.value = user
 
         Result.success(AuthResult(user = user, tokens = tokens))
@@ -195,11 +215,7 @@ class AuthRepository(
             passwordHash = passwordHash,
             role = request.role,
             accountStatus = initialStatus,
-            photoUrl = if (request.role == UserRole.AGENT) {
-                "https://images.unsplash.com/photo-1560250097-0b93528c311a?auto=format&fit=crop&w=300&q=80"
-            } else {
-                "https://images.unsplash.com/photo-1535713875002-d1d0cf377fde?auto=format&fit=crop&w=300&q=80"
-            },
+            photoUrl = "",
             emailVerified = true,
             isSuspended = false,
             agencyId = if (request.role == UserRole.AGENT) 1L else null,
@@ -444,9 +460,73 @@ class AuthRepository(
 
     suspend fun logout() = withContext(Dispatchers.IO) {
         val refreshToken = dataStoreStorage.getRefreshToken()
-        runCatching { apiClient.logout(refreshToken) }
+        val activeUser = _authenticatedUser.value ?: runCatching { getCurrentUser() }.getOrNull()
+        val accountKey = activeUser?.toFcmAccountKey()
+        val fcmRevoked = runCatching {
+            fcmTokenManager.unregisterCurrentToken(
+                accountKey = accountKey,
+                refreshToken = refreshToken
+            )
+        }.getOrDefault(false)
+        val cachedFcmToken = if (!fcmRevoked) fcmTokenManager.getCachedFcmToken() else null
+        val deviceId = if (!fcmRevoked) fcmTokenManager.getOrCreateDeviceId() else null
+        val logoutResult = runCatching {
+            apiClient.logout(
+                refreshToken = refreshToken,
+                fcmToken = cachedFcmToken,
+                deviceId = deviceId
+            )
+        }.getOrNull()
+        if (!fcmRevoked && logoutResult?.isSuccess == true) {
+            runCatching { fcmTokenManager.markPendingRevocationProcessed(accountKey) }
+        }
         dataStoreStorage.clearSession()
         _authenticatedUser.value = null
+    }
+
+    suspend fun syncFcmToken(): Boolean = withContext(Dispatchers.IO) {
+        val accountKey = _authenticatedUser.value?.toFcmAccountKey()
+        fcmTokenManager.syncTokenIfAuthenticated(accountKey)
+    }
+
+    suspend fun flushPendingFcmRevocation(): Boolean = withContext(Dispatchers.IO) {
+        val accountKey = _authenticatedUser.value?.toFcmAccountKey()
+        fcmTokenManager.flushPendingRevocation(currentAccountKey = accountKey)
+    }
+
+    private fun User.toFcmAccountKey(): String = "${serverId ?: id}:${email.trim().lowercase()}"
+
+    suspend fun requestEmailVerification(email: String? = null): Result<String> = withContext(Dispatchers.IO) {
+        val targetEmail = email?.trim()?.lowercase()?.takeIf { it.isNotBlank() }
+            ?: _authenticatedUser.value?.email
+        val remote = apiClient.requestEmailVerification(targetEmail)
+        if (remote.isSuccess) {
+            Result.success(remote.getOrThrow().message)
+        } else {
+            Result.failure(remote.exceptionOrNull() ?: IllegalStateException("Impossible d'envoyer le code de vérification."))
+        }
+    }
+
+    suspend fun confirmEmailVerification(email: String, code: String): Result<String> = withContext(Dispatchers.IO) {
+        val cleanEmail = email.trim().lowercase()
+        val cleanCode = code.trim()
+        if (cleanEmail.isBlank() || cleanCode.isBlank()) {
+            return@withContext Result.failure(IllegalArgumentException("Email et code OTP requis."))
+        }
+        val remote = apiClient.confirmEmailVerification(cleanEmail, cleanCode)
+        if (remote.isSuccess) {
+            val localUser = userDao.getUserByEmail(cleanEmail)
+            if (localUser != null) {
+                val updated = localUser.copy(emailVerified = true)
+                userDao.updateUser(updated)
+                if (_authenticatedUser.value?.id == updated.id) {
+                    _authenticatedUser.value = updated
+                }
+            }
+            Result.success(remote.getOrThrow().message)
+        } else {
+            Result.failure(remote.exceptionOrNull() ?: IllegalStateException("Code OTP invalide ou expiré."))
+        }
     }
 
     suspend fun getAccessToken(): String? = dataStoreStorage.getAccessToken()

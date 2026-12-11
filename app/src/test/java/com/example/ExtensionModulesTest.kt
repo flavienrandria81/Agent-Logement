@@ -754,12 +754,14 @@ class ExtensionModulesTest {
                     val reqId = args[0] as Long
                     val newDate = args[1] as String
                     val newTime = args[2] as String
-                    val updatedAt = args[3] as Long
+                    val rescheduledFromId = args[3] as Long?
+                    val updatedAt = args[4] as Long
                     visitsFlow.value = visitsFlow.value.map {
                         if (it.id == reqId) it.copy(
                             requestedDate = newDate,
                             requestedTime = newTime,
                             status = VisitStatus.PENDING,
+                            rescheduledFromVisitId = rescheduledFromId ?: it.rescheduledFromVisitId,
                             updatedAt = updatedAt
                         ) else it
                     }

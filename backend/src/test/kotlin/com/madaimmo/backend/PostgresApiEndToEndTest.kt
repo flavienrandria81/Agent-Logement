@@ -6,6 +6,7 @@ import com.madaimmo.backend.config.JwtConfig
 import com.madaimmo.backend.config.StorageConfig
 import com.madaimmo.backend.models.dto.*
 import com.madaimmo.backend.security.PasswordHasher
+import io.ktor.client.HttpClient
 import io.ktor.client.request.*
 import io.ktor.client.statement.bodyAsText
 import io.ktor.http.ContentType
@@ -375,6 +376,106 @@ class PostgresApiEndToEndTest {
             header(HttpHeaders.Authorization, "Bearer $clientToken")
         }.status)
         assertEquals("RENTED", json.decodeFromString<PropertyDto>(client.get("/api/v1/properties/${prop3.id}").bodyAsText()).status)
+
+        // 11 & 12. Offline FCM account-switch isolation + OTP reliability/lockout
+        verifyOfflineFcmAndOtpSecurity(client)
+    }
+
+    private suspend fun verifyOfflineFcmAndOtpSecurity(client: HttpClient) {
+        // 11. Offline FCM logout with refreshToken + account switch isolation on same device token
+        val sharedDeviceToken = "shared_fcm_device_token_pg_e2e_123456"
+        val ownerLogin = json.decodeFromString<AuthResponseDto>(
+            client.post("/api/v1/auth/login") {
+                contentType(ContentType.Application.Json)
+                setBody("""{"email":"owner1@mada.mg","password":"Password@123"}""")
+            }.bodyAsText()
+        )
+        val clientLogin = json.decodeFromString<AuthResponseDto>(
+            client.post("/api/v1/auth/login") {
+                contentType(ContentType.Application.Json)
+                setBody("""{"email":"client1@mada.mg","password":"Password@123"}""")
+            }.bodyAsText()
+        )
+        assertEquals(
+            HttpStatusCode.OK,
+            client.post("/api/v1/users/me/fcm-token") {
+                header(HttpHeaders.Authorization, "Bearer ${ownerLogin.tokens.accessToken}")
+                contentType(ContentType.Application.Json)
+                setBody("""{"fcmToken":"$sharedDeviceToken","deviceId":"shared-dev","platform":"ANDROID"}""")
+            }.status
+        )
+        // User B (client1) switches onto the same device before User A's deferred offline logout arrives
+        assertEquals(
+            HttpStatusCode.OK,
+            client.post("/api/v1/users/me/fcm-token") {
+                header(HttpHeaders.Authorization, "Bearer ${clientLogin.tokens.accessToken}")
+                contentType(ContentType.Application.Json)
+                setBody("""{"fcmToken":"$sharedDeviceToken","deviceId":"shared-dev","platform":"ANDROID"}""")
+            }.status
+        )
+        // User A's deferred offline logout replays without JWT: revokes A's refresh token but MUST NOT deactivate B's FCM token
+        assertEquals(
+            HttpStatusCode.OK,
+            client.post("/api/v1/auth/logout") {
+                contentType(ContentType.Application.Json)
+                setBody("""{"refreshToken":"${ownerLogin.tokens.refreshToken}","fcmToken":"$sharedDeviceToken","deviceId":"shared-dev"}""")
+            }.status
+        )
+        assertEquals(
+            HttpStatusCode.Unauthorized,
+            client.post("/api/v1/auth/refresh") {
+                contentType(ContentType.Application.Json)
+                setBody("""{"refreshToken":"${ownerLogin.tokens.refreshToken}"}""")
+            }.status
+        )
+        java.sql.DriverManager.getConnection(postgres.jdbcUrl, postgres.username, postgres.password).use { conn ->
+            conn.prepareStatement("SELECT user_id, is_active FROM user_fcm_tokens WHERE fcm_token = ?").use { ps ->
+                ps.setString(1, sharedDeviceToken)
+                val rs = ps.executeQuery()
+                assertTrue(rs.next())
+                assertEquals(clientLogin.user.id, rs.getLong("user_id"))
+                assertTrue(rs.getBoolean("is_active"))
+            }
+        }
+
+        // 12. OTP provider-unavailability consistency + brute-force lockout (5 attempts -> 429) + request throttling
+        // Unconfigured SMTP/SMS in E2E means dispatchOtp invalidates undelivered OTP tokens (used_at IS NOT NULL)
+        Thread.sleep(250)
+        java.sql.DriverManager.getConnection(postgres.jdbcUrl, postgres.username, postgres.password).use { conn ->
+            conn.prepareStatement("SELECT COUNT(*) FROM password_reset_tokens WHERE email = 'client1@mada.mg' AND used_at IS NULL").use { ps ->
+                val rs = ps.executeQuery()
+                assertTrue(rs.next())
+                assertEquals(0L, rs.getLong(1))
+            }
+            // Insert an active delivered OTP manually for client1 to test max 5 wrong verify attempts -> burn + 429
+            val knownHash = PasswordHasher.sha256Hex("778899")
+            conn.prepareStatement(
+                "INSERT INTO password_reset_tokens (user_id, email, purpose, code_hash, expires_at, created_at) " +
+                    "VALUES (?, 'client1@mada.mg', 'PASSWORD_RESET', ?, NOW() + INTERVAL '15 minutes', NOW())"
+            ).use { ps ->
+                ps.setLong(1, clientLogin.user.id)
+                ps.setString(2, knownHash)
+                ps.executeUpdate()
+            }
+        }
+        repeat(4) {
+            val bad = client.post("/api/v1/auth/password-reset/confirm") {
+                contentType(ContentType.Application.Json)
+                setBody("""{"email":"client1@mada.mg","code":"000000","newPassword":"NewPassword@123"}""")
+            }
+            assertEquals(HttpStatusCode.Unauthorized, bad.status)
+        }
+        val fifthBad = client.post("/api/v1/auth/password-reset/confirm") {
+            contentType(ContentType.Application.Json)
+            setBody("""{"email":"client1@mada.mg","code":"000000","newPassword":"NewPassword@123"}""")
+        }
+        assertEquals(HttpStatusCode.TooManyRequests, fifthBad.status)
+        // Even the real code must now fail because the 5th bad attempt burned the token
+        val afterBurn = client.post("/api/v1/auth/password-reset/confirm") {
+            contentType(ContentType.Application.Json)
+            setBody("""{"email":"client1@mada.mg","code":"778899","newPassword":"NewPassword@123"}""")
+        }
+        assertEquals(HttpStatusCode.Unauthorized, afterBurn.status)
     }
 }
 

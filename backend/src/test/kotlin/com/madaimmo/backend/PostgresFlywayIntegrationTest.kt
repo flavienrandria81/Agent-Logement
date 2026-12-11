@@ -31,7 +31,7 @@ class PostgresFlywayIntegrationTest {
     private val json = Json { ignoreUnknownKeys = true }
 
     @Test
-    fun `ktor starts, runs flyway V1 to V7 migrations on real postgresql, and health endpoint returns UP`() {
+    fun `ktor starts, runs flyway V1 to V8 migrations on real postgresql, and health endpoint returns UP`() {
         val config = AppConfig(
             environment = "integration-test",
             port = 8080,
@@ -48,7 +48,7 @@ class PostgresFlywayIntegrationTest {
             factory.init()
             val health = factory.checkHealth()
             assertTrue(health.isHealthy, "PostgreSQL health should be true, error=${health.errorMessage}")
-            assertEquals("7", health.flywayCurrentVersion)
+            assertEquals("8", health.flywayCurrentVersion)
             assertEquals("PHASE_4_BACKEND_API", health.schemaPhase)
         }
 
@@ -66,7 +66,7 @@ class PostgresFlywayIntegrationTest {
             val payload = json.decodeFromString<HealthResponse>(apiHealth.bodyAsText())
             assertEquals("UP", payload.status)
             assertEquals("UP", payload.database.status)
-            assertEquals("7", payload.database.flywayVersion)
+            assertEquals("8", payload.database.flywayVersion)
             assertEquals("PHASE_4_BACKEND_API", payload.database.schemaPhase)
             assertTrue(payload.database.product.contains("PostgreSQL", ignoreCase = true))
         }

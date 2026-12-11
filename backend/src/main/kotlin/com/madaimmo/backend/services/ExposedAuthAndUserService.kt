@@ -12,7 +12,12 @@ import com.madaimmo.backend.security.AuthPrincipal
 import com.madaimmo.backend.security.JwtService
 import com.madaimmo.backend.security.PasswordHasher
 import com.madaimmo.backend.security.PrivateFileStorage
+import com.madaimmo.backend.security.RateLimitExceededException
+import com.madaimmo.backend.security.RateLimitPolicy
+import com.madaimmo.backend.security.SlidingWindowRateLimiter
 import com.madaimmo.backend.services.DateTimeUtils.toEpochMillis
+import com.madaimmo.backend.services.messaging.MessagingGateway
+import com.madaimmo.backend.services.messaging.NotificationDispatchCommand
 import org.jetbrains.exposed.sql.*
 import org.jetbrains.exposed.sql.SqlExpressionBuilder.eq
 import org.jetbrains.exposed.sql.transactions.transaction
@@ -22,13 +27,19 @@ class ExposedAuthAndUserService(
     private val db: Database,
     private val jwtConfig: JwtConfig,
     private val jwtService: JwtService,
-    private val fileStorage: PrivateFileStorage
+    private val fileStorage: PrivateFileStorage,
+    private val messagingGateway: MessagingGateway? = null,
+    private val otpRequestLimiter: SlidingWindowRateLimiter = SlidingWindowRateLimiter()
 ) : AuthAndUserService {
 
     companion object {
         private val ALLOWED_PUBLIC_ROLES = setOf("USER", "OWNER", "AGENT")
         private val ALL_ROLES = setOf("USER", "OWNER", "AGENT", "ADMIN")
         private val EMAIL_REGEX = Regex("^[A-Za-z0-9+_.-]+@[A-Za-z0-9.-]+\\.[A-Za-z]{2,}$")
+        private const val OTP_TTL_MINUTES = 15L
+        private const val MAX_OTP_VERIFY_ATTEMPTS = 5
+        private const val OTP_REQUEST_MAX_PER_EMAIL = 5
+        private const val OTP_REQUEST_WINDOW_MILLIS = 15L * 60L * 1000L
     }
 
     override fun isUserActive(userId: Long): Boolean = transaction(db) {
@@ -121,13 +132,13 @@ class ExposedAuthAndUserService(
         val hashed = PasswordHasher.hashPassword(request.password)
         val initialStatus = if (requestedRole == "USER") "ACTIVE" else "PENDING_APPROVAL"
 
-        return transaction(db) {
+        val result = transaction(db) {
             if (mutationUuid != null) {
                 UsersTable.selectAll()
                     .where { UsersTable.clientMutationUuid eq mutationUuid }
                     .limit(1)
                     .firstOrNull()
-                    ?.let { return@transaction it.toUserDto() }
+                    ?.let { return@transaction RegisterResult(it.toUserDto(), null, null, false) }
             }
 
             val existing = UsersTable.selectAll()
@@ -166,6 +177,16 @@ class ExposedAuthAndUserService(
                 it[updatedAt] = now
             }.value
 
+            val verificationOtp = PasswordHasher.generateNumericOtp(6)
+            val otpTokenId = PasswordResetTokensTable.insertAndGetId {
+                it[userId] = insertedId
+                it[email] = cleanEmail
+                it[purpose] = "EMAIL_VERIFICATION"
+                it[codeHash] = PasswordHasher.sha256Hex(verificationOtp)
+                it[expiresAt] = now.plusMinutes(OTP_TTL_MINUTES)
+                it[createdAt] = now
+            }.value
+
             SecurityAuditLogsTable.insert {
                 it[timestamp] = now
                 it[userId] = insertedId
@@ -180,8 +201,32 @@ class ExposedAuthAndUserService(
                 it[SecurityAuditLogsTable.userAgent] = userAgent
             }
 
-            UsersTable.selectAll().where { UsersTable.id eq insertedId }.single().toUserDto()
+            val createdDto = UsersTable.selectAll().where { UsersTable.id eq insertedId }.single().toUserDto()
+            RegisterResult(createdDto, verificationOtp, otpTokenId, true)
         }
+
+        if (result.isNewUser && result.otpCode != null) {
+            messagingGateway?.dispatchOtp(
+                userId = result.user.id,
+                email = result.user.email,
+                phone = result.user.phone,
+                fullName = "${result.user.firstName} ${result.user.lastName}".trim(),
+                otpCode = result.otpCode,
+                purpose = "EMAIL_VERIFICATION",
+                otpTokenId = result.otpTokenId
+            )
+            if (result.user.accountStatus == "PENDING_APPROVAL") {
+                messagingGateway?.dispatchToActiveAdmins(
+                    eventType = "NEW_ACCOUNT_PENDING_APPROVAL",
+                    title = "Nouvelle demande d'inscription (${result.user.role})",
+                    body = "${result.user.firstName} ${result.user.lastName} (${result.user.email}) attend une validation administrateur.",
+                    sendEmail = true,
+                    sendSms = false,
+                    sendPush = true
+                )
+            }
+        }
+        return result.user
     }
 
     override fun login(request: LoginRequestDto, ipAddress: String?, userAgent: String?): AuthResponseDto {
@@ -320,19 +365,58 @@ class ExposedAuthAndUserService(
     override fun logout(principal: AuthPrincipal?, request: LogoutRequestDto?) {
         val now = DateTimeUtils.nowUtc()
         transaction(db) {
-            val rawRefresh = request?.refreshToken?.trim()
-            if (!rawRefresh.isNullOrBlank()) {
+            val rawRefresh = request?.refreshToken?.trim()?.takeIf { it.isNotBlank() }
+            var resolvedUserId: Long? = principal?.userId
+
+            if (rawRefresh != null) {
                 val hash = PasswordHasher.sha256Hex(rawRefresh)
-                RefreshTokensTable.update({
-                    (RefreshTokensTable.tokenHash eq hash) and RefreshTokensTable.revokedAt.isNull()
-                }) {
-                    it[revokedAt] = now
+                val tokenRow = RefreshTokensTable.selectAll()
+                    .where { RefreshTokensTable.tokenHash eq hash }
+                    .limit(1)
+                    .firstOrNull()
+                val tokenOwnerId = tokenRow?.get(RefreshTokensTable.userId)?.value
+                if (resolvedUserId == null && tokenOwnerId != null) {
+                    resolvedUserId = tokenOwnerId
+                }
+                if (tokenRow != null && tokenRow[RefreshTokensTable.revokedAt] == null &&
+                    (principal == null || tokenOwnerId == principal.userId)
+                ) {
+                    RefreshTokensTable.update({
+                        (RefreshTokensTable.id eq tokenRow[RefreshTokensTable.id].value) and
+                            RefreshTokensTable.revokedAt.isNull()
+                    }) {
+                        it[revokedAt] = now
+                    }
                 }
             } else if (principal != null) {
                 RefreshTokensTable.update({
                     (RefreshTokensTable.userId eq principal.userId) and RefreshTokensTable.revokedAt.isNull()
                 }) {
                     it[revokedAt] = now
+                }
+            }
+
+            val cleanFcmToken = request?.fcmToken?.trim()?.takeIf { it.isNotBlank() }
+            val cleanDeviceId = request?.deviceId?.trim()?.takeIf { it.isNotBlank() }
+            if (resolvedUserId != null && (cleanFcmToken != null || cleanDeviceId != null)) {
+                if (cleanFcmToken != null) {
+                    UserFcmTokensTable.update({
+                        (UserFcmTokensTable.userId eq resolvedUserId) and
+                            (UserFcmTokensTable.fcmToken eq cleanFcmToken) and
+                            (UserFcmTokensTable.isActive eq true)
+                    }) {
+                        it[isActive] = false
+                        it[updatedAt] = now
+                    }
+                } else if (cleanDeviceId != null) {
+                    UserFcmTokensTable.update({
+                        (UserFcmTokensTable.userId eq resolvedUserId) and
+                            (UserFcmTokensTable.deviceId eq cleanDeviceId) and
+                            (UserFcmTokensTable.isActive eq true)
+                    }) {
+                        it[isActive] = false
+                        it[updatedAt] = now
+                    }
                 }
             }
         }
@@ -344,29 +428,44 @@ class ExposedAuthAndUserService(
             throw BadRequestException("Adresse email invalide.")
         }
 
+        otpRequestLimiter.checkOrThrow(
+            cleanEmail,
+            RateLimitPolicy("OTP_REQ_PASSWORD_RESET", OTP_REQUEST_MAX_PER_EMAIL, OTP_REQUEST_WINDOW_MILLIS)
+        )
+
         val now = DateTimeUtils.nowUtc()
-        transaction(db) {
+        val dispatchPayload = transaction(db) {
             val userRow = UsersTable.selectAll()
                 .where { (UsersTable.email.lowerCase() eq cleanEmail) and UsersTable.deletedAt.isNull() }
                 .limit(1)
                 .firstOrNull()
-                ?: return@transaction
+                ?: return@transaction null
 
             if (userRow[UsersTable.isSuspended] || userRow[UsersTable.accountStatus] == "REJECTED") {
-                return@transaction
+                return@transaction null
+            }
+
+            val targetId = userRow[UsersTable.id].value
+            PasswordResetTokensTable.update({
+                (PasswordResetTokensTable.userId eq targetId) and
+                    (PasswordResetTokensTable.purpose eq "PASSWORD_RESET") and
+                    PasswordResetTokensTable.usedAt.isNull()
+            }) {
+                it[usedAt] = now
             }
 
             val otp = PasswordHasher.generateNumericOtp(6)
-            PasswordResetTokensTable.insert {
-                it[userId] = userRow[UsersTable.id].value
+            val otpTokenId = PasswordResetTokensTable.insertAndGetId {
+                it[userId] = targetId
                 it[email] = cleanEmail
+                it[purpose] = "PASSWORD_RESET"
                 it[codeHash] = PasswordHasher.sha256Hex(otp)
-                it[expiresAt] = now.plusMinutes(15)
+                it[expiresAt] = now.plusMinutes(OTP_TTL_MINUTES)
                 it[createdAt] = now
-            }
+            }.value
             SecurityAuditLogsTable.insert {
                 it[timestamp] = now
-                it[userId] = userRow[UsersTable.id].value
+                it[userId] = targetId
                 it[userEmail] = cleanEmail
                 it[userRole] = userRow[UsersTable.role]
                 it[action] = "PASSWORD_RESET_REQUESTED"
@@ -375,6 +474,25 @@ class ExposedAuthAndUserService(
                 it[details] = "Jeton de réinitialisation généré (valide 15 min)."
                 it[isThreat] = false
             }
+            PendingOtpPayload(
+                userId = targetId,
+                email = cleanEmail,
+                phone = userRow[UsersTable.phone],
+                fullName = "${userRow[UsersTable.firstName]} ${userRow[UsersTable.lastName]}".trim(),
+                otpCode = otp,
+                otpTokenId = otpTokenId
+            )
+        }
+        if (dispatchPayload != null) {
+            messagingGateway?.dispatchOtp(
+                userId = dispatchPayload.userId,
+                email = dispatchPayload.email,
+                phone = dispatchPayload.phone,
+                fullName = dispatchPayload.fullName,
+                otpCode = dispatchPayload.otpCode,
+                purpose = "PASSWORD_RESET",
+                otpTokenId = dispatchPayload.otpTokenId
+            )
         }
         return MessageResponseDto("Si un compte actif existe pour cet email, un code de réinitialisation sécurisé a été émis (valide 15 minutes).")
     }
@@ -388,39 +506,275 @@ class ExposedAuthAndUserService(
             throw BadRequestException("Code de vérification requis.")
         }
 
-        val codeHash = PasswordHasher.sha256Hex(request.code.trim())
         val now = DateTimeUtils.nowUtc()
         val newPwdHash = PasswordHasher.hashPassword(request.newPassword)
-
-        transaction(db) {
-            val resetRow = PasswordResetTokensTable.selectAll()
-                .where {
-                    (PasswordResetTokensTable.email.lowerCase() eq cleanEmail) and
-                        (PasswordResetTokensTable.codeHash eq codeHash) and
-                        PasswordResetTokensTable.usedAt.isNull()
-                }
-                .orderBy(PasswordResetTokensTable.createdAt to SortOrder.DESC)
-                .limit(1)
-                .firstOrNull()
-                ?: throw UnauthorizedException("Code de réinitialisation invalide.")
-
-            if (resetRow[PasswordResetTokensTable.expiresAt].isBefore(now)) {
-                throw UnauthorizedException("Code de réinitialisation expiré.")
-            }
-
-            val targetUserId = resetRow[PasswordResetTokensTable.userId].value
-            UsersTable.update({ UsersTable.id eq targetUserId }) {
+        val outcome = verifyAndConsumeOtp(
+            cleanEmail = cleanEmail,
+            purpose = "PASSWORD_RESET",
+            submittedCode = request.code,
+            resource = "/api/v1/auth/password-reset/confirm",
+            now = now
+        ) { uid ->
+            UsersTable.update({ UsersTable.id eq uid }) {
                 it[passwordHash] = newPwdHash
                 it[updatedAt] = now
             }
-            PasswordResetTokensTable.update({ PasswordResetTokensTable.id eq resetRow[PasswordResetTokensTable.id].value }) {
-                it[usedAt] = now
-            }
-            RefreshTokensTable.update({ (RefreshTokensTable.userId eq targetUserId) and RefreshTokensTable.revokedAt.isNull() }) {
+            RefreshTokensTable.update({ (RefreshTokensTable.userId eq uid) and RefreshTokensTable.revokedAt.isNull() }) {
                 it[revokedAt] = now
             }
         }
+
+        val targetUserId = when (outcome) {
+            is OtpVerifyOutcome.Success -> outcome.userId
+            OtpVerifyOutcome.Expired -> throw UnauthorizedException("Code de réinitialisation expiré.")
+            OtpVerifyOutcome.TooManyAttempts -> throw RateLimitExceededException(
+                message = "Trop de tentatives de vérification invalides. Veuillez demander un nouveau code.",
+                retryAfterSeconds = OTP_TTL_MINUTES * 60L
+            )
+            OtpVerifyOutcome.Invalid -> throw UnauthorizedException("Code de réinitialisation invalide.")
+        }
+
+        messagingGateway?.dispatchNotification(
+            NotificationDispatchCommand(
+                userId = targetUserId,
+                eventType = "PASSWORD_RESET_COMPLETED",
+                title = "Mot de passe réinitialisé",
+                body = "Votre mot de passe MadaImmo a été réinitialisé avec succès.",
+                sendEmail = true,
+                sendSms = false,
+                sendPush = true
+            )
+        )
         return MessageResponseDto("Mot de passe réinitialisé avec succès.")
+    }
+
+    override fun requestEmailVerification(
+        principal: AuthPrincipal?,
+        request: EmailVerificationRequestDto
+    ): MessageResponseDto {
+        val rawEmail = request.email?.trim()?.lowercase().orEmpty().ifBlank {
+            principal?.email?.trim()?.lowercase().orEmpty()
+        }
+        if (!EMAIL_REGEX.matches(rawEmail)) {
+            throw BadRequestException("Adresse email invalide.")
+        }
+
+        otpRequestLimiter.checkOrThrow(
+            rawEmail,
+            RateLimitPolicy("OTP_REQ_EMAIL_VERIFICATION", OTP_REQUEST_MAX_PER_EMAIL, OTP_REQUEST_WINDOW_MILLIS)
+        )
+
+        val now = DateTimeUtils.nowUtc()
+        val payload = transaction(db) {
+            val userRow = UsersTable.selectAll()
+                .where { (UsersTable.email.lowerCase() eq rawEmail) and UsersTable.deletedAt.isNull() }
+                .limit(1)
+                .firstOrNull()
+                ?: return@transaction null
+
+            if (userRow[UsersTable.isSuspended] ||
+                userRow[UsersTable.accountStatus] == "REJECTED" ||
+                userRow[UsersTable.emailVerified]
+            ) {
+                return@transaction null
+            }
+
+            val targetId = userRow[UsersTable.id].value
+            PasswordResetTokensTable.update({
+                (PasswordResetTokensTable.userId eq targetId) and
+                    (PasswordResetTokensTable.purpose eq "EMAIL_VERIFICATION") and
+                    PasswordResetTokensTable.usedAt.isNull()
+            }) {
+                it[usedAt] = now
+            }
+
+            val otp = PasswordHasher.generateNumericOtp(6)
+            val otpTokenId = PasswordResetTokensTable.insertAndGetId {
+                it[userId] = targetId
+                it[email] = rawEmail
+                it[purpose] = "EMAIL_VERIFICATION"
+                it[codeHash] = PasswordHasher.sha256Hex(otp)
+                it[expiresAt] = now.plusMinutes(OTP_TTL_MINUTES)
+                it[createdAt] = now
+            }.value
+            SecurityAuditLogsTable.insert {
+                it[timestamp] = now
+                it[userId] = targetId
+                it[userEmail] = rawEmail
+                it[userRole] = userRow[UsersTable.role]
+                it[action] = "EMAIL_VERIFICATION_REQUESTED"
+                it[resource] = "/api/v1/auth/verify-email/request"
+                it[statusCode] = 200
+                it[details] = "Code de vérification email émis (valide 15 min)."
+                it[isThreat] = false
+            }
+            PendingOtpPayload(
+                userId = targetId,
+                email = rawEmail,
+                phone = userRow[UsersTable.phone],
+                fullName = "${userRow[UsersTable.firstName]} ${userRow[UsersTable.lastName]}".trim(),
+                otpCode = otp,
+                otpTokenId = otpTokenId
+            )
+        }
+        if (payload != null) {
+            messagingGateway?.dispatchOtp(
+                userId = payload.userId,
+                email = payload.email,
+                phone = payload.phone,
+                fullName = payload.fullName,
+                otpCode = payload.otpCode,
+                purpose = "EMAIL_VERIFICATION",
+                otpTokenId = payload.otpTokenId
+            )
+        }
+        return MessageResponseDto("Si un compte actif non vérifié existe pour cet email, un code de vérification a été envoyé (valide 15 minutes).")
+    }
+
+    override fun confirmEmailVerification(request: EmailVerificationConfirmDto): MessageResponseDto {
+        val cleanEmail = request.email.trim().lowercase()
+        if (!EMAIL_REGEX.matches(cleanEmail)) {
+            throw BadRequestException("Adresse email invalide.")
+        }
+        if (request.code.isBlank()) {
+            throw BadRequestException("Code de vérification requis.")
+        }
+
+        val now = DateTimeUtils.nowUtc()
+        val outcome = verifyAndConsumeOtp(
+            cleanEmail = cleanEmail,
+            purpose = "EMAIL_VERIFICATION",
+            submittedCode = request.code,
+            resource = "/api/v1/auth/verify-email/confirm",
+            now = now
+        ) { uid ->
+            UsersTable.update({ UsersTable.id eq uid }) {
+                it[emailVerified] = true
+                it[updatedAt] = now
+            }
+        }
+
+        return when (outcome) {
+            is OtpVerifyOutcome.Success -> MessageResponseDto("Adresse email vérifiée avec succès.")
+            OtpVerifyOutcome.Expired -> throw UnauthorizedException("Code de vérification expiré.")
+            OtpVerifyOutcome.TooManyAttempts -> throw RateLimitExceededException(
+                message = "Trop de tentatives de vérification invalides. Veuillez demander un nouveau code.",
+                retryAfterSeconds = OTP_TTL_MINUTES * 60L
+            )
+            OtpVerifyOutcome.Invalid -> throw UnauthorizedException("Code de vérification invalide.")
+        }
+    }
+
+    private fun verifyAndConsumeOtp(
+        cleanEmail: String,
+        purpose: String,
+        submittedCode: String,
+        resource: String,
+        now: java.time.OffsetDateTime,
+        onVerifiedInTransaction: (Long) -> Unit
+    ): OtpVerifyOutcome {
+        val codeHash = PasswordHasher.sha256Hex(submittedCode.trim())
+        val failedAction = "OTP_VERIFY_FAILED_$purpose"
+
+        return transaction(db) {
+            val activeTokens = PasswordResetTokensTable.selectAll()
+                .where {
+                    (PasswordResetTokensTable.email.lowerCase() eq cleanEmail) and
+                        (PasswordResetTokensTable.purpose eq purpose) and
+                        PasswordResetTokensTable.usedAt.isNull()
+                }
+                .orderBy(PasswordResetTokensTable.createdAt to SortOrder.DESC)
+                .toList()
+
+            val latestActive = activeTokens.firstOrNull()
+                ?: return@transaction OtpVerifyOutcome.Invalid
+
+            val matchingRow = activeTokens.firstOrNull { it[PasswordResetTokensTable.codeHash] == codeHash }
+            if (matchingRow != null) {
+                if (matchingRow[PasswordResetTokensTable.expiresAt].isBefore(now)) {
+                    PasswordResetTokensTable.update({
+                        (PasswordResetTokensTable.email.lowerCase() eq cleanEmail) and
+                            (PasswordResetTokensTable.purpose eq purpose) and
+                            PasswordResetTokensTable.usedAt.isNull()
+                    }) {
+                        it[usedAt] = now
+                    }
+                    return@transaction OtpVerifyOutcome.Expired
+                }
+
+                val uid = matchingRow[PasswordResetTokensTable.userId].value
+                onVerifiedInTransaction(uid)
+                PasswordResetTokensTable.update({
+                    (PasswordResetTokensTable.userId eq uid) and
+                        (PasswordResetTokensTable.purpose eq purpose) and
+                        PasswordResetTokensTable.usedAt.isNull()
+                }) {
+                    it[usedAt] = now
+                }
+                return@transaction OtpVerifyOutcome.Success(uid)
+            }
+
+            if (latestActive[PasswordResetTokensTable.expiresAt].isBefore(now)) {
+                PasswordResetTokensTable.update({
+                    (PasswordResetTokensTable.email.lowerCase() eq cleanEmail) and
+                        (PasswordResetTokensTable.purpose eq purpose) and
+                        PasswordResetTokensTable.usedAt.isNull()
+                }) {
+                    it[usedAt] = now
+                }
+                return@transaction OtpVerifyOutcome.Expired
+            }
+
+            val uid = latestActive[PasswordResetTokensTable.userId].value
+            SecurityAuditLogsTable.insert {
+                it[timestamp] = now
+                it[userId] = uid
+                it[userEmail] = cleanEmail
+                it[userRole] = null
+                it[action] = failedAction
+                it[SecurityAuditLogsTable.resource] = resource
+                it[statusCode] = 401
+                it[details] = "Code OTP invalide soumis pour $purpose."
+                it[isThreat] = true
+            }
+
+            val tokenIssuedAt = latestActive[PasswordResetTokensTable.createdAt]
+            val failedAttempts = SecurityAuditLogsTable.selectAll()
+                .where {
+                    (SecurityAuditLogsTable.userEmail.lowerCase() eq cleanEmail) and
+                        (SecurityAuditLogsTable.action eq failedAction) and
+                        (SecurityAuditLogsTable.timestamp greaterEq tokenIssuedAt)
+                }
+                .count()
+
+            if (failedAttempts >= MAX_OTP_VERIFY_ATTEMPTS) {
+                PasswordResetTokensTable.update({
+                    (PasswordResetTokensTable.email.lowerCase() eq cleanEmail) and
+                        (PasswordResetTokensTable.purpose eq purpose) and
+                        PasswordResetTokensTable.usedAt.isNull()
+                }) {
+                    it[usedAt] = now
+                }
+                return@transaction OtpVerifyOutcome.TooManyAttempts
+            }
+
+            OtpVerifyOutcome.Invalid
+        }
+    }
+
+    override fun registerFcmToken(principal: AuthPrincipal, request: FcmTokenRegisterRequestDto): FcmTokenResponseDto {
+        val gateway = messagingGateway ?: throw BadRequestException("Service de notifications push indisponible.")
+        return gateway.registerFcmToken(principal, request)
+    }
+
+    override fun deleteFcmToken(principal: AuthPrincipal, request: FcmTokenDeleteRequestDto?): MessageResponseDto {
+        return messagingGateway?.deleteFcmToken(principal, request)
+            ?: MessageResponseDto("Jeton FCM désactivé.")
+    }
+
+    override fun listNotificationDeliveryLogs(principal: AuthPrincipal, limit: Int): List<NotificationDeliveryLogDto> {
+        requireAdmin(principal, "/api/v1/admin/notification-logs")
+        return messagingGateway?.listDeliveryLogs(principal, limit) ?: emptyList()
     }
 
     override fun changePassword(principal: AuthPrincipal, request: ChangePasswordRequestDto): MessageResponseDto {
@@ -565,7 +919,7 @@ class ExposedAuthAndUserService(
         auditAction: String
     ): UserDto {
         val now = DateTimeUtils.nowUtc()
-        return transaction(db) {
+        val (userDto, command) = transaction(db) {
             val exists = UsersTable.selectAll()
                 .where { (UsersTable.id eq targetUserId) and UsersTable.deletedAt.isNull() }
                 .limit(1)
@@ -581,20 +935,22 @@ class ExposedAuthAndUserService(
                     it[revokedAt] = now
                 }
             }
-            NotificationsTable.insert {
+            val notifTitle = if (newStatus == "ACTIVE") "Compte validé" else "Compte refusé"
+            val notifMessage = if (newStatus == "ACTIVE") {
+                "Votre compte MadaImmo (${exists[UsersTable.role]}) a été approuvé par l'administrateur."
+            } else {
+                "Votre demande d'activation de compte a été refusée par l'administrateur."
+            }
+            val notifId = NotificationsTable.insertAndGetId {
                 it[userId] = targetUserId
-                it[title] = if (newStatus == "ACTIVE") "Compte validé" else "Compte refusé"
-                it[message] = if (newStatus == "ACTIVE") {
-                    "Votre compte MadaImmo (${exists[UsersTable.role]}) a été approuvé par l'administrateur."
-                } else {
-                    "Votre demande d'activation de compte a été refusée par l'administrateur."
-                }
+                it[title] = notifTitle
+                it[message] = notifMessage
                 it[type] = "SYSTEM"
                 it[isRead] = false
                 it[relatedEntityType] = "USER"
                 it[relatedEntityId] = targetUserId
                 it[createdAt] = now
-            }
+            }.value
             SecurityAuditLogsTable.insert {
                 it[timestamp] = now
                 it[userId] = principal.userId
@@ -606,8 +962,20 @@ class ExposedAuthAndUserService(
                 it[details] = "Statut compte ID=$targetUserId -> $newStatus par Admin ID=${principal.userId}."
                 it[isThreat] = false
             }
-            UsersTable.selectAll().where { UsersTable.id eq targetUserId }.single().toUserDto()
+            val dto = UsersTable.selectAll().where { UsersTable.id eq targetUserId }.single().toUserDto()
+            dto to NotificationDispatchCommand(
+                userId = targetUserId,
+                notificationId = notifId,
+                eventType = if (newStatus == "ACTIVE") "ACCOUNT_APPROVED" else "ACCOUNT_REJECTED",
+                title = notifTitle,
+                body = notifMessage,
+                sendEmail = true,
+                sendSms = true,
+                sendPush = newStatus == "ACTIVE"
+            )
         }
+        messagingGateway?.dispatchNotification(command)
+        return userDto
     }
 
     override fun adminChangeUserRole(
@@ -664,7 +1032,7 @@ class ExposedAuthAndUserService(
             throw BadRequestException("Impossible de suspendre votre propre compte administrateur.")
         }
         val now = DateTimeUtils.nowUtc()
-        return transaction(db) {
+        val (dto, command) = transaction(db) {
             val updated = UsersTable.update({ (UsersTable.id eq targetUserId) and UsersTable.deletedAt.isNull() }) {
                 it[isSuspended] = request.suspended
                 it[updatedAt] = now
@@ -675,8 +1043,36 @@ class ExposedAuthAndUserService(
                     it[revokedAt] = now
                 }
             }
-            UsersTable.selectAll().where { UsersTable.id eq targetUserId }.single().toUserDto()
+            val title = if (request.suspended) "Compte suspendu" else "Compte réactivé"
+            val body = if (request.suspended) {
+                "Votre compte MadaImmo a été suspendu par l'administrateur."
+            } else {
+                "Votre compte MadaImmo a été réactivé par l'administrateur."
+            }
+            val notifId = NotificationsTable.insertAndGetId {
+                it[userId] = targetUserId
+                it[NotificationsTable.title] = title
+                it[message] = body
+                it[type] = "SYSTEM"
+                it[isRead] = false
+                it[relatedEntityType] = "USER"
+                it[relatedEntityId] = targetUserId
+                it[createdAt] = now
+            }.value
+            val userDto = UsersTable.selectAll().where { UsersTable.id eq targetUserId }.single().toUserDto()
+            userDto to NotificationDispatchCommand(
+                userId = targetUserId,
+                notificationId = notifId,
+                eventType = if (request.suspended) "ACCOUNT_SUSPENDED" else "ACCOUNT_REACTIVATED",
+                title = title,
+                body = body,
+                sendEmail = true,
+                sendSms = true,
+                sendPush = !request.suspended
+            )
         }
+        messagingGateway?.dispatchNotification(command)
+        return dto
     }
 
     override fun adminDeleteUser(principal: AuthPrincipal, targetUserId: Long): MessageResponseDto {
@@ -714,7 +1110,7 @@ class ExposedAuthAndUserService(
             bytes = bytes
         )
         val now = DateTimeUtils.nowUtc()
-        return transaction(db) {
+        val docDto = transaction(db) {
             val docId = IdentityDocumentsTable.insertAndGetId {
                 it[userId] = principal.userId
                 it[userRole] = principal.role
@@ -754,6 +1150,15 @@ class ExposedAuthAndUserService(
 
             IdentityDocumentsTable.selectAll().where { IdentityDocumentsTable.id eq docId }.single().toIdentityDocumentDto()
         }
+        messagingGateway?.dispatchToActiveAdmins(
+            eventType = "KYC_SUBMITTED",
+            title = "Nouveau dossier KYC soumis",
+            body = "L'utilisateur #${principal.userId} (${principal.role}) a soumis un document $docType pour vérification.",
+            sendEmail = true,
+            sendSms = false,
+            sendPush = true
+        )
+        return docDto
     }
 
     override fun listKycDocuments(principal: AuthPrincipal, targetUserId: Long?): List<IdentityDocumentDto> = transaction(db) {
@@ -815,7 +1220,7 @@ class ExposedAuthAndUserService(
         val userVerifStatus = if (request.approved) "VERIFIE" else "REFUSE"
         val now = DateTimeUtils.nowUtc()
 
-        return transaction(db) {
+        val (docDto, command) = transaction(db) {
             val row = IdentityDocumentsTable.selectAll().where { IdentityDocumentsTable.id eq docId }.singleOrNull()
                 ?: throw NotFoundException("Document KYC introuvable.")
 
@@ -851,23 +1256,37 @@ class ExposedAuthAndUserService(
                 it[timestamp] = now
             }
 
-            NotificationsTable.insert {
+            val notifTitle = if (request.approved) "Identité vérifiée" else "Pièce d'identité refusée"
+            val notifMessage = if (request.approved) {
+                "Votre dossier d'identité a été validé."
+            } else {
+                "Votre justificatif d'identité a été refusé : ${request.notes.trim()}"
+            }
+            val notifId = NotificationsTable.insertAndGetId {
                 it[userId] = targetUserId
-                it[title] = if (request.approved) "Identité vérifiée" else "Pièce d'identité refusée"
-                it[message] = if (request.approved) {
-                    "Votre dossier d'identité a été validé."
-                } else {
-                    "Votre justificatif d'identité a été refusé : ${request.notes.trim()}"
-                }
+                it[title] = notifTitle
+                it[message] = notifMessage
                 it[type] = "IDENTITY_VERIFICATION"
                 it[isRead] = false
                 it[relatedEntityType] = "KYC"
                 it[relatedEntityId] = docId
                 it[createdAt] = now
-            }
+            }.value
 
-            IdentityDocumentsTable.selectAll().where { IdentityDocumentsTable.id eq docId }.single().toIdentityDocumentDto()
+            val dto = IdentityDocumentsTable.selectAll().where { IdentityDocumentsTable.id eq docId }.single().toIdentityDocumentDto()
+            dto to NotificationDispatchCommand(
+                userId = targetUserId,
+                notificationId = notifId,
+                eventType = if (request.approved) "KYC_APPROVED" else "KYC_REJECTED",
+                title = notifTitle,
+                body = notifMessage,
+                sendEmail = true,
+                sendSms = true,
+                sendPush = true
+            )
         }
+        messagingGateway?.dispatchNotification(command)
+        return docDto
     }
 
     override fun listIdentityReviewLogs(principal: AuthPrincipal, targetUserId: Long?): List<IdentityReviewLogDto> =
@@ -1030,4 +1449,27 @@ class ExposedAuthAndUserService(
         reviewedAtMillis = this[IdentityDocumentsTable.reviewedAt]?.toEpochMillis(),
         submittedAtMillis = this[IdentityDocumentsTable.submittedAt].toEpochMillis()
     )
+
+    private data class RegisterResult(
+        val user: UserDto,
+        val otpCode: String?,
+        val otpTokenId: Long?,
+        val isNewUser: Boolean
+    )
+
+    private data class PendingOtpPayload(
+        val userId: Long,
+        val email: String,
+        val phone: String,
+        val fullName: String,
+        val otpCode: String,
+        val otpTokenId: Long
+    )
+
+    private sealed interface OtpVerifyOutcome {
+        data class Success(val userId: Long) : OtpVerifyOutcome
+        data object Expired : OtpVerifyOutcome
+        data object TooManyAttempts : OtpVerifyOutcome
+        data object Invalid : OtpVerifyOutcome
+    }
 }

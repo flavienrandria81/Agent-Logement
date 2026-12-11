@@ -44,13 +44,17 @@ data class SyncReport(
 class SyncManager(
     private val database: AppDatabase,
     private val apiClient: MadaImmoApiClient,
-    private val tokenStorage: DataStoreTokenStorage
+    private val tokenStorage: DataStoreTokenStorage,
+    private val fcmTokenManager: com.example.notifications.FcmTokenManager? = null
 ) {
     private val userDao = database.userDao()
     private val propertyDao = database.propertyDao()
     private val interactionDao = database.interactionDao()
 
     suspend fun syncAll(currentUser: User?): SyncReport = withContext(Dispatchers.IO) {
+        val currentAccountKey = currentUser?.let { "${it.serverId ?: it.id}:${it.email.trim().lowercase()}" }
+        runCatching { fcmTokenManager?.flushPendingRevocation(currentAccountKey = currentAccountKey) }
+
         val accessToken = tokenStorage.getAccessToken()
         if (accessToken.isNullOrBlank()) {
             return@withContext SyncReport(offlineSkipped = true)
@@ -93,8 +97,50 @@ class SyncManager(
         val pending = propertyDao.getPendingSyncProperties()
         for (prop in pending) {
             val mutationUuid = prop.clientMutationUuid ?: UUID.randomUUID().toString()
-            val images = propertyDao.getImagesForPropertySync(prop.id).map { it.imageUrl }
-            val primaryIdx = propertyDao.getImagesForPropertySync(prop.id)
+            val storedImages = propertyDao.getImagesForPropertySync(prop.id)
+            val resolvedImages = mutableListOf<PropertyImage>()
+            var uploadBlockedOffline = false
+
+            for ((index, img) in storedImages.withIndex()) {
+                val rawUrl = img.imageUrl.trim()
+                if (rawUrl.startsWith("file:")) {
+                    val file = runCatching { java.io.File(java.net.URI(rawUrl)) }.getOrNull()
+                        ?: java.io.File(rawUrl.removePrefix("file://").removePrefix("file:"))
+                    if (file.exists() && file.isFile && file.length() in 1L..(15L * 1024L * 1024L)) {
+                        val bytes = runCatching { file.readBytes() }.getOrNull()
+                        if (bytes != null && bytes.isNotEmpty()) {
+                            val uploadRes = apiClient.uploadMedia(
+                                fileName = file.name.ifBlank { "property_${prop.id}_$index.jpg" },
+                                category = "properties",
+                                bytes = bytes
+                            )
+                            if (uploadRes.isSuccess) {
+                                val remoteUrl = apiClient.resolveMediaUrl(uploadRes.getOrThrow().url)
+                                resolvedImages.add(img.copy(imageUrl = remoteUrl))
+                            } else {
+                                val err = uploadRes.exceptionOrNull()
+                                if (MadaImmoApiClient.isConnectivityFailure(err)) {
+                                    uploadBlockedOffline = true
+                                    break
+                                }
+                                resolvedImages.add(img)
+                            }
+                        }
+                    }
+                } else if (!rawUrl.startsWith("content://")) {
+                    resolvedImages.add(img)
+                }
+            }
+            if (uploadBlockedOffline) {
+                continue
+            }
+            if (resolvedImages != storedImages && resolvedImages.isNotEmpty()) {
+                propertyDao.deleteImagesForProperty(prop.id)
+                propertyDao.insertPropertyImages(resolvedImages)
+            }
+
+            val images = resolvedImages.map { it.imageUrl }
+            val primaryIdx = resolvedImages
                 .indexOfFirst { it.isPrimary }
                 .takeIf { it >= 0 } ?: 0
 

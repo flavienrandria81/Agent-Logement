@@ -6,6 +6,10 @@ import com.madaimmo.backend.models.dto.AdminChangeRoleRequestDto
 import com.madaimmo.backend.models.dto.AdminCreateUserRequestDto
 import com.madaimmo.backend.models.dto.AdminSuspendRequestDto
 import com.madaimmo.backend.models.dto.ChangePasswordRequestDto
+import com.madaimmo.backend.models.dto.EmailVerificationConfirmDto
+import com.madaimmo.backend.models.dto.EmailVerificationRequestDto
+import com.madaimmo.backend.models.dto.FcmTokenDeleteRequestDto
+import com.madaimmo.backend.models.dto.FcmTokenRegisterRequestDto
 import com.madaimmo.backend.models.dto.KycReviewRequestDto
 import com.madaimmo.backend.models.dto.KycUploadRequestDto
 import com.madaimmo.backend.models.dto.LoginRequestDto
@@ -147,6 +151,31 @@ fun Route.registerAuthAndUserRoutes(
             }
 
             authenticate("auth-jwt", optional = true) {
+                post("/verify-email/request") {
+                    enforceLimit(
+                        clientIp = call.request.origin.remoteAddress,
+                        userAgent = call.request.userAgent(),
+                        resource = "/api/v1/auth/verify-email/request",
+                        policy = RateLimitPolicy("EMAIL_VERIFY_REQ", rateLimitConfig.passwordResetMaxPerMinute, rateLimitConfig.windowMillis)
+                    )
+                    val principal = call.optionalAuthPrincipal()
+                    val request = call.receiveNullable<EmailVerificationRequestDto>() ?: EmailVerificationRequestDto()
+                    call.respond(HttpStatusCode.OK, service.requestEmailVerification(principal, request))
+                }
+            }
+
+            post("/verify-email/confirm") {
+                enforceLimit(
+                    clientIp = call.request.origin.remoteAddress,
+                    userAgent = call.request.userAgent(),
+                    resource = "/api/v1/auth/verify-email/confirm",
+                    policy = RateLimitPolicy("EMAIL_VERIFY_CONFIRM", rateLimitConfig.passwordResetMaxPerMinute, rateLimitConfig.windowMillis)
+                )
+                val request = call.receive<EmailVerificationConfirmDto>()
+                call.respond(HttpStatusCode.OK, service.confirmEmailVerification(request))
+            }
+
+            authenticate("auth-jwt", optional = true) {
                 post("/logout") {
                     val principal = call.optionalAuthPrincipal()
                     val body = call.receiveNullable<LogoutRequestDto>()
@@ -178,6 +207,18 @@ fun Route.registerAuthAndUserRoutes(
                 val principal = call.requireAuth(service)
                 val request = call.receive<ProfileUpdateRequestDto>()
                 call.respond(HttpStatusCode.OK, service.updateProfile(principal, request))
+            }
+
+            post("/users/me/fcm-token") {
+                val principal = call.requireAuth(service)
+                val request = call.receive<FcmTokenRegisterRequestDto>()
+                call.respond(HttpStatusCode.OK, service.registerFcmToken(principal, request))
+            }
+
+            delete("/users/me/fcm-token") {
+                val principal = call.requireAuth(service)
+                val request = call.receiveNullable<FcmTokenDeleteRequestDto>()
+                call.respond(HttpStatusCode.OK, service.deleteFcmToken(principal, request))
             }
 
             get("/users/owners") {
@@ -277,6 +318,12 @@ fun Route.registerAuthAndUserRoutes(
                     val threatsOnly = call.request.queryParameters["threatsOnly"]?.toBooleanStrictOrNull() ?: false
                     val limit = call.request.queryParameters["limit"]?.toIntOrNull() ?: 100
                     call.respond(HttpStatusCode.OK, service.listSecurityLogs(principal, threatsOnly, limit))
+                }
+
+                get("/notification-logs") {
+                    val principal = call.requireAuth(service, allowedRoles = setOf("ADMIN"))
+                    val limit = call.request.queryParameters["limit"]?.toIntOrNull() ?: 100
+                    call.respond(HttpStatusCode.OK, service.listNotificationDeliveryLogs(principal, limit))
                 }
             }
         }

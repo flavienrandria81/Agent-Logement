@@ -11,6 +11,7 @@ import com.example.data.remote.MadaImmoApiClient
 import com.example.data.remote.SyncManager
 import com.example.data.repository.PropertyRepository
 import com.example.data.repository.RealEstateRepository
+import com.example.notifications.FcmTokenManager
 
 object DatabaseModule {
 
@@ -25,6 +26,9 @@ object DatabaseModule {
 
     @Volatile
     private var syncManagerInstance: SyncManager? = null
+
+    @Volatile
+    private var fcmTokenManagerInstance: FcmTokenManager? = null
 
     fun provideDatabase(context: Context): AppDatabase {
         return instance ?: synchronized(this) {
@@ -106,8 +110,19 @@ object DatabaseModule {
             syncManagerInstance ?: SyncManager(
                 database = provideDatabase(context),
                 apiClient = provideApiClient(context),
-                tokenStorage = provideTokenStorage(context)
+                tokenStorage = provideTokenStorage(context),
+                fcmTokenManager = provideFcmTokenManager(context)
             ).also { syncManagerInstance = it }
+        }
+    }
+
+    fun provideFcmTokenManager(context: Context): FcmTokenManager {
+        return fcmTokenManagerInstance ?: synchronized(this) {
+            fcmTokenManagerInstance ?: FcmTokenManager(
+                context = context.applicationContext,
+                apiClient = provideApiClient(context),
+                tokenStorage = provideTokenStorage(context)
+            ).also { fcmTokenManagerInstance = it }
         }
     }
 
@@ -124,6 +139,7 @@ object DatabaseModule {
             apiClientInstance = null
             syncManagerInstance = null
             tokenStorageInstance = null
+            fcmTokenManagerInstance = null
         }
     }
 

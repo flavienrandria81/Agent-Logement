@@ -1,3 +1,9 @@
 <resources>
     <string name="app_name">MadaImmo</string>
+    <string name="notification_channel_id">madaimmo_notifications</string>
+    <string name="notification_channel_name">Notifications MadaImmo</string>
+    <string name="notification_channel_description">Alertes de visites, messages, contrats, paiements et sécurité</string>
+    <string name="email_verification_title">Vérifier mon adresse email</string>
+    <string name="email_verification_send_code">Envoyer un code OTP</string>
+    <string name="email_verification_confirm">Confirmer le code</string>
 </resources>

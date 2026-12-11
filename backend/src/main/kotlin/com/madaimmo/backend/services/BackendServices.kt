@@ -37,6 +37,17 @@ interface AuthAndUserService : SecurityAuditLogger {
     fun listIdentityReviewLogs(principal: AuthPrincipal, targetUserId: Long?): List<IdentityReviewLogDto>
     fun listSecurityLogs(principal: AuthPrincipal, threatsOnly: Boolean, limit: Int): List<SecurityAuditLogDto>
     fun listAgencies(): List<AgencyDto>
+
+    fun requestEmailVerification(principal: AuthPrincipal?, request: EmailVerificationRequestDto): MessageResponseDto =
+        MessageResponseDto("Vérification email indisponible.")
+    fun confirmEmailVerification(request: EmailVerificationConfirmDto): MessageResponseDto =
+        MessageResponseDto("Email vérifié.")
+    fun registerFcmToken(principal: AuthPrincipal, request: FcmTokenRegisterRequestDto): FcmTokenResponseDto =
+        FcmTokenResponseDto(0L, principal.userId, request.platform, request.deviceId, true, System.currentTimeMillis())
+    fun deleteFcmToken(principal: AuthPrincipal, request: FcmTokenDeleteRequestDto?): MessageResponseDto =
+        MessageResponseDto("Jeton FCM désactivé.")
+    fun listNotificationDeliveryLogs(principal: AuthPrincipal, limit: Int = 100): List<NotificationDeliveryLogDto> =
+        emptyList()
 }
 
 interface PropertyService {

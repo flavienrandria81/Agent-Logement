@@ -2,35 +2,61 @@ package com.example
 
 import android.content.Context
 import androidx.test.core.app.ApplicationProvider
+import com.example.data.auth.AuthRepository
 import com.example.data.auth.AuthTokens
 import com.example.data.auth.DataStoreTokenStorage
 import com.example.data.auth.JwtManager
+import com.example.data.auth.LoginRequest
 import com.example.data.local.AppDatabase
 import com.example.data.local.DatabaseInitializer
 import com.example.data.model.AccountStatus
 import com.example.data.model.InquiryType
+import com.example.data.model.Property
+import com.example.data.model.PropertyImage
 import com.example.data.model.PropertyStatus
 import com.example.data.model.PropertyType
+import com.example.data.model.Report
+import com.example.data.model.ReportStatus
 import com.example.data.model.TransactionType
 import com.example.data.model.User
 import com.example.data.model.UserRole
+import com.example.data.model.VisitRequest
+import com.example.data.model.VisitStatus
 import com.example.data.remote.ApiHttpException
 import com.example.data.remote.AuthResponseDto
 import com.example.data.remote.AuthTokensDto
 import com.example.data.remote.ContractDto
+import com.example.data.remote.CreatePropertyRequestDto
+import com.example.data.remote.EmailVerificationConfirmDto
+import com.example.data.remote.EmailVerificationRequestDto
+import com.example.data.remote.FcmTokenDeleteRequestDto
+import com.example.data.remote.FcmTokenRegisterRequestDto
+import com.example.data.remote.FcmTokenResponseDto
 import com.example.data.remote.MadaImmoApiClient
 import com.example.data.remote.MediaUploadResponseDto
+import com.example.data.remote.MessageResponseDto
+import com.example.data.remote.PropertyDto
+import com.example.data.remote.PropertyImageDto
+import com.example.data.remote.ReportDto
+import com.example.data.remote.ResolveReportRequestDto
+import com.example.data.remote.SyncManager
+import com.example.data.remote.SyncPullResponseDto
 import com.example.data.remote.UserDto
+import com.example.data.remote.VisitDto
 import com.example.data.repository.RealEstateRepository
+import com.example.notifications.FcmTokenManager
 import io.ktor.client.engine.mock.MockEngine
 import io.ktor.client.engine.mock.respond
 import io.ktor.http.ContentType
 import io.ktor.http.HttpHeaders
+import io.ktor.http.HttpMethod
 import io.ktor.http.HttpStatusCode
+import io.ktor.http.content.OutgoingContent
 import io.ktor.http.headersOf
 import kotlinx.coroutines.runBlocking
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
+import java.io.File
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotEquals
@@ -275,5 +301,605 @@ class ProductionReadinessClientTest {
             message = "Doublon"
         )
         assertTrue(duplicateOffer.isFailure)
+    }
+
+    @Test
+    fun `FcmTokenManager and MadaImmoApiClient safely handle missing FirebaseApp, FCM register and unregister, and email OTP endpoints`(): Unit = runBlocking {
+        val tokenStorage = DataStoreTokenStorage(context)
+        tokenStorage.saveTokens(
+            AuthTokens(accessToken = "valid_access", refreshToken = "valid_refresh", expiresIn = 3600L),
+            User(
+                id = 77L,
+                firstName = "Aina",
+                lastName = "Ravelo",
+                email = "aina@mada.mg",
+                role = UserRole.USER,
+                accountStatus = AccountStatus.ACTIVE,
+                emailVerified = false
+            )
+        )
+
+        var registeredPayload: FcmTokenRegisterRequestDto? = null
+        var deletedPayload: FcmTokenDeleteRequestDto? = null
+        var requestedEmailOtp: EmailVerificationRequestDto? = null
+        var confirmedEmailOtp: EmailVerificationConfirmDto? = null
+
+        val engine = MockEngine { request ->
+            val path = request.url.encodedPath
+            val bodyBytes = (request.body as? OutgoingContent.ByteArrayContent)?.bytes()?.toString(Charsets.UTF_8).orEmpty()
+            when {
+                path == "/api/v1/users/me/fcm-token" && request.method == HttpMethod.Post -> {
+                    registeredPayload = json.decodeFromString<FcmTokenRegisterRequestDto>(bodyBytes)
+                    respond(
+                        content = json.encodeToString(
+                            FcmTokenResponseDto(
+                                id = 11L,
+                                userId = 77L,
+                                platform = registeredPayload!!.platform,
+                                deviceId = registeredPayload!!.deviceId,
+                                isActive = true,
+                                lastSeenAtMillis = 9999L
+                            )
+                        ),
+                        status = HttpStatusCode.OK,
+                        headers = headersOf(HttpHeaders.ContentType, ContentType.Application.Json.toString())
+                    )
+                }
+                path == "/api/v1/users/me/fcm-token" && request.method == HttpMethod.Delete -> {
+                    deletedPayload = json.decodeFromString<FcmTokenDeleteRequestDto>(bodyBytes)
+                    respond(
+                        content = json.encodeToString(MessageResponseDto("Jeton FCM désactivé")),
+                        status = HttpStatusCode.OK,
+                        headers = headersOf(HttpHeaders.ContentType, ContentType.Application.Json.toString())
+                    )
+                }
+                path == "/api/v1/auth/verify-email/request" && request.method == HttpMethod.Post -> {
+                    requestedEmailOtp = json.decodeFromString<EmailVerificationRequestDto>(bodyBytes)
+                    respond(
+                        content = json.encodeToString(MessageResponseDto("Code OTP envoyé")),
+                        status = HttpStatusCode.OK,
+                        headers = headersOf(HttpHeaders.ContentType, ContentType.Application.Json.toString())
+                    )
+                }
+                path == "/api/v1/auth/verify-email/confirm" && request.method == HttpMethod.Post -> {
+                    confirmedEmailOtp = json.decodeFromString<EmailVerificationConfirmDto>(bodyBytes)
+                    respond(
+                        content = json.encodeToString(MessageResponseDto("Email vérifié")),
+                        status = HttpStatusCode.OK,
+                        headers = headersOf(HttpHeaders.ContentType, ContentType.Application.Json.toString())
+                    )
+                }
+                else -> respond(
+                    content = """{"error":"NOT_FOUND","message":"Unexpected"}""",
+                    status = HttpStatusCode.NotFound,
+                    headers = headersOf(HttpHeaders.ContentType, ContentType.Application.Json.toString())
+                )
+            }
+        }
+
+        val apiClient = MadaImmoApiClient(tokenStorage = tokenStorage, baseUrl = "https://api.madaimmo.mg", engine = engine)
+
+        // Default manager without google-services.json must return false safely without throwing
+        val safeNoFirebaseManager = FcmTokenManager(
+            context = context,
+            apiClient = apiClient,
+            tokenStorage = tokenStorage
+        )
+        assertFalse(safeNoFirebaseManager.syncTokenIfAuthenticated())
+
+        // With an injected token provider, sync registers FCM token and unregister deletes it
+        val fcmManager = FcmTokenManager(
+            context = context,
+            apiClient = apiClient,
+            tokenStorage = tokenStorage,
+            tokenFetcher = { "fcm_device_token_abc123456" }
+        )
+        assertTrue(fcmManager.syncTokenIfAuthenticated())
+        assertEquals("fcm_device_token_abc123456", registeredPayload?.fcmToken)
+        assertEquals("ANDROID", registeredPayload?.platform)
+        assertTrue(registeredPayload?.deviceId?.startsWith("android-") == true)
+
+        assertTrue(fcmManager.unregisterCurrentToken())
+        assertEquals("fcm_device_token_abc123456", deletedPayload?.fcmToken)
+        assertEquals(registeredPayload?.deviceId, deletedPayload?.deviceId)
+
+        val otpReq = apiClient.requestEmailVerification("aina@mada.mg")
+        assertTrue(otpReq.isSuccess)
+        assertEquals("aina@mada.mg", requestedEmailOtp?.email)
+
+        val otpConfirm = apiClient.confirmEmailVerification("aina@mada.mg", "482910")
+        assertTrue(otpConfirm.isSuccess)
+        assertEquals("482910", confirmedEmailOtp?.code)
+
+        tokenStorage.clearSession()
+    }
+
+    @Test
+    fun `FcmTokenManager retains token on offline logout, replays revocation on reconnect, and respects account switches`(): Unit = runBlocking {
+        context.getSharedPreferences("madaimmo_fcm_prefs", Context.MODE_PRIVATE).edit().clear().apply()
+        val tokenStorage = DataStoreTokenStorage(context)
+        tokenStorage.saveTokens(
+            AuthTokens(accessToken = "user_a_access", refreshToken = "user_a_refresh", expiresIn = 3600L),
+            User(
+                id = 101L,
+                serverId = 101L,
+                firstName = "User",
+                lastName = "Alpha",
+                email = "alpha@mada.mg",
+                role = UserRole.USER,
+                accountStatus = AccountStatus.ACTIVE
+            )
+        )
+
+        var networkOnline = false
+        val observedRequests = mutableListOf<Triple<String, String?, String>>()
+
+        val engine = MockEngine { request ->
+            val path = request.url.encodedPath
+            val auth = request.headers[HttpHeaders.Authorization]
+            val bodyBytes = (request.body as? OutgoingContent.ByteArrayContent)?.bytes()?.toString(Charsets.UTF_8).orEmpty()
+            observedRequests += Triple("${request.method.value} $path", auth, bodyBytes)
+
+            if (!networkOnline) {
+                throw java.io.IOException("Simulated offline state")
+            }
+
+            when {
+                path == "/api/v1/users/me/fcm-token" && request.method == HttpMethod.Post -> respond(
+                    content = json.encodeToString(
+                        FcmTokenResponseDto(
+                            id = 21L,
+                            userId = if (auth == "Bearer user_a_access") 101L else 202L,
+                            platform = "ANDROID",
+                            deviceId = "dev-x",
+                            isActive = true,
+                            lastSeenAtMillis = 1000L
+                        )
+                    ),
+                    status = HttpStatusCode.OK,
+                    headers = headersOf(HttpHeaders.ContentType, ContentType.Application.Json.toString())
+                )
+                path == "/api/v1/auth/logout" && request.method == HttpMethod.Post -> respond(
+                    content = json.encodeToString(MessageResponseDto("Déconnexion effectuée.")),
+                    status = HttpStatusCode.OK,
+                    headers = headersOf(HttpHeaders.ContentType, ContentType.Application.Json.toString())
+                )
+                else -> respond(
+                    content = """{"error":"NOT_FOUND","message":"Unexpected"}""",
+                    status = HttpStatusCode.NotFound,
+                    headers = headersOf(HttpHeaders.ContentType, ContentType.Application.Json.toString())
+                )
+            }
+        }
+
+        val apiClient = MadaImmoApiClient(tokenStorage = tokenStorage, baseUrl = "https://api.madaimmo.mg", engine = engine)
+        val fcmManager = FcmTokenManager(
+            context = context,
+            apiClient = apiClient,
+            tokenStorage = tokenStorage,
+            tokenFetcher = { "fcm_shared_device_token_12345" }
+        )
+
+        // 1. User A becomes online briefly to register FCM token
+        networkOnline = true
+        assertTrue(fcmManager.syncTokenIfAuthenticated("101:alpha@mada.mg"))
+        assertEquals("fcm_shared_device_token_12345", fcmManager.getCachedFcmToken())
+
+        // 2. Network drops -> User A logs out offline: token must NOT be deleted locally and revocation must be queued
+        networkOnline = false
+        assertFalse(fcmManager.unregisterCurrentToken(accountKey = "101:alpha@mada.mg", refreshToken = "user_a_refresh"))
+        assertEquals("fcm_shared_device_token_12345", fcmManager.getCachedFcmToken())
+        assertTrue(fcmManager.hasPendingRevocation())
+        tokenStorage.clearSession()
+
+        // 3. Still offline: reconnect flush fails safely and preserves pending revocation & cached token
+        assertFalse(fcmManager.flushPendingRevocation())
+        assertEquals("fcm_shared_device_token_12345", fcmManager.getCachedFcmToken())
+        assertTrue(fcmManager.hasPendingRevocation())
+
+        // 4. Network recovers while logged out -> deferred logout replays without JWT and clears cached token
+        networkOnline = true
+        assertTrue(fcmManager.flushPendingRevocation())
+        assertFalse(fcmManager.hasPendingRevocation())
+        assertEquals(null, fcmManager.getCachedFcmToken())
+        val guestReplay = observedRequests.last()
+        assertEquals("POST /api/v1/auth/logout", guestReplay.first)
+        assertEquals(null, guestReplay.second)
+        assertTrue(guestReplay.third.contains("user_a_refresh"))
+        assertTrue(guestReplay.third.contains("fcm_shared_device_token_12345"))
+
+        // 5. Multi-account switch: User A logs out offline, then User B logs in online on the same device
+        observedRequests.clear()
+        tokenStorage.saveTokens(
+            AuthTokens(accessToken = "user_a_access", refreshToken = "user_a_refresh_2", expiresIn = 3600L),
+            User(id = 101L, serverId = 101L, firstName = "User", lastName = "Alpha", email = "alpha@mada.mg", role = UserRole.USER, accountStatus = AccountStatus.ACTIVE)
+        )
+        assertTrue(fcmManager.syncTokenIfAuthenticated("101:alpha@mada.mg"))
+        networkOnline = false
+        assertFalse(fcmManager.unregisterCurrentToken(accountKey = "101:alpha@mada.mg", refreshToken = "user_a_refresh_2"))
+        tokenStorage.clearSession()
+
+        // User B signs in while online
+        networkOnline = true
+        observedRequests.clear()
+        tokenStorage.saveTokens(
+            AuthTokens(accessToken = "user_b_access", refreshToken = "user_b_refresh", expiresIn = 3600L),
+            User(id = 202L, serverId = 202L, firstName = "User", lastName = "Beta", email = "beta@mada.mg", role = UserRole.OWNER, accountStatus = AccountStatus.ACTIVE)
+        )
+        assertTrue(fcmManager.syncTokenIfAuthenticated("202:beta@mada.mg"))
+        assertFalse(fcmManager.hasPendingRevocation())
+        assertEquals("fcm_shared_device_token_12345", fcmManager.getCachedFcmToken())
+
+        // Verify User A's replay happened WITHOUT User B's Bearer token, followed by User B registering the device token
+        assertEquals(2, observedRequests.size)
+        assertEquals("POST /api/v1/auth/logout", observedRequests[0].first)
+        assertEquals(null, observedRequests[0].second)
+        assertTrue(observedRequests[0].third.contains("user_a_refresh_2"))
+        assertEquals("POST /api/v1/users/me/fcm-token", observedRequests[1].first)
+        assertEquals("Bearer user_b_access", observedRequests[1].second)
+
+        tokenStorage.clearSession()
+    }
+
+    @Test
+    fun `SyncManager uploads pending file photos before creating property and clears session on 401 refresh failure`(): Unit = runBlocking {
+        val db = AppDatabase.getDatabase(context)
+        val tokenStorage = DataStoreTokenStorage(context)
+        tokenStorage.clearSession()
+        tokenStorage.saveComparedPropertyIds(listOf(10L, 20L))
+
+        val ownerId = db.userDao().insertUser(
+            User(
+                firstName = "Miora",
+                lastName = "Rakoto",
+                email = "miora.sync.${System.nanoTime()}@mada.mg",
+                passwordHash = JwtManager.hashPasswordSalted("pass1234"),
+                role = UserRole.OWNER,
+                accountStatus = AccountStatus.ACTIVE,
+                emailVerified = true,
+                serverId = 808L,
+                syncStatus = "SYNCED"
+            )
+        )
+        tokenStorage.saveTokens(
+            AuthTokens(accessToken = "sync_access", refreshToken = "sync_refresh", expiresIn = 3600L),
+            User(
+                id = ownerId,
+                serverId = 808L,
+                firstName = "Miora",
+                lastName = "Rakoto",
+                email = "miora.sync@mada.mg",
+                role = UserRole.OWNER,
+                accountStatus = AccountStatus.ACTIVE
+            )
+        )
+
+        val tempPhoto = File(context.cacheDir, "offline_villa_${System.nanoTime()}.jpg").apply {
+            writeBytes(byteArrayOf(0xFF.toByte(), 0xD8.toByte(), 0xFF.toByte(), 0xE0.toByte()))
+        }
+        val localPropId = db.propertyDao().insertPropertyWithImages(
+            Property(
+                ownerId = ownerId,
+                title = "Villa Offline Sync",
+                description = "Avec photo locale",
+                price = 180_000_000.0,
+                propertyType = PropertyType.VILLA,
+                transactionType = TransactionType.SALE,
+                address = "Ivandry",
+                city = "Antananarivo",
+                district = "Ivandry",
+                latitude = -18.879,
+                longitude = 47.521,
+                area = 210.0,
+                bedrooms = 4,
+                bathrooms = 2,
+                rooms = 6,
+                status = PropertyStatus.PENDING,
+                syncStatus = "PENDING_CREATE",
+                clientMutationUuid = "mut-photo-${System.nanoTime()}"
+            ),
+            listOf(PropertyImage(propertyId = 0L, imageUrl = tempPhoto.toURI().toString(), isPrimary = true, displayOrder = 0))
+        )
+
+        var capturedCreateDto: CreatePropertyRequestDto? = null
+        var mediaUploadedFirst = false
+
+        val engine = MockEngine { request ->
+            val path = request.url.encodedPath
+            val bodyBytes = (request.body as? OutgoingContent.ByteArrayContent)?.bytes()?.toString(Charsets.UTF_8).orEmpty()
+            when {
+                path == "/api/v1/media/upload" -> {
+                    mediaUploadedFirst = capturedCreateDto == null
+                    respond(
+                        content = json.encodeToString(
+                            MediaUploadResponseDto(
+                                relativePath = "media_properties/villa.jpg",
+                                url = "/api/v1/media/properties/villa.jpg",
+                                mimeType = "image/jpeg",
+                                fileSizeBytes = 4L,
+                                sha256Checksum = "deadbeef"
+                            )
+                        ),
+                        status = HttpStatusCode.Created,
+                        headers = headersOf(HttpHeaders.ContentType, ContentType.Application.Json.toString())
+                    )
+                }
+                path == "/api/v1/properties" && request.method == HttpMethod.Post -> {
+                    val created = json.decodeFromString<CreatePropertyRequestDto>(bodyBytes)
+                    capturedCreateDto = created
+                    respond(
+                        content = json.encodeToString(
+                            PropertyDto(
+                                id = 950L,
+                                ownerId = 808L,
+                                title = created.title,
+                                description = created.description,
+                                price = created.price,
+                                propertyType = created.propertyType,
+                                transactionType = created.transactionType,
+                                status = "PENDING",
+                                address = created.address,
+                                city = created.city,
+                                district = created.district,
+                                images = listOf(PropertyImageDto(id = 1L, propertyId = 950L, imageUrl = "/api/v1/media/properties/villa.jpg", isPrimary = true, displayOrder = 0)),
+                                clientMutationUuid = created.clientMutationUuid,
+                                createdAtMillis = 1000L,
+                                updatedAtMillis = 1000L
+                            )
+                        ),
+                        status = HttpStatusCode.Created,
+                        headers = headersOf(HttpHeaders.ContentType, ContentType.Application.Json.toString())
+                    )
+                }
+                path == "/api/v1/sync/pull" -> respond(
+                    content = json.encodeToString(SyncPullResponseDto(serverTimestampMillis = 5555L)),
+                    status = HttpStatusCode.OK,
+                    headers = headersOf(HttpHeaders.ContentType, ContentType.Application.Json.toString())
+                )
+                path == "/api/v1/auth/refresh" -> respond(
+                    content = """{"error":"UNAUTHORIZED","message":"Refresh expiré"}""",
+                    status = HttpStatusCode.Unauthorized,
+                    headers = headersOf(HttpHeaders.ContentType, ContentType.Application.Json.toString())
+                )
+                path == "/api/v1/users/me" -> respond(
+                    content = """{"error":"UNAUTHORIZED","message":"Token expiré"}""",
+                    status = HttpStatusCode.Unauthorized,
+                    headers = headersOf(HttpHeaders.ContentType, ContentType.Application.Json.toString())
+                )
+                else -> respond(
+                    content = """{"error":"NOT_FOUND","message":"Unexpected $path"}""",
+                    status = HttpStatusCode.NotFound,
+                    headers = headersOf(HttpHeaders.ContentType, ContentType.Application.Json.toString())
+                )
+            }
+        }
+
+        val apiClient = MadaImmoApiClient(tokenStorage = tokenStorage, baseUrl = "https://api.madaimmo.mg", engine = engine)
+        val syncManager = SyncManager(db, apiClient, tokenStorage)
+        val report = syncManager.syncAll(db.userDao().getUserByIdSync(ownerId))
+
+        assertTrue(report.pushedCount >= 1)
+        assertTrue(mediaUploadedFirst)
+        assertEquals(listOf("https://api.madaimmo.mg/api/v1/media/properties/villa.jpg"), capturedCreateDto?.imageUrls)
+        val syncedProp = db.propertyDao().getPropertyByIdSync(localPropId)
+        assertEquals(950L, syncedProp?.serverId)
+        assertEquals("SYNCED", syncedProp?.syncStatus)
+        val persistedImages = db.propertyDao().getImagesForPropertySync(localPropId)
+        assertEquals("https://api.madaimmo.mg/api/v1/media/properties/villa.jpg", persistedImages.first().imageUrl)
+
+        // When both access and refresh tokens are rejected with 401, session is cleared cleanly
+        val meFailure = apiClient.getMe()
+        assertTrue(meFailure.isFailure)
+        assertEquals(null, tokenStorage.getAccessToken())
+        assertEquals(null, tokenStorage.getRefreshToken())
+        tempPhoto.delete()
+        tokenStorage.clearSession()
+    }
+
+    @Test
+    fun `RealEstateRepository updates serverId on visit reschedule and syncs report resolution and account-switch cursor reset`(): Unit = runBlocking {
+        val db = AppDatabase.getDatabase(context)
+        val tokenStorage = DataStoreTokenStorage(context)
+        tokenStorage.clearSession()
+
+        val unique = System.nanoTime()
+        val adminId = db.userDao().insertUser(
+            User(
+                firstName = "Admin",
+                lastName = "Mada",
+                email = "admin.$unique@mada.mg",
+                passwordHash = JwtManager.hashPasswordSalted("Admin123!"),
+                role = UserRole.ADMIN,
+                accountStatus = AccountStatus.ACTIVE,
+                emailVerified = true,
+                serverId = 1001L,
+                syncStatus = "SYNCED"
+            )
+        )
+        val ownerId = db.userDao().insertUser(
+            User(
+                firstName = "Owner",
+                lastName = "One",
+                email = "owner.$unique@mada.mg",
+                passwordHash = JwtManager.hashPasswordSalted("Owner123!"),
+                role = UserRole.OWNER,
+                accountStatus = AccountStatus.ACTIVE,
+                emailVerified = true,
+                serverId = 1002L,
+                syncStatus = "SYNCED"
+            )
+        )
+        val visitorId = db.userDao().insertUser(
+            User(
+                firstName = "Visitor",
+                lastName = "Two",
+                email = "visitor.$unique@mada.mg",
+                passwordHash = JwtManager.hashPasswordSalted("Visitor123!"),
+                role = UserRole.USER,
+                accountStatus = AccountStatus.ACTIVE,
+                emailVerified = true,
+                serverId = 1003L,
+                syncStatus = "SYNCED"
+            )
+        )
+
+        tokenStorage.saveTokens(
+            AuthTokens(accessToken = "admin_access", refreshToken = "admin_refresh", expiresIn = 3600L),
+            User(
+                id = adminId,
+                serverId = 1001L,
+                firstName = "Admin",
+                lastName = "Mada",
+                email = "admin.$unique@mada.mg",
+                role = UserRole.ADMIN,
+                accountStatus = AccountStatus.ACTIVE
+            )
+        )
+        tokenStorage.saveLastSyncAtMillis(987654321L)
+
+        val propId = db.propertyDao().insertProperty(
+            Property(
+                ownerId = ownerId,
+                title = "Maison Ambatobe",
+                description = "Maison familiale",
+                price = 200_000_000.0,
+                propertyType = PropertyType.HOUSE,
+                transactionType = TransactionType.SALE,
+                address = "Ambatobe",
+                city = "Antananarivo",
+                district = "Ambatobe",
+                latitude = -18.870,
+                longitude = 47.550,
+                area = 180.0,
+                bedrooms = 3,
+                bathrooms = 2,
+                rooms = 5,
+                status = PropertyStatus.PUBLISHED,
+                serverId = 500L,
+                syncStatus = "SYNCED"
+            )
+        )
+        val visitId = db.interactionDao().insertVisitRequest(
+            VisitRequest(
+                userId = visitorId,
+                propertyId = propId,
+                requestedDate = "2026-06-10",
+                requestedTime = "10:00",
+                status = VisitStatus.ACCEPTED,
+                serverId = 600L,
+                syncStatus = "SYNCED"
+            )
+        )
+        val reportId = db.interactionDao().insertReport(
+            Report(
+                userId = visitorId,
+                propertyId = propId,
+                reason = "FAKE",
+                description = "Vérification requise",
+                status = ReportStatus.PENDING,
+                serverId = 700L,
+                syncStatus = "SYNCED"
+            )
+        )
+
+        var resolvedReportPayload: ResolveReportRequestDto? = null
+        val engine = MockEngine { request ->
+            val path = request.url.encodedPath
+            val bodyBytes = (request.body as? OutgoingContent.ByteArrayContent)?.bytes()?.toString(Charsets.UTF_8).orEmpty()
+            when {
+                path == "/api/v1/visits/600/reschedule" && request.method == HttpMethod.Post -> respond(
+                    content = json.encodeToString(
+                        VisitDto(
+                            id = 601L,
+                            userId = 1003L,
+                            propertyId = 500L,
+                            ownerId = 1002L,
+                            requestedDate = "2026-06-15",
+                            requestedTime = "14:30",
+                            status = "PENDING",
+                            rescheduledFromVisitId = 600L,
+                            createdAtMillis = 1000L,
+                            updatedAtMillis = 2000L
+                        )
+                    ),
+                    status = HttpStatusCode.OK,
+                    headers = headersOf(HttpHeaders.ContentType, ContentType.Application.Json.toString())
+                )
+                path == "/api/v1/reports/700/resolve" && request.method == HttpMethod.Post -> {
+                    resolvedReportPayload = json.decodeFromString<ResolveReportRequestDto>(bodyBytes)
+                    respond(
+                        content = json.encodeToString(
+                            ReportDto(
+                                id = 700L,
+                                userId = 1003L,
+                                propertyId = 500L,
+                                reason = "FAKE",
+                                description = "Vérification requise",
+                                status = resolvedReportPayload!!.status,
+                                resolvedBy = 1001L,
+                                resolvedAtMillis = 3000L,
+                                createdAtMillis = 1000L
+                            )
+                        ),
+                        status = HttpStatusCode.OK,
+                        headers = headersOf(HttpHeaders.ContentType, ContentType.Application.Json.toString())
+                    )
+                }
+                path == "/api/v1/auth/login" && request.method == HttpMethod.Post -> respond(
+                    content = json.encodeToString(
+                        AuthResponseDto(
+                            tokens = AuthTokensDto(accessToken = "owner_access", refreshToken = "owner_refresh", expiresIn = 3600L),
+                            user = UserDto(
+                                id = 1002L,
+                                firstName = "Owner",
+                                lastName = "One",
+                                email = "owner.$unique@mada.mg",
+                                role = "OWNER",
+                                accountStatus = "ACTIVE",
+                                emailVerified = true,
+                                createdAtMillis = 1000L,
+                                updatedAtMillis = 2000L
+                            )
+                        )
+                    ),
+                    status = HttpStatusCode.OK,
+                    headers = headersOf(HttpHeaders.ContentType, ContentType.Application.Json.toString())
+                )
+                else -> respond(
+                    content = """{"error":"NOT_FOUND","message":"Unexpected $path"}""",
+                    status = HttpStatusCode.NotFound,
+                    headers = headersOf(HttpHeaders.ContentType, ContentType.Application.Json.toString())
+                )
+            }
+        }
+
+        val apiClient = MadaImmoApiClient(tokenStorage = tokenStorage, baseUrl = "https://api.madaimmo.mg", engine = engine)
+        val repo = RealEstateRepository(context = context, apiClientOverride = apiClient)
+
+        val reschedResult = repo.rescheduleVisit(visitorId, visitId, "2026-06-15", "14:30")
+        assertTrue(reschedResult.isSuccess)
+        val updatedVisit = db.interactionDao().getVisitById(visitId)
+        assertEquals(601L, updatedVisit?.serverId)
+        assertEquals(600L, updatedVisit?.rescheduledFromVisitId)
+        assertEquals("SYNCED", updatedVisit?.syncStatus)
+
+        val resolveResult = repo.resolveReport(adminId, reportId, ReportStatus.RESOLVED)
+        assertTrue(resolveResult.isSuccess)
+        assertEquals("RESOLVED", resolvedReportPayload?.status)
+        val updatedReport = db.interactionDao().getReportById(reportId)
+        assertEquals(ReportStatus.RESOLVED, updatedReport?.status)
+        assertEquals("SYNCED", updatedReport?.syncStatus)
+
+        // Account switch resets incremental sync timestamp to 0L
+        val authRepo = AuthRepository(
+            context = context,
+            apiClient = apiClient,
+            fcmTokenManager = FcmTokenManager(context, apiClient, tokenStorage)
+        )
+        val switchLogin = authRepo.login(LoginRequest("owner.$unique@mada.mg", "Owner123!"))
+        assertTrue(switchLogin.isSuccess)
+        assertEquals(0L, tokenStorage.getLastSyncAtMillis())
+
+        tokenStorage.clearSession()
     }
 }

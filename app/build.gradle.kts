@@ -120,6 +120,7 @@ dependencies {
   implementation(libs.ktor.client.content.negotiation)
   implementation(libs.ktor.client.json)
   implementation(libs.kotlinx.serialization.json)
+  implementation(libs.firebase.messaging)
 
   testImplementation(libs.junit)
   testImplementation(libs.androidx.room.testing)
@@ -132,4 +133,8 @@ dependencies {
   androidTestImplementation(libs.androidx.ui.test.junit4)
   debugImplementation(libs.androidx.ui.tooling)
   debugImplementation(libs.androidx.ui.test.manifest)
+}
+
+if (file("google-services.json").exists()) {
+  apply(plugin = "com.google.gms.google-services")
 }

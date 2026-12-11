@@ -84,6 +84,18 @@ object NotificationsTable : LongIdTable("notifications") {
     val createdAt = timestampWithTimeZone("created_at")
 }
 
+object NotificationDeliveryLogsTable : LongIdTable("notification_delivery_logs") {
+    val notificationId = reference("notification_id", NotificationsTable, onDelete = ReferenceOption.SET_NULL).nullable()
+    val userId = reference("user_id", UsersTable, onDelete = ReferenceOption.SET_NULL).nullable()
+    val channel = varchar("channel", 20)
+    val eventType = varchar("event_type", 80)
+    val recipientMasked = varchar("recipient_masked", 180).default("")
+    val status = varchar("status", 30)
+    val providerMessageId = varchar("provider_message_id", 160).nullable()
+    val errorSummary = text("error_summary").default("")
+    val createdAt = timestampWithTimeZone("created_at")
+}
+
 object FavoritesTable : Table("favorites") {
     val userId = reference("user_id", UsersTable, onDelete = ReferenceOption.CASCADE)
     val propertyId = reference("property_id", PropertiesTable, onDelete = ReferenceOption.CASCADE)

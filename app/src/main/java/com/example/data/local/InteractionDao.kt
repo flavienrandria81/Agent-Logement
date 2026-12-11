@@ -91,6 +91,7 @@ interface InteractionDao {
         SET requestedDate = :newDate,
             requestedTime = :newTime,
             status = 'PENDING',
+            rescheduledFromVisitId = COALESCE(:rescheduledFromVisitId, rescheduledFromVisitId),
             updatedAt = :updatedAt
         WHERE id = :requestId
     """)
@@ -98,6 +99,7 @@ interface InteractionDao {
         requestId: Long,
         newDate: String,
         newTime: String,
+        rescheduledFromVisitId: Long? = null,
         updatedAt: Long = System.currentTimeMillis()
     )
 
@@ -173,6 +175,9 @@ interface InteractionDao {
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun insertNotification(notification: Notification): Long
 
+    @Query("SELECT * FROM notifications WHERE id = :id LIMIT 1")
+    suspend fun getNotificationById(id: Long): Notification?
+
     @Query("UPDATE notifications SET isRead = 1 WHERE id = :id")
     suspend fun markNotificationAsRead(id: Long)
 
@@ -182,8 +187,14 @@ interface InteractionDao {
     @Query("SELECT * FROM reports ORDER BY createdAt DESC")
     fun getAllReports(): Flow<List<Report>>
 
+    @Query("SELECT * FROM reports WHERE id = :id LIMIT 1")
+    suspend fun getReportById(id: Long): Report?
+
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun insertReport(report: Report): Long
+
+    @Query("UPDATE reports SET serverId = :serverId, syncStatus = :syncStatus, lastSyncedAt = :lastSyncedAt WHERE id = :id")
+    suspend fun updateReportSyncState(id: Long, serverId: Long?, syncStatus: String, lastSyncedAt: Long?)
 
     @Query("UPDATE reports SET status = :status, resolvedBy = :adminId WHERE id = :reportId")
     suspend fun updateReportStatus(reportId: Long, status: ReportStatus, adminId: Long)

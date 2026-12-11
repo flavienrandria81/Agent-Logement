@@ -3,7 +3,7 @@ WORKDIR /workspace
 COPY gradlew settings.gradle.kts build.gradle.kts gradle.properties ./
 COPY gradle ./gradle
 COPY backend ./backend
-RUN chmod +x gradlew && ./gradlew :backend:installDist --no-daemon
+RUN sed -i 's/\r$//' gradlew && chmod +x gradlew && ./gradlew :backend:installDist --no-daemon --max-workers=2
 
 FROM eclipse-temurin:17-jre-alpine
 WORKDIR /app

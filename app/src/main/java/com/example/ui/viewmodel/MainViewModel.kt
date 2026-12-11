@@ -780,6 +780,10 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             _authError.value = null
             val result = authRepository.login(LoginRequest(email = email, password = password))
             result.onSuccess { authResult ->
+                _selectedPropertyId.value = null
+                _activeConversationId.value = null
+                _editingProperty.value = null
+                _editingPropertyImages.value = emptyList()
                 _currentUserId.value = authResult.user.id
                 _isAuthenticated.value = true
                 _isGuestMode.value = false
@@ -827,6 +831,10 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                     _isAuthenticated.value = false
                     _authError.value = "Accès refusé : Ce compte (${authResult.user.email}) ne dispose pas des privilèges administrateur requis."
                 } else {
+                    _selectedPropertyId.value = null
+                    _activeConversationId.value = null
+                    _editingProperty.value = null
+                    _editingPropertyImages.value = emptyList()
                     _currentUserId.value = authResult.user.id
                     _isAuthenticated.value = true
                     _isGuestMode.value = false
@@ -871,6 +879,55 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 val errorMsg = err.message ?: "Impossible de réinitialiser le mot de passe."
                 _uiMessage.value = errorMsg
                 onResult(false, errorMsg)
+            }
+        }
+    }
+
+    fun syncFcmToken() {
+        viewModelScope.launch {
+            authRepository.syncFcmToken()
+        }
+    }
+
+    fun onNetworkAvailable() {
+        viewModelScope.launch(Dispatchers.IO) {
+            runCatching { authRepository.flushPendingFcmRevocation() }
+            if (_isAuthenticated.value) {
+                runCatching { authRepository.syncFcmToken() }
+            }
+        }
+    }
+
+    fun requestEmailVerification(onResult: (Boolean, String) -> Unit = { _, _ -> }) {
+        val email = currentUser.value?.email
+        viewModelScope.launch {
+            val result = authRepository.requestEmailVerification(email)
+            result.onSuccess { msg ->
+                _uiMessage.value = msg
+                onResult(true, msg)
+            }.onFailure { err ->
+                val msg = err.message ?: "Erreur lors de l'envoi du code de vérification."
+                _uiMessage.value = msg
+                onResult(false, msg)
+            }
+        }
+    }
+
+    fun confirmEmailVerification(code: String, onResult: (Boolean, String) -> Unit = { _, _ -> }) {
+        val email = currentUser.value?.email
+        if (email.isNullOrBlank()) {
+            onResult(false, "Aucun utilisateur connecté.")
+            return
+        }
+        viewModelScope.launch {
+            val result = authRepository.confirmEmailVerification(email, code)
+            result.onSuccess { msg ->
+                _uiMessage.value = msg
+                onResult(true, msg)
+            }.onFailure { err ->
+                val msg = err.message ?: "Code OTP invalide ou expiré."
+                _uiMessage.value = msg
+                onResult(false, msg)
             }
         }
     }
@@ -1010,9 +1067,11 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             _currentUserId.value = 0L
             _isAuthenticated.value = false
             _isGuestMode.value = false
+            _currentTab.value = AppTab.HOME
             _selectedPropertyId.value = null
             _activeConversationId.value = null
             _editingProperty.value = null
+            _editingPropertyImages.value = emptyList()
             _pendingAction.value = null
             _uiMessage.value = "Déconnexion réussie."
         }
@@ -1349,12 +1408,6 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
-    fun triggerRentOrBuy(propertyId: Long, transactionType: TransactionType) {
-        val user = currentUser.value
-        val actionLabel = if (transactionType == TransactionType.RENT) "location" else "achat"
-        _uiMessage.value = "Demande d'$actionLabel enregistrée avec succès pour ce logement !"
-    }
-
     fun requestVisit(propertyId: Long, date: String, time: String, message: String) {
         viewModelScope.launch {
             val result = repository.requestVisit(_currentUserId.value, propertyId, date, time, message)
@@ -1480,8 +1533,13 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
     fun reportProperty(propertyId: Long, reason: String, description: String) {
         viewModelScope.launch {
-            repository.createReport(_currentUserId.value, propertyId, reason, description)
-            _uiMessage.value = "Bien signalé aux administrateurs. Merci pour votre vigilance."
+            runCatching {
+                repository.createReport(_currentUserId.value, propertyId, reason, description)
+            }.onSuccess {
+                _uiMessage.value = "Bien signalé aux administrateurs. Merci pour votre vigilance."
+            }.onFailure { err ->
+                _uiMessage.value = err.message ?: "Impossible d'envoyer le signalement."
+            }
         }
     }
 

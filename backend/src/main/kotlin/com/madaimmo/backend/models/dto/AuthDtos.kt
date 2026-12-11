@@ -29,7 +29,9 @@ data class RefreshTokenRequestDto(
 
 @Serializable
 data class LogoutRequestDto(
-    val refreshToken: String? = null
+    val refreshToken: String? = null,
+    val fcmToken: String? = null,
+    val deviceId: String? = null
 )
 
 @Serializable
@@ -212,3 +214,52 @@ data class MediaUploadResponseDto(
     val fileSizeBytes: Long,
     val sha256Checksum: String
 )
+
+@Serializable
+data class FcmTokenRegisterRequestDto(
+    val fcmToken: String,
+    val deviceId: String = "",
+    val platform: String = "ANDROID"
+)
+
+@Serializable
+data class FcmTokenDeleteRequestDto(
+    val fcmToken: String? = null,
+    val deviceId: String? = null
+)
+
+@Serializable
+data class FcmTokenResponseDto(
+    val id: Long,
+    val userId: Long,
+    val platform: String,
+    val deviceId: String,
+    val isActive: Boolean,
+    val lastSeenAtMillis: Long
+)
+
+@Serializable
+data class EmailVerificationRequestDto(
+    val email: String? = null
+)
+
+@Serializable
+data class EmailVerificationConfirmDto(
+    val email: String,
+    val code: String
+)
+
+@Serializable
+data class NotificationDeliveryLogDto(
+    val id: Long,
+    val notificationId: Long? = null,
+    val userId: Long? = null,
+    val channel: String,
+    val eventType: String,
+    val recipientMasked: String = "",
+    val status: String,
+    val providerMessageId: String? = null,
+    val errorSummary: String = "",
+    val createdAtMillis: Long
+)
+

@@ -42,10 +42,44 @@ data class RateLimitConfig(
     val windowMillis: Long = 60_000L
 )
 
+data class SmtpConfig(
+    val host: String = "",
+    val port: Int = 587,
+    val user: String = "",
+    val password: String = "",
+    val from: String = "",
+    val startTls: Boolean = true,
+    val ssl: Boolean = false,
+    val timeoutMs: Int = 10_000
+) {
+    val isConfigured: Boolean
+        get() = host.isNotBlank() && from.isNotBlank()
+}
+
+data class SmsConfig(
+    val providerUrl: String = "https://messaging.mapi.mg/api",
+    val apiKey: String = "",
+    val timeoutMs: Long = 10_000L
+) {
+    val isConfigured: Boolean
+        get() = providerUrl.isNotBlank() && apiKey.isNotBlank()
+}
+
+data class FcmConfig(
+    val credentialsPath: String = ""
+) {
+    val isConfigured: Boolean
+        get() = credentialsPath.isNotBlank() &&
+            java.io.File(credentialsPath).let { it.exists() && it.isFile && it.canRead() }
+}
+
 data class ExternalMessagingConfig(
     val smtpConfigured: Boolean = false,
     val fcmConfigured: Boolean = false,
-    val smsConfigured: Boolean = false
+    val smsConfigured: Boolean = false,
+    val smtp: SmtpConfig = SmtpConfig(),
+    val sms: SmsConfig = SmsConfig(),
+    val fcm: FcmConfig = FcmConfig()
 )
 
 data class AppConfig(
@@ -123,11 +157,68 @@ data class AppConfig(
                 .filter { it.isNotBlank() }
                 .ifEmpty { listOf("http://localhost:8080", "http://10.0.2.2:8080") }
 
+            val smtpHost = config.propertyOrNull("madaimmo.messaging.smtp.host")?.getString()?.trim()
+                ?.ifBlank { null } ?: System.getenv("SMTP_HOST")?.trim().orEmpty()
+            val smtpPort = config.propertyOrNull("madaimmo.messaging.smtp.port")?.getString()?.trim()?.toIntOrNull()
+                ?: System.getenv("SMTP_PORT")?.trim()?.toIntOrNull()
+                ?: 587
+            val smtpUser = config.propertyOrNull("madaimmo.messaging.smtp.user")?.getString()?.trim()
+                ?.ifBlank { null } ?: System.getenv("SMTP_USER")?.trim().orEmpty()
+            val smtpPassword = config.propertyOrNull("madaimmo.messaging.smtp.password")?.getString()
+                ?.ifBlank { null } ?: System.getenv("SMTP_PASSWORD").orEmpty()
+            val smtpFrom = config.propertyOrNull("madaimmo.messaging.smtp.from")?.getString()?.trim()
+                ?.ifBlank { null } ?: System.getenv("SMTP_FROM")?.trim().orEmpty()
+            val smtpStartTls = config.propertyOrNull("madaimmo.messaging.smtp.startTls")?.getString()?.trim()
+                ?.toBooleanStrictOrNull()
+                ?: System.getenv("SMTP_STARTTLS")?.trim()?.toBooleanStrictOrNull()
+                ?: (smtpPort != 465)
+            val smtpSsl = config.propertyOrNull("madaimmo.messaging.smtp.ssl")?.getString()?.trim()
+                ?.toBooleanStrictOrNull()
+                ?: System.getenv("SMTP_SSL")?.trim()?.toBooleanStrictOrNull()
+                ?: (smtpPort == 465)
+            val smtpTimeoutMs = (config.propertyOrNull("madaimmo.messaging.smtp.timeoutMs")?.getString()?.trim()?.toIntOrNull()
+                ?: System.getenv("SMTP_TIMEOUT_MS")?.trim()?.toIntOrNull()
+                ?: 10_000).coerceIn(2_000, 30_000)
+
+            val smtpConfig = SmtpConfig(
+                host = smtpHost,
+                port = smtpPort,
+                user = smtpUser,
+                password = smtpPassword,
+                from = smtpFrom,
+                startTls = smtpStartTls,
+                ssl = smtpSsl,
+                timeoutMs = smtpTimeoutMs
+            )
+
+            val smsProviderUrl = config.propertyOrNull("madaimmo.messaging.sms.providerUrl")?.getString()?.trim()
+                ?.ifBlank { null }
+                ?: System.getenv("SMS_PROVIDER_URL")?.trim()?.ifBlank { null }
+                ?: "https://messaging.mapi.mg/api"
+            val smsApiKey = config.propertyOrNull("madaimmo.messaging.sms.apiKey")?.getString()?.trim()
+                ?.ifBlank { null }
+                ?: System.getenv("SMS_API_KEY")?.trim().orEmpty()
+            val smsTimeoutMs = (config.propertyOrNull("madaimmo.messaging.sms.timeoutMs")?.getString()?.trim()?.toLongOrNull()
+                ?: System.getenv("SMS_TIMEOUT_MS")?.trim()?.toLongOrNull()
+                ?: 10_000L).coerceIn(2_000L, 30_000L)
+            val smsConfig = SmsConfig(
+                providerUrl = smsProviderUrl.trimEnd('/'),
+                apiKey = smsApiKey,
+                timeoutMs = smsTimeoutMs
+            )
+
+            val fcmPath = config.propertyOrNull("madaimmo.messaging.fcm.credentialsPath")?.getString()?.trim()
+                ?.ifBlank { null }
+                ?: System.getenv("FCM_CREDENTIALS_PATH")?.trim().orEmpty()
+            val fcmConfig = FcmConfig(credentialsPath = fcmPath)
+
             val messagingConfig = ExternalMessagingConfig(
-                smtpConfigured = !System.getenv("SMTP_HOST").isNullOrBlank() &&
-                    !System.getenv("SMTP_FROM").isNullOrBlank(),
-                fcmConfigured = !System.getenv("FCM_CREDENTIALS_PATH").isNullOrBlank(),
-                smsConfigured = !System.getenv("SMS_API_KEY").isNullOrBlank()
+                smtpConfigured = smtpConfig.isConfigured,
+                fcmConfigured = fcmConfig.isConfigured,
+                smsConfigured = smsConfig.isConfigured,
+                smtp = smtpConfig,
+                sms = smsConfig,
+                fcm = fcmConfig
             )
 
             return AppConfig(

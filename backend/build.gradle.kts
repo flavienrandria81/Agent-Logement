@@ -44,7 +44,16 @@ dependencies {
     implementation(libs.flyway.postgresql)
     implementation(libs.logback.classic)
 
+    implementation(libs.ktor.client.core)
+    implementation(libs.ktor.client.okhttp)
+    implementation(libs.ktor.client.content.negotiation)
+    implementation(libs.ktor.client.json)
+    implementation(libs.jakarta.mail.api)
+    implementation(libs.angus.mail)
+    implementation(libs.firebase.admin)
+
     testImplementation(libs.ktor.server.test.host)
+    testImplementation(libs.ktor.client.mock)
     testImplementation(libs.kotlin.test.junit5)
     testImplementation(libs.junit5.jupiter)
     testImplementation(libs.testcontainers.junit5)

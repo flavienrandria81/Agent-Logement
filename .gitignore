@@ -15,4 +15,15 @@
 .cxx
 local.properties
 .env
+.env.*
+!.env.example
+secrets/
+*firebase-adminsdk*.json
+*firebase-service-account*.json
+*service-account*.json
+google-services.json
+app/google-services.json
+*.jks
+*.keystore
+!debug.keystore.base64
 debug.keystore

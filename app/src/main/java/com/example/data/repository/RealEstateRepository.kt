@@ -77,7 +77,10 @@ import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
-class RealEstateRepository(context: Context) {
+class RealEstateRepository(
+    context: Context,
+    private val apiClientOverride: com.example.data.remote.MadaImmoApiClient? = null
+) {
     private val appContext = context.applicationContext
     private val database = AppDatabase.getDatabase(appContext)
     private val userDao: UserDao = database.userDao()
@@ -115,7 +118,7 @@ class RealEstateRepository(context: Context) {
     val analyticsRepository: AnalyticsRepository by lazy { AnalyticsRepository(database, this) }
 
     private val tokenStorage by lazy { com.example.di.DatabaseModule.provideTokenStorage(appContext) }
-    private val apiClient by lazy { com.example.di.DatabaseModule.provideApiClient(appContext) }
+    private val apiClient by lazy { apiClientOverride ?: com.example.di.DatabaseModule.provideApiClient(appContext) }
     private val syncManager by lazy { com.example.di.DatabaseModule.provideSyncManager(appContext) }
 
     private suspend fun safeAccessToken(): String? = runCatching { tokenStorage.getAccessToken() }.getOrNull()
@@ -582,20 +585,26 @@ class RealEstateRepository(context: Context) {
             clientMutationUuid = mutationUuid
         )
 
-        val imageEntities = images.mapIndexed { index, url ->
+        val canRemoteCreate = !safeAccessToken().isNullOrBlank() &&
+            resolvedOwner.serverId != null &&
+            (resolvedAgentId == null || user.serverId != null)
+        val resolvedImages = if (canRemoteCreate) {
+            uploadLocalImageUrlsIfNeeded(images)
+        } else {
+            images
+        }
+
+        val imageEntities = resolvedImages.mapIndexed { index, url ->
             PropertyImage(
                 propertyId = 0,
                 imageUrl = url,
-                isPrimary = index == primaryImageIndex || (primaryImageIndex !in images.indices && index == 0),
+                isPrimary = index == primaryImageIndex || (primaryImageIndex !in resolvedImages.indices && index == 0),
                 displayOrder = index
             )
         }
 
         val propId = propertyDao.insertPropertyWithImages(property, imageEntities)
 
-        val canRemoteCreate = !safeAccessToken().isNullOrBlank() &&
-            resolvedOwner.serverId != null &&
-            (resolvedAgentId == null || user.serverId != null)
         if (canRemoteCreate) {
             val hasMadaCoords = latitude in -26.0..-11.5 && longitude in 42.5..51.0
             val remoteResult = apiClient.createProperty(
@@ -624,7 +633,7 @@ class RealEstateRepository(context: Context) {
                     rooms = rooms,
                     floor = floor,
                     parking = parking,
-                    imageUrls = images,
+                    imageUrls = resolvedImages,
                     primaryImageIndex = primaryImageIndex,
                     submitForValidation = submitForValidation,
                     clientMutationUuid = mutationUuid
@@ -649,6 +658,31 @@ class RealEstateRepository(context: Context) {
         }
 
         Result.success(propId)
+    }
+
+    private suspend fun uploadLocalImageUrlsIfNeeded(imageUrls: List<String>): List<String> {
+        if (safeAccessToken().isNullOrBlank()) return imageUrls
+        return imageUrls.mapIndexed { index, raw ->
+            val trimmed = raw.trim()
+            if (trimmed.startsWith("file:")) {
+                val file = runCatching { File(java.net.URI(trimmed)) }.getOrNull()
+                    ?: File(trimmed.removePrefix("file://").removePrefix("file:"))
+                if (file.exists() && file.isFile && file.length() in 1L..(15L * 1024L * 1024L)) {
+                    val bytes = runCatching { file.readBytes() }.getOrNull()
+                    if (bytes != null && bytes.isNotEmpty()) {
+                        val uploaded = apiClient.uploadMedia(
+                            fileName = file.name.ifBlank { "property_$index.jpg" },
+                            category = "properties",
+                            bytes = bytes
+                        )
+                        if (uploaded.isSuccess) {
+                            return@mapIndexed apiClient.resolveMediaUrl(uploaded.getOrThrow().url)
+                        }
+                    }
+                }
+            }
+            trimmed
+        }
     }
 
     suspend fun isPropertySynced(propertyId: Long): Boolean = withContext(Dispatchers.IO) {
@@ -731,11 +765,17 @@ class RealEstateRepository(context: Context) {
 
         val now = System.currentTimeMillis()
         var remoteSynced = false
-        if (existing.serverId != null && !safeAccessToken().isNullOrBlank()) {
+        val canRemoteUpdate = existing.serverId != null && !safeAccessToken().isNullOrBlank()
+        val resolvedImages = if (canRemoteUpdate) {
+            uploadLocalImageUrlsIfNeeded(images)
+        } else {
+            images
+        }
+        if (canRemoteUpdate) {
             val hasMadaCoords = (latitude ?: existing.latitude) in -26.0..-11.5 &&
                 (longitude ?: existing.longitude) in 42.5..51.0
             val remote = apiClient.updateProperty(
-                propertyServerId = existing.serverId,
+                propertyServerId = existing.serverId!!,
                 request = com.example.data.remote.UpdatePropertyRequestDto(
                     title = title,
                     description = description,
@@ -758,7 +798,7 @@ class RealEstateRepository(context: Context) {
                     rooms = rooms,
                     floor = floor,
                     parking = parking,
-                    imageUrls = images,
+                    imageUrls = resolvedImages,
                     primaryImageIndex = primaryImageIndex,
                     submitForValidation = submitForValidation
                 )
@@ -807,11 +847,11 @@ class RealEstateRepository(context: Context) {
             clientMutationUuid = existing.clientMutationUuid ?: java.util.UUID.randomUUID().toString()
         )
 
-        val imageEntities = images.mapIndexed { index, url ->
+        val imageEntities = resolvedImages.mapIndexed { index, url ->
             PropertyImage(
                 propertyId = propertyId,
                 imageUrl = url,
-                isPrimary = index == primaryImageIndex || (primaryImageIndex !in images.indices && index == 0),
+                isPrimary = index == primaryImageIndex || (primaryImageIndex !in resolvedImages.indices && index == 0),
                 displayOrder = index
             )
         }
@@ -1286,10 +1326,13 @@ class RealEstateRepository(context: Context) {
         }
         val now = System.currentTimeMillis()
         var remoteSynced = false
+        var updatedServerId = visit.serverId
+        val previousServerId = visit.serverId
         if (visit.serverId != null && !safeAccessToken().isNullOrBlank()) {
             val remote = apiClient.rescheduleVisit(visit.serverId, cleanDate, cleanTime)
             if (remote.isSuccess) {
                 remoteSynced = true
+                updatedServerId = remote.getOrThrow().id
             } else {
                 val err = remote.exceptionOrNull()
                 if (!com.example.data.remote.MadaImmoApiClient.isConnectivityFailure(err)) {
@@ -1297,9 +1340,15 @@ class RealEstateRepository(context: Context) {
                 }
             }
         }
-        interactionDao.rescheduleVisitSlot(requestId, cleanDate, cleanTime, updatedAt = now)
+        interactionDao.rescheduleVisitSlot(
+            requestId = requestId,
+            newDate = cleanDate,
+            newTime = cleanTime,
+            rescheduledFromVisitId = if (remoteSynced) previousServerId else null,
+            updatedAt = now
+        )
         if (remoteSynced) {
-            interactionDao.updateVisitSyncState(requestId, visit.serverId, "SYNCED", now)
+            interactionDao.updateVisitSyncState(requestId, updatedServerId, "SYNCED", now)
         } else if (visit.serverId != null) {
             interactionDao.updateVisitSyncState(requestId, visit.serverId, "PENDING_UPDATE", visit.lastSyncedAt)
         }
@@ -1551,8 +1600,16 @@ class RealEstateRepository(context: Context) {
         val property = propertyDao.getPropertyByIdSync(inquiry.propertyId) ?: return@withContext Result.failure(Exception("Bien introuvable"))
 
         val isManager = property.ownerId == userId || property.managedByAgentId == userId || user.role == UserRole.ADMIN
-        if (!isManager) {
+        val isApplicant = inquiry.userId == userId
+        if (!isManager && !isApplicant) {
             return@withContext Result.failure(Exception("Suppression non autorisée"))
+        }
+        if (inquiry.serverId != null && !safeAccessToken().isNullOrBlank()) {
+            val remote = apiClient.deleteInquiry(inquiry.serverId)
+            val err = remote.exceptionOrNull()
+            if (remote.isFailure && !com.example.data.remote.MadaImmoApiClient.isConnectivityFailure(err)) {
+                return@withContext Result.failure(err ?: IllegalStateException("Erreur serveur lors de la suppression de la demande."))
+            }
         }
         interactionDao.deleteInquiry(inquiryId)
         Result.success(Unit)
@@ -1732,6 +1789,14 @@ class RealEstateRepository(context: Context) {
                 return@withContext Result.failure(IllegalArgumentException("Le contenu du message ne peut pas être vide."))
             }
 
+            if (message.serverId != null && !safeAccessToken().isNullOrBlank()) {
+                val remote = apiClient.editMessage(message.serverId, trimmedContent)
+                val err = remote.exceptionOrNull()
+                if (remote.isFailure && !com.example.data.remote.MadaImmoApiClient.isConnectivityFailure(err)) {
+                    return@withContext Result.failure(err ?: IllegalStateException("Erreur serveur lors de la modification du message."))
+                }
+            }
+
             interactionDao.updateMessageContent(messageId, trimmedContent)
             interactionDao.updateConversationTimestamp(message.conversationId)
             Result.success(Unit)
@@ -1749,6 +1814,14 @@ class RealEstateRepository(context: Context) {
                 return@withContext Result.failure(SecurityException("Action non autorisée : seul l'expéditeur peut supprimer son message."))
             }
 
+            if (message.serverId != null && !safeAccessToken().isNullOrBlank()) {
+                val remote = apiClient.deleteMessage(message.serverId)
+                val err = remote.exceptionOrNull()
+                if (remote.isFailure && !com.example.data.remote.MadaImmoApiClient.isConnectivityFailure(err)) {
+                    return@withContext Result.failure(err ?: IllegalStateException("Erreur serveur lors de la suppression du message."))
+                }
+            }
+
             interactionDao.deleteMessage(messageId)
             interactionDao.updateConversationTimestamp(message.conversationId)
             Result.success(Unit)
@@ -1759,6 +1832,10 @@ class RealEstateRepository(context: Context) {
 
     suspend fun markMessagesAsRead(conversationId: Long, currentUserId: Long) = withContext(Dispatchers.IO) {
         interactionDao.markMessagesAsRead(conversationId, currentUserId)
+        val conv = interactionDao.getConversationByIdSync(conversationId)
+        if (conv?.serverId != null && !safeAccessToken().isNullOrBlank()) {
+            runCatching { apiClient.markConversationRead(conv.serverId) }
+        }
     }
 
     suspend fun deleteConversation(conversationId: Long, actorUserId: Long? = null): Result<Unit> = withContext(Dispatchers.IO) {
@@ -1775,9 +1852,20 @@ class RealEstateRepository(context: Context) {
     }
 
     suspend fun createReport(userId: Long, propertyId: Long, reason: String, description: String): Long = withContext(Dispatchers.IO) {
+        val now = System.currentTimeMillis()
+        var remoteServerId: Long? = null
         if (!safeAccessToken().isNullOrBlank()) {
-            propertyDao.getPropertyByIdSync(propertyId)?.serverId?.let { serverPropId ->
-                runCatching { apiClient.createReport(serverPropId, reason, description) }
+            val serverPropId = propertyDao.getPropertyByIdSync(propertyId)?.serverId
+            if (serverPropId != null) {
+                val remote = apiClient.createReport(serverPropId, reason, description)
+                if (remote.isSuccess) {
+                    remoteServerId = remote.getOrThrow().id
+                } else {
+                    val err = remote.exceptionOrNull()
+                    if (!com.example.data.remote.MadaImmoApiClient.isConnectivityFailure(err)) {
+                        throw (err ?: IllegalStateException("Erreur serveur lors du signalement."))
+                    }
+                }
             }
         }
         interactionDao.insertReport(
@@ -1785,7 +1873,10 @@ class RealEstateRepository(context: Context) {
                 userId = userId,
                 propertyId = propertyId,
                 reason = reason,
-                description = description
+                description = description,
+                serverId = remoteServerId,
+                syncStatus = if (remoteServerId != null) "SYNCED" else "PENDING_CREATE",
+                lastSyncedAt = if (remoteServerId != null) now else null
             )
         )
     }
@@ -1820,6 +1911,17 @@ class RealEstateRepository(context: Context) {
         if (check.isFailure) {
             return@withContext Result.failure(check.exceptionOrNull() ?: ForbiddenException())
         }
+        val report = interactionDao.getReportById(reportId)
+        if (report?.serverId != null && !safeAccessToken().isNullOrBlank()) {
+            val remote = apiClient.resolveReport(report.serverId, status.name)
+            val err = remote.exceptionOrNull()
+            if (remote.isFailure && !com.example.data.remote.MadaImmoApiClient.isConnectivityFailure(err)) {
+                return@withContext Result.failure(err ?: IllegalStateException("Erreur serveur lors du traitement du signalement."))
+            }
+            if (remote.isSuccess) {
+                interactionDao.updateReportSyncState(reportId, report.serverId, "SYNCED", System.currentTimeMillis())
+            }
+        }
         interactionDao.updateReportStatus(reportId, status, adminId)
         securityManager.recordSecurityLog(
             userId = adminId,
@@ -1836,8 +1938,21 @@ class RealEstateRepository(context: Context) {
 
     fun getNotificationsForUser(userId: Long): Flow<List<Notification>> = interactionDao.getNotificationsForUser(userId)
     fun getUnreadNotificationCount(userId: Long): Flow<Int> = interactionDao.getUnreadNotificationCount(userId)
-    suspend fun markNotificationRead(id: Long) = withContext(Dispatchers.IO) { interactionDao.markNotificationAsRead(id) }
-    suspend fun markAllNotificationsRead(userId: Long) = withContext(Dispatchers.IO) { interactionDao.markAllNotificationsAsRead(userId) }
+
+    suspend fun markNotificationRead(id: Long) = withContext(Dispatchers.IO) {
+        interactionDao.markNotificationAsRead(id)
+        val notif = interactionDao.getNotificationById(id)
+        if (notif?.serverId != null && !safeAccessToken().isNullOrBlank()) {
+            runCatching { apiClient.markNotificationRead(notif.serverId) }
+        }
+    }
+
+    suspend fun markAllNotificationsRead(userId: Long) = withContext(Dispatchers.IO) {
+        interactionDao.markAllNotificationsAsRead(userId)
+        if (!safeAccessToken().isNullOrBlank()) {
+            runCatching { apiClient.markAllNotificationsRead() }
+        }
+    }
 
     suspend fun toggleUserVerification(adminId: Long, targetUserId: Long, token: String? = null): Result<Unit> = withContext(Dispatchers.IO) {
         val check = if (!token.isNullOrBlank()) {
@@ -1884,6 +1999,13 @@ class RealEstateRepository(context: Context) {
             ?: return@withContext Result.failure(IllegalArgumentException("Utilisateur non trouvé"))
 
         val newSuspension = !target.isSuspended
+        if (target.serverId != null && !safeAccessToken().isNullOrBlank()) {
+            val remote = apiClient.adminSetSuspended(target.serverId, newSuspension)
+            val err = remote.exceptionOrNull()
+            if (remote.isFailure && !com.example.data.remote.MadaImmoApiClient.isConnectivityFailure(err)) {
+                return@withContext Result.failure(err ?: IllegalStateException("Erreur serveur lors de la modification du statut de suspension."))
+            }
+        }
         userDao.updateUser(target.copy(isSuspended = newSuspension))
         securityManager.recordSecurityLog(
             userId = adminId,
@@ -1911,6 +2033,13 @@ class RealEstateRepository(context: Context) {
         val target = userDao.getUserByIdSync(targetUserId)
             ?: return@withContext Result.failure(IllegalArgumentException("Utilisateur non trouvé"))
 
+        if (target.serverId != null && !safeAccessToken().isNullOrBlank()) {
+            val remote = apiClient.adminChangeUserRole(target.serverId, newRole.name)
+            val err = remote.exceptionOrNull()
+            if (remote.isFailure && !com.example.data.remote.MadaImmoApiClient.isConnectivityFailure(err)) {
+                return@withContext Result.failure(err ?: IllegalStateException("Erreur serveur lors du changement de rôle."))
+            }
+        }
         userDao.updateUser(target.copy(role = newRole))
         securityManager.recordSecurityLog(
             userId = adminId,
@@ -1937,6 +2066,14 @@ class RealEstateRepository(context: Context) {
         }
         if (adminId == targetUserId) {
             return@withContext Result.failure(IllegalArgumentException("Impossible de supprimer son propre compte administrateur"))
+        }
+        val target = userDao.getUserByIdSync(targetUserId)
+        if (target?.serverId != null && !safeAccessToken().isNullOrBlank()) {
+            val remote = apiClient.adminDeleteUser(target.serverId)
+            val err = remote.exceptionOrNull()
+            if (remote.isFailure && !com.example.data.remote.MadaImmoApiClient.isConnectivityFailure(err)) {
+                return@withContext Result.failure(err ?: IllegalStateException("Erreur serveur lors de la suppression du compte."))
+            }
         }
         userDao.deleteUserById(targetUserId)
         securityManager.recordSecurityLog(
@@ -2071,15 +2208,43 @@ class RealEstateRepository(context: Context) {
             val rng = java.security.SecureRandom()
             buildString(16) { repeat(16) { append(alphabet[rng.nextInt(alphabet.length)]) } }
         }
+        val cleanEmail = email.trim().lowercase()
+        var remoteServerId: Long? = null
+        val now = System.currentTimeMillis()
+        if (!safeAccessToken().isNullOrBlank()) {
+            val remote = apiClient.adminCreateUser(
+                com.example.data.remote.AdminCreateUserRequestDto(
+                    firstName = firstName.trim(),
+                    lastName = lastName.trim(),
+                    email = cleanEmail,
+                    phone = phone.trim(),
+                    password = rawTempPassword,
+                    role = role.name,
+                    agencyId = if (role == UserRole.AGENT) agencyId else null,
+                    approveImmediately = true
+                )
+            )
+            if (remote.isSuccess) {
+                remoteServerId = remote.getOrThrow().id
+            } else {
+                val err = remote.exceptionOrNull()
+                if (!com.example.data.remote.MadaImmoApiClient.isConnectivityFailure(err)) {
+                    return@withContext Result.failure(err ?: IllegalStateException("Erreur serveur lors de la création du compte."))
+                }
+            }
+        }
         val newUser = User(
             firstName = firstName.trim(),
             lastName = lastName.trim(),
-            email = email.trim().lowercase(),
+            email = cleanEmail,
             phone = phone.trim(),
             role = role,
             accountStatus = com.example.data.model.AccountStatus.ACTIVE,
             agencyId = if (role == UserRole.AGENT) agencyId else null,
-            passwordHash = com.example.data.auth.JwtManager.hashPassword(rawTempPassword)
+            passwordHash = com.example.data.auth.JwtManager.hashPassword(rawTempPassword),
+            serverId = remoteServerId,
+            syncStatus = if (remoteServerId != null) "SYNCED" else "PENDING_CREATE",
+            lastSyncedAt = if (remoteServerId != null) now else null
         )
         val newId = userDao.insertUser(newUser)
         securityManager.recordSecurityLog(

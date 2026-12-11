@@ -21,7 +21,8 @@ class SchemaParityAndMigrationStructureTest {
         "db/migration/V4__contracts_rent_payments_commissions.sql",
         "db/migration/V5__legal_dossiers_geo_reference.sql",
         "db/migration/V6__analytics_views_and_integrity_checks.sql",
-        "db/migration/V7__auth_sessions_and_api_support.sql"
+        "db/migration/V7__auth_sessions_and_api_support.sql",
+        "db/migration/V8__notifications_fcm_tokens_and_delivery_logs.sql"
     )
 
     private fun readMigrationSql(path: String): String {
@@ -31,27 +32,27 @@ class SchemaParityAndMigrationStructureTest {
     }
 
     @Test
-    fun `schema registry contains exact 41 domain tables plus 1 bootstrap table`() {
+    fun `schema registry contains exact 43 domain tables plus 1 bootstrap table`() {
         assertEquals(1, SchemaRegistry.bootstrapTables.size)
-        assertEquals(41, SchemaRegistry.domainTables.size)
-        assertEquals(42, SchemaRegistry.allTables.size)
+        assertEquals(43, SchemaRegistry.domainTables.size)
+        assertEquals(44, SchemaRegistry.allTables.size)
 
         val names = SchemaRegistry.allTables.map { it.tableName }
         assertEquals(names.size, names.distinct().size, "Duplicate Exposed table names detected")
     }
 
     @Test
-    fun `every exposed table and column exists in flyway V1 to V7 scripts`() {
+    fun `every exposed table and column exists in flyway V1 to V8 scripts`() {
         val allSql = migrationFiles.joinToString("\n") { readMigrationSql(it) }
 
         SchemaRegistry.allTables.forEach { table ->
             val tableDeclared = Regex("""CREATE TABLE(?: IF NOT EXISTS)?\s+${Regex.escape(table.tableName)}\b""")
                 .containsMatchIn(allSql)
-            assertTrue(tableDeclared, "Table ${table.tableName} not declared in Flyway V1..V7")
+            assertTrue(tableDeclared, "Table ${table.tableName} not declared in Flyway V1..V8")
 
             table.columns.forEach { col ->
                 val colDeclared = Regex("""\b${Regex.escape(col.name)}\b""").containsMatchIn(allSql)
-                assertTrue(colDeclared, "Column ${table.tableName}.${col.name} missing from Flyway V1..V7")
+                assertTrue(colDeclared, "Column ${table.tableName}.${col.name} missing from Flyway V1..V8")
             }
         }
     }
@@ -101,5 +102,10 @@ class SchemaParityAndMigrationStructureTest {
         assertTrue(v6.contains("v_finalized_transactions_summary"))
         assertTrue(v6.contains("v_property_lifecycle_stats"))
         assertTrue(v6.contains("v_agent_commission_summary"))
+
+        val v8 = readMigrationSql("db/migration/V8__notifications_fcm_tokens_and_delivery_logs.sql")
+        assertTrue(v8.contains("user_fcm_tokens"))
+        assertTrue(v8.contains("notification_delivery_logs"))
+        assertTrue(v8.contains("chk_password_reset_purpose"))
     }
 }

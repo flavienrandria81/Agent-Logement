@@ -144,6 +144,7 @@ fun ProfileScreen(
     var scheduleToPay by remember { mutableStateOf<RentSchedule?>(null) }
     var receiptToView by remember { mutableStateOf<PaymentReceipt?>(null) }
     var showLegalDialog by remember { mutableStateOf(false) }
+    var showEmailVerificationDialog by remember { mutableStateOf(false) }
 
     if (!isAuthenticated || currentUser == null) {
         Column(
@@ -463,7 +464,10 @@ fun ProfileScreen(
                             verticalArrangement = Arrangement.spacedBy(Spacing.sm)
                         ) {
 
-                            Row(verticalAlignment = Alignment.CenterVertically) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
                                 Icon(
                                     Icons.Default.Email,
                                     contentDescription = null,
@@ -471,9 +475,40 @@ fun ProfileScreen(
                                     modifier = Modifier.size(18.dp)
                                 )
                                 Spacer(modifier = Modifier.width(Spacing.sm))
-                                Column {
+                                Column(modifier = Modifier.weight(1f)) {
                                     Text("Email", fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
                                     Text(user.email, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+                                }
+                                if (user.emailVerified) {
+                                    Surface(
+                                        shape = RoundedCornerShape(CornerRadius.pill),
+                                        color = DesignColors.Success.copy(alpha = 0.14f)
+                                    ) {
+                                        Text(
+                                            text = "Vérifié",
+                                            color = DesignColors.Success,
+                                            fontSize = 10.sp,
+                                            fontWeight = FontWeight.Bold,
+                                            modifier = Modifier.padding(horizontal = Spacing.sm, vertical = 3.dp)
+                                        )
+                                    }
+                                } else {
+                                    OutlinedButton(
+                                        onClick = { showEmailVerificationDialog = true },
+                                        shape = RoundedCornerShape(CornerRadius.pill),
+                                        border = BorderStroke(BorderWidth.hairline, MaterialTheme.colorScheme.primary),
+                                        contentPadding = PaddingValues(horizontal = Spacing.sm, vertical = 2.dp),
+                                        modifier = Modifier
+                                            .heightIn(min = 36.dp)
+                                            .testTag("verify_email_otp_btn")
+                                    ) {
+                                        Text(
+                                            text = "Vérifier (OTP)",
+                                            fontSize = 11.sp,
+                                            fontWeight = FontWeight.Bold,
+                                            color = MaterialTheme.colorScheme.primary
+                                        )
+                                    }
                                 }
                             }
 
@@ -1302,5 +1337,104 @@ fun ProfileScreen(
 
     if (showLegalDialog) {
         com.example.ui.components.LegalNoticeDialog(onDismiss = { showLegalDialog = false })
+    }
+
+    if (showEmailVerificationDialog) {
+        var otpCode by remember { mutableStateOf("") }
+        var otpStatus by remember { mutableStateOf<String?>(null) }
+        var otpSuccess by remember { mutableStateOf(false) }
+        var otpBusy by remember { mutableStateOf(false) }
+
+        AlertDialog(
+            onDismissRequest = { if (!otpBusy) showEmailVerificationDialog = false },
+            shape = RoundedCornerShape(CornerRadius.xl),
+            title = {
+                Text(
+                    text = "Vérification de l'email",
+                    fontWeight = FontWeight.Bold,
+                    fontSize = 18.sp
+                )
+            },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(Spacing.sm)) {
+                    Text(
+                        text = "Validez votre adresse ${user.email} grâce au code OTP envoyé par email ou SMS.",
+                        fontSize = 13.sp,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    if (otpStatus != null) {
+                        Surface(
+                            color = if (otpSuccess) DesignColors.SuccessContainer else DesignColors.ErrorContainer,
+                            shape = RoundedCornerShape(CornerRadius.sm),
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Text(
+                                text = otpStatus!!,
+                                color = if (otpSuccess) DesignColors.Success else DesignColors.Error,
+                                fontSize = 12.sp,
+                                modifier = Modifier.padding(Spacing.sm)
+                            )
+                        }
+                    }
+                    OutlinedButton(
+                        onClick = {
+                            otpBusy = true
+                            viewModel.requestEmailVerification { ok, msg ->
+                                otpBusy = false
+                                otpSuccess = ok
+                                otpStatus = msg
+                            }
+                        },
+                        enabled = !otpBusy,
+                        shape = RoundedCornerShape(CornerRadius.md),
+                        modifier = Modifier.fillMaxWidth().testTag("send_email_otp_btn")
+                    ) {
+                        Text("Envoyer / Renvoyer le code OTP", fontWeight = FontWeight.SemiBold)
+                    }
+                    OutlinedTextField(
+                        value = otpCode,
+                        onValueChange = { otpCode = it; otpStatus = null },
+                        label = { Text("Code OTP à 6 chiffres") },
+                        singleLine = true,
+                        shape = RoundedCornerShape(CornerRadius.md),
+                        colors = madaOutlinedTextFieldColors(),
+                        modifier = Modifier.fillMaxWidth().testTag("email_otp_code_input")
+                    )
+                }
+            },
+            confirmButton = {
+                Button(
+                    onClick = {
+                        if (otpCode.isBlank()) {
+                            otpSuccess = false
+                            otpStatus = "Veuillez saisir le code OTP reçu."
+                            return@Button
+                        }
+                        otpBusy = true
+                        viewModel.confirmEmailVerification(otpCode) { ok, msg ->
+                            otpBusy = false
+                            otpSuccess = ok
+                            otpStatus = msg
+                            if (ok) {
+                                showEmailVerificationDialog = false
+                            }
+                        }
+                    },
+                    enabled = !otpBusy,
+                    shape = RoundedCornerShape(CornerRadius.md),
+                    modifier = Modifier.testTag("confirm_email_otp_btn")
+                ) {
+                    Text(if (otpBusy) "Validation..." else "Valider le code", fontWeight = FontWeight.Bold)
+                }
+            },
+            dismissButton = {
+                TextButton(
+                    onClick = { showEmailVerificationDialog = false },
+                    enabled = !otpBusy
+                ) {
+                    Text("Fermer")
+                }
+            }
+        )
     }
 }

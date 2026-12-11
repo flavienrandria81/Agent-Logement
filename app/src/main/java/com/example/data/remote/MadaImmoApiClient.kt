@@ -143,12 +143,28 @@ class MadaImmoApiClient(
             }
         }
 
-    suspend fun logout(refreshToken: String?): Result<MessageResponseDto> =
+    suspend fun logout(
+        refreshToken: String?,
+        fcmToken: String? = null,
+        deviceId: String? = null
+    ): Result<MessageResponseDto> =
         safeCall(requiresAuth = true) { token ->
             client.post(url("/api/v1/auth/logout")) {
                 if (!token.isNullOrBlank()) header(HttpHeaders.Authorization, "Bearer $token")
                 contentType(ContentType.Application.Json)
-                setBody(LogoutRequestDto(refreshToken = refreshToken))
+                setBody(LogoutRequestDto(refreshToken = refreshToken, fcmToken = fcmToken, deviceId = deviceId))
+            }
+        }
+
+    suspend fun replayOfflineLogout(
+        refreshToken: String?,
+        fcmToken: String?,
+        deviceId: String?
+    ): Result<MessageResponseDto> =
+        safeCall(requiresAuth = false) {
+            client.post(url("/api/v1/auth/logout")) {
+                contentType(ContentType.Application.Json)
+                setBody(LogoutRequestDto(refreshToken = refreshToken, fcmToken = fcmToken, deviceId = deviceId))
             }
         }
 
@@ -165,6 +181,54 @@ class MadaImmoApiClient(
             client.post(url("/api/v1/auth/password-reset/confirm")) {
                 contentType(ContentType.Application.Json)
                 setBody(PasswordResetConfirmDto(email = email, code = code, newPassword = newPassword))
+            }
+        }
+
+    suspend fun requestEmailVerification(email: String? = null): Result<MessageResponseDto> =
+        safeCall(requiresAuth = true) { token ->
+            client.post(url("/api/v1/auth/verify-email/request")) {
+                if (!token.isNullOrBlank()) header(HttpHeaders.Authorization, "Bearer $token")
+                contentType(ContentType.Application.Json)
+                setBody(EmailVerificationRequestDto(email = email))
+            }
+        }
+
+    suspend fun confirmEmailVerification(email: String, code: String): Result<MessageResponseDto> =
+        safeCall(requiresAuth = false) {
+            client.post(url("/api/v1/auth/verify-email/confirm")) {
+                contentType(ContentType.Application.Json)
+                setBody(EmailVerificationConfirmDto(email = email, code = code))
+            }
+        }
+
+    suspend fun registerFcmToken(
+        fcmToken: String,
+        deviceId: String,
+        platform: String = "ANDROID"
+    ): Result<FcmTokenResponseDto> =
+        safeCall(requiresAuth = true) { token ->
+            client.post(url("/api/v1/users/me/fcm-token")) {
+                if (!token.isNullOrBlank()) header(HttpHeaders.Authorization, "Bearer $token")
+                contentType(ContentType.Application.Json)
+                setBody(
+                    FcmTokenRegisterRequestDto(
+                        fcmToken = fcmToken,
+                        deviceId = deviceId,
+                        platform = platform
+                    )
+                )
+            }
+        }
+
+    suspend fun deleteFcmToken(
+        fcmToken: String? = null,
+        deviceId: String? = null
+    ): Result<MessageResponseDto> =
+        safeCall(requiresAuth = true) { token ->
+            client.delete(url("/api/v1/users/me/fcm-token")) {
+                if (!token.isNullOrBlank()) header(HttpHeaders.Authorization, "Bearer $token")
+                contentType(ContentType.Application.Json)
+                setBody(FcmTokenDeleteRequestDto(fcmToken = fcmToken, deviceId = deviceId))
             }
         }
 
@@ -426,6 +490,100 @@ class MadaImmoApiClient(
             }
         }
 
+    suspend fun listReports(): Result<List<ReportDto>> =
+        safeCall(requiresAuth = true) { token ->
+            client.get(url("/api/v1/reports")) {
+                if (!token.isNullOrBlank()) header(HttpHeaders.Authorization, "Bearer $token")
+            }
+        }
+
+    suspend fun deleteInquiry(inquiryServerId: Long): Result<MessageResponseDto> =
+        safeCall(requiresAuth = true) { token ->
+            client.delete(url("/api/v1/inquiries/$inquiryServerId")) {
+                if (!token.isNullOrBlank()) header(HttpHeaders.Authorization, "Bearer $token")
+            }
+        }
+
+    suspend fun editMessage(messageServerId: Long, content: String): Result<MessageDto> =
+        safeCall(requiresAuth = true) { token ->
+            client.put(url("/api/v1/messages/$messageServerId")) {
+                if (!token.isNullOrBlank()) header(HttpHeaders.Authorization, "Bearer $token")
+                contentType(ContentType.Application.Json)
+                setBody(EditMessageRequestDto(content = content))
+            }
+        }
+
+    suspend fun deleteMessage(messageServerId: Long): Result<MessageResponseDto> =
+        safeCall(requiresAuth = true) { token ->
+            client.delete(url("/api/v1/messages/$messageServerId")) {
+                if (!token.isNullOrBlank()) header(HttpHeaders.Authorization, "Bearer $token")
+            }
+        }
+
+    suspend fun markConversationRead(conversationServerId: Long): Result<MessageResponseDto> =
+        safeCall(requiresAuth = true) { token ->
+            client.post(url("/api/v1/conversations/$conversationServerId/read")) {
+                if (!token.isNullOrBlank()) header(HttpHeaders.Authorization, "Bearer $token")
+            }
+        }
+
+    suspend fun markNotificationRead(notificationServerId: Long): Result<MessageResponseDto> =
+        safeCall(requiresAuth = true) { token ->
+            client.post(url("/api/v1/notifications/$notificationServerId/read")) {
+                if (!token.isNullOrBlank()) header(HttpHeaders.Authorization, "Bearer $token")
+            }
+        }
+
+    suspend fun markAllNotificationsRead(): Result<MessageResponseDto> =
+        safeCall(requiresAuth = true) { token ->
+            client.post(url("/api/v1/notifications/read-all")) {
+                if (!token.isNullOrBlank()) header(HttpHeaders.Authorization, "Bearer $token")
+            }
+        }
+
+    suspend fun reactivateProperty(propertyServerId: Long, request: ReactivatePropertyRequestDto): Result<PropertyDto> =
+        safeCall(requiresAuth = true) { token ->
+            client.post(url("/api/v1/properties/$propertyServerId/reactivate")) {
+                if (!token.isNullOrBlank()) header(HttpHeaders.Authorization, "Bearer $token")
+                contentType(ContentType.Application.Json)
+                setBody(request)
+            }
+        }
+
+    suspend fun adminCreateUser(request: AdminCreateUserRequestDto): Result<UserDto> =
+        safeCall(requiresAuth = true) { token ->
+            client.post(url("/api/v1/admin/users")) {
+                if (!token.isNullOrBlank()) header(HttpHeaders.Authorization, "Bearer $token")
+                contentType(ContentType.Application.Json)
+                setBody(request)
+            }
+        }
+
+    suspend fun adminChangeUserRole(targetUserServerId: Long, role: String): Result<UserDto> =
+        safeCall(requiresAuth = true) { token ->
+            client.patch(url("/api/v1/admin/users/$targetUserServerId/role")) {
+                if (!token.isNullOrBlank()) header(HttpHeaders.Authorization, "Bearer $token")
+                contentType(ContentType.Application.Json)
+                setBody(AdminChangeRoleRequestDto(role = role))
+            }
+        }
+
+    suspend fun adminSetSuspended(targetUserServerId: Long, suspended: Boolean, reason: String = ""): Result<UserDto> =
+        safeCall(requiresAuth = true) { token ->
+            client.patch(url("/api/v1/admin/users/$targetUserServerId/suspend")) {
+                if (!token.isNullOrBlank()) header(HttpHeaders.Authorization, "Bearer $token")
+                contentType(ContentType.Application.Json)
+                setBody(AdminSuspendRequestDto(suspended = suspended, reason = reason))
+            }
+        }
+
+    suspend fun adminDeleteUser(targetUserServerId: Long): Result<MessageResponseDto> =
+        safeCall(requiresAuth = true) { token ->
+            client.delete(url("/api/v1/admin/users/$targetUserServerId")) {
+                if (!token.isNullOrBlank()) header(HttpHeaders.Authorization, "Bearer $token")
+            }
+        }
+
     private suspend inline fun <reified T> safeCall(
         requiresAuth: Boolean,
         crossinline requestBlock: suspend (accessToken: String?) -> HttpResponse
@@ -476,6 +634,11 @@ class MadaImmoApiClient(
             }.getOrNull() ?: return@withLock null
 
             if (!refreshResponse.status.isSuccess()) {
+                if (refreshResponse.status == HttpStatusCode.Unauthorized ||
+                    refreshResponse.status == HttpStatusCode.Forbidden
+                ) {
+                    tokenStorage.clearSession()
+                }
                 return@withLock null
             }
 

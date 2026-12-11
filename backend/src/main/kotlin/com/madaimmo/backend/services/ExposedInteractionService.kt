@@ -37,6 +37,8 @@ import com.madaimmo.backend.models.dto.UpdateVisitStatusRequestDto
 import com.madaimmo.backend.models.dto.VisitDto
 import com.madaimmo.backend.security.AuthPrincipal
 import com.madaimmo.backend.services.DateTimeUtils.toEpochMillis
+import com.madaimmo.backend.services.messaging.MessagingGateway
+import com.madaimmo.backend.services.messaging.NotificationDispatchCommand
 import org.jetbrains.exposed.sql.ResultRow
 import org.jetbrains.exposed.sql.SortOrder
 import org.jetbrains.exposed.sql.SqlExpressionBuilder.eq
@@ -49,7 +51,9 @@ import org.jetbrains.exposed.sql.selectAll
 import org.jetbrains.exposed.sql.transactions.transaction
 import org.jetbrains.exposed.sql.update
 
-class ExposedInteractionService : InteractionService {
+class ExposedInteractionService(
+    private val messagingGateway: MessagingGateway? = null
+) : InteractionService {
 
     companion object {
         private val ALLOWED_INQUIRY_TYPES = setOf("RENTAL", "PURCHASE", "INFORMATION")
@@ -58,97 +62,135 @@ class ExposedInteractionService : InteractionService {
         )
         private val ALLOWED_VISIT_STATUSES = setOf("PENDING", "ACCEPTED", "REJECTED", "CANCELLED", "COMPLETED")
         private val ALLOWED_REPORT_STATUSES = setOf("PENDING", "RESOLVED", "DISMISSED")
+
+        internal fun validateVisitStatusTransition(currentStatus: String, newStatus: String) {
+            val current = currentStatus.trim().uppercase()
+            val target = newStatus.trim().uppercase()
+            if (current in setOf("COMPLETED", "CANCELLED", "REJECTED")) {
+                throw ConflictException("Une visite clôturée ($current) ne peut plus changer de statut.")
+            }
+            if (target == "PENDING") {
+                throw BadRequestException("Impossible de repasser une visite au statut PENDING.")
+            }
+            if (target == "COMPLETED" && current != "ACCEPTED") {
+                throw ConflictException("Seule une visite confirmée (ACCEPTED) peut être marquée comme effectuée.")
+            }
+        }
+
+        internal fun validateVisitReschedulable(currentStatus: String) {
+            val current = currentStatus.trim().uppercase()
+            if (current !in setOf("PENDING", "ACCEPTED")) {
+                throw ConflictException("Seule une visite en attente ou confirmée peut être reprogrammée (statut actuel : $current).")
+            }
+        }
     }
 
-    override fun createInquiry(principal: AuthPrincipal, request: CreateInquiryRequestDto): InquiryDto = transaction {
-        val inquiryType = request.inquiryType.trim().uppercase()
-        if (inquiryType !in ALLOWED_INQUIRY_TYPES) {
-            throw BadRequestException("Type de demande invalide : $inquiryType.")
-        }
-        val mutationUuid = DateTimeUtils.parseUuidOrNull(request.clientMutationUuid)
-        if (mutationUuid != null) {
-            val existing = PropertyInquiriesTable.selectAll()
-                .where { PropertyInquiriesTable.clientMutationUuid eq mutationUuid }
-                .singleOrNull()
-            if (existing != null) {
-                return@transaction mapInquiry(existing, loadPropertyTitle(existing[PropertyInquiriesTable.propertyId].value))
+    override fun createInquiry(principal: AuthPrincipal, request: CreateInquiryRequestDto): InquiryDto {
+        val (dto, commands) = transaction {
+            val inquiryType = request.inquiryType.trim().uppercase()
+            if (inquiryType !in ALLOWED_INQUIRY_TYPES) {
+                throw BadRequestException("Type de demande invalide : $inquiryType.")
             }
-        }
-
-        val prop = PropertiesTable.selectAll()
-            .where { (PropertiesTable.id eq request.propertyId) and PropertiesTable.deletedAt.isNull() }
-            .singleOrNull() ?: throw NotFoundException("Bien immobilier #${request.propertyId} introuvable.")
-
-        val ownerId = prop[PropertiesTable.ownerId].value
-        val agentId = prop[PropertiesTable.managedByAgentId]?.value
-        if (principal.userId == ownerId) {
-            throw ForbiddenException("Le propriétaire ne peut pas soumettre une offre sur son propre bien.")
-        }
-        if (agentId != null && principal.userId == agentId) {
-            throw ForbiddenException("L'agent mandaté ne peut pas soumettre une offre client sur le bien qu'il gère.")
-        }
-        if (prop[PropertiesTable.status] !in setOf("PUBLISHED", "RESERVED")) {
-            throw ConflictException("Ce bien n'accepte pas de nouvelles offres dans son statut actuel (${prop[PropertiesTable.status]}).")
-        }
-
-        val hasActiveSame = PropertyInquiriesTable.selectAll().where {
-            (PropertyInquiriesTable.propertyId eq request.propertyId) and
-                (PropertyInquiriesTable.userId eq principal.userId) and
-                (PropertyInquiriesTable.inquiryType eq inquiryType) and
-                (PropertyInquiriesTable.status inList listOf("PENDING", "NEGOTIATION")) and
-                PropertyInquiriesTable.deletedAt.isNull()
-        }.any()
-        if (hasActiveSame) {
-            throw ConflictException("Vous avez déjà une demande active de ce type pour ce bien.")
-        }
-
-        val userRow = UsersTable.selectAll().where { UsersTable.id eq principal.userId }.single()
-        val now = DateTimeUtils.nowUtc()
-        val fullName = "${userRow[UsersTable.firstName]} ${userRow[UsersTable.lastName]}".trim()
-
-        val id = PropertyInquiriesTable.insertAndGetId {
-            it[PropertyInquiriesTable.userId] = principal.userId
-            it[PropertyInquiriesTable.propertyId] = request.propertyId
-            it[PropertyInquiriesTable.ownerId] = ownerId
-            it[PropertyInquiriesTable.agentId] = agentId
-            it[PropertyInquiriesTable.inquiryType] = inquiryType
-            it[PropertyInquiriesTable.applicantName] = fullName
-            it[PropertyInquiriesTable.applicantEmail] = userRow[UsersTable.email]
-            it[PropertyInquiriesTable.applicantPhone] = request.applicantPhone.ifBlank { userRow[UsersTable.phone] }
-            it[PropertyInquiriesTable.message] = request.message.trim()
-            it[PropertyInquiriesTable.proposedPrice] = request.proposedPrice?.let { p ->
-                if (p < 0) throw BadRequestException("Le prix proposé ne peut pas être négatif.")
-                MoneyMath.money(p)
+            val mutationUuid = DateTimeUtils.parseUuidOrNull(request.clientMutationUuid)
+            if (mutationUuid != null) {
+                val existing = PropertyInquiriesTable.selectAll()
+                    .where { PropertyInquiriesTable.clientMutationUuid eq mutationUuid }
+                    .singleOrNull()
+                if (existing != null) {
+                    return@transaction mapInquiry(existing, loadPropertyTitle(existing[PropertyInquiriesTable.propertyId].value)) to emptyList<NotificationDispatchCommand>()
+                }
             }
-            it[PropertyInquiriesTable.monthlyIncome] = request.monthlyIncome?.let { m ->
-                if (m < 0) throw BadRequestException("Le revenu mensuel ne peut pas être négatif.")
-                MoneyMath.money(m)
+
+            val prop = PropertiesTable.selectAll()
+                .where { (PropertiesTable.id eq request.propertyId) and PropertiesTable.deletedAt.isNull() }
+                .singleOrNull() ?: throw NotFoundException("Bien immobilier #${request.propertyId} introuvable.")
+
+            val ownerId = prop[PropertiesTable.ownerId].value
+            val agentId = prop[PropertiesTable.managedByAgentId]?.value
+            if (principal.userId == ownerId) {
+                throw ForbiddenException("Le propriétaire ne peut pas soumettre une offre sur son propre bien.")
             }
-            it[PropertyInquiriesTable.guarantorAvailable] = request.guarantorAvailable
-            it[PropertyInquiriesTable.status] = "PENDING"
-            it[PropertyInquiriesTable.clientMutationUuid] = mutationUuid
-            it[PropertyInquiriesTable.createdAt] = now
-            it[PropertyInquiriesTable.updatedAt] = now
-        }.value
+            if (agentId != null && principal.userId == agentId) {
+                throw ForbiddenException("L'agent mandaté ne peut pas soumettre une offre client sur le bien qu'il gère.")
+            }
+            if (prop[PropertiesTable.status] !in setOf("PUBLISHED", "RESERVED")) {
+                throw ConflictException("Ce bien n'accepte pas de nouvelles offres dans son statut actuel (${prop[PropertiesTable.status]}).")
+            }
 
-        val title = prop[PropertiesTable.title]
-        val recipients = buildSet {
-            add(ownerId)
-            if (agentId != null) add(agentId)
-        }
-        recipients.forEach { targetId ->
-            insertNotification(
-                userId = targetId,
-                title = "Nouvelle demande ($inquiryType)",
-                message = "$fullName a soumis une demande sur '$title'.",
-                type = "SYSTEM",
-                entityType = "INQUIRY",
-                entityId = id
-            )
-        }
+            val hasActiveSame = PropertyInquiriesTable.selectAll().where {
+                (PropertyInquiriesTable.propertyId eq request.propertyId) and
+                    (PropertyInquiriesTable.userId eq principal.userId) and
+                    (PropertyInquiriesTable.inquiryType eq inquiryType) and
+                    (PropertyInquiriesTable.status inList listOf("PENDING", "NEGOTIATION")) and
+                    PropertyInquiriesTable.deletedAt.isNull()
+            }.any()
+            if (hasActiveSame) {
+                throw ConflictException("Vous avez déjà une demande active de ce type pour ce bien.")
+            }
 
-        val row = PropertyInquiriesTable.selectAll().where { PropertyInquiriesTable.id eq id }.single()
-        mapInquiry(row, title)
+            val userRow = UsersTable.selectAll().where { UsersTable.id eq principal.userId }.single()
+            val now = DateTimeUtils.nowUtc()
+            val fullName = "${userRow[UsersTable.firstName]} ${userRow[UsersTable.lastName]}".trim()
+
+            val id = PropertyInquiriesTable.insertAndGetId {
+                it[PropertyInquiriesTable.userId] = principal.userId
+                it[PropertyInquiriesTable.propertyId] = request.propertyId
+                it[PropertyInquiriesTable.ownerId] = ownerId
+                it[PropertyInquiriesTable.agentId] = agentId
+                it[PropertyInquiriesTable.inquiryType] = inquiryType
+                it[PropertyInquiriesTable.applicantName] = fullName
+                it[PropertyInquiriesTable.applicantEmail] = userRow[UsersTable.email]
+                it[PropertyInquiriesTable.applicantPhone] = request.applicantPhone.ifBlank { userRow[UsersTable.phone] }
+                it[PropertyInquiriesTable.message] = request.message.trim()
+                it[PropertyInquiriesTable.proposedPrice] = request.proposedPrice?.let { p ->
+                    if (p < 0) throw BadRequestException("Le prix proposé ne peut pas être négatif.")
+                    MoneyMath.money(p)
+                }
+                it[PropertyInquiriesTable.monthlyIncome] = request.monthlyIncome?.let { m ->
+                    if (m < 0) throw BadRequestException("Le revenu mensuel ne peut pas être négatif.")
+                    MoneyMath.money(m)
+                }
+                it[PropertyInquiriesTable.guarantorAvailable] = request.guarantorAvailable
+                it[PropertyInquiriesTable.status] = "PENDING"
+                it[PropertyInquiriesTable.clientMutationUuid] = mutationUuid
+                it[PropertyInquiriesTable.createdAt] = now
+                it[PropertyInquiriesTable.updatedAt] = now
+            }.value
+
+            val title = prop[PropertiesTable.title]
+            val recipients = buildSet {
+                add(ownerId)
+                if (agentId != null) add(agentId)
+            }
+            val notifTitle = "Nouvelle demande ($inquiryType)"
+            val notifBody = "$fullName a soumis une demande sur '$title'."
+            val pendingCommands = recipients.map { targetId ->
+                val notifId = insertNotification(
+                    userId = targetId,
+                    title = notifTitle,
+                    message = notifBody,
+                    type = "SYSTEM",
+                    entityType = "INQUIRY",
+                    entityId = id
+                )
+                NotificationDispatchCommand(
+                    userId = targetId,
+                    notificationId = notifId,
+                    eventType = "INQUIRY_CREATED",
+                    title = notifTitle,
+                    body = notifBody,
+                    data = mapOf("inquiryId" to id.toString(), "propertyId" to request.propertyId.toString()),
+                    sendEmail = true,
+                    sendSms = false,
+                    sendPush = true
+                )
+            }
+
+            val row = PropertyInquiriesTable.selectAll().where { PropertyInquiriesTable.id eq id }.single()
+            mapInquiry(row, title) to pendingCommands
+        }
+        commands.forEach { messagingGateway?.dispatchNotification(it) }
+        return dto
     }
 
     override fun listInquiries(principal: AuthPrincipal): List<InquiryDto> = transaction {
@@ -173,70 +215,87 @@ class ExposedInteractionService : InteractionService {
         principal: AuthPrincipal,
         inquiryId: Long,
         request: UpdateInquiryStatusRequestDto
-    ): InquiryDto = transaction {
-        val newStatus = request.status.trim().uppercase()
-        if (newStatus !in ALLOWED_INQUIRY_STATUSES) {
-            throw BadRequestException("Statut d'offre invalide : $newStatus.")
-        }
-
-        val row = PropertyInquiriesTable.selectAll()
-            .where { (PropertyInquiriesTable.id eq inquiryId) and PropertyInquiriesTable.deletedAt.isNull() }
-            .singleOrNull() ?: throw NotFoundException("Offre/demande #$inquiryId introuvable.")
-
-        val isApplicant = row[PropertyInquiriesTable.userId].value == principal.userId
-        val isManager = row[PropertyInquiriesTable.ownerId].value == principal.userId ||
-            row[PropertyInquiriesTable.agentId]?.value == principal.userId
-        val isAdmin = principal.role == "ADMIN"
-
-        if (newStatus == "CANCELLED") {
-            if (!isApplicant && !isAdmin) {
-                throw ForbiddenException("Seul le demandeur ou un administrateur peut annuler cette offre.")
+    ): InquiryDto {
+        val (dto, command) = transaction {
+            val newStatus = request.status.trim().uppercase()
+            if (newStatus !in ALLOWED_INQUIRY_STATUSES) {
+                throw BadRequestException("Statut d'offre invalide : $newStatus.")
             }
-        } else if (!isManager && !isAdmin) {
-            throw ForbiddenException("Seul le propriétaire, l'agent mandaté ou l'administrateur peut traiter cette offre.")
-        }
 
-        val currentStatus = row[PropertyInquiriesTable.status]
-        if (currentStatus in setOf("COMPLETED", "CANCELLED")) {
-            throw ConflictException("Une offre déjà finalisée ou annulée ($currentStatus) ne peut plus être modifiée.")
-        }
-        if (newStatus == "ACCEPTED") {
-            val propStatus = PropertiesTable.selectAll()
-                .where { PropertiesTable.id eq row[PropertyInquiriesTable.propertyId].value }
-                .singleOrNull()
-                ?.get(PropertiesTable.status)
-            if (propStatus != null && propStatus !in setOf("PUBLISHED", "RESERVED")) {
-                throw ConflictException("Impossible d'accepter une offre sur un bien déjà finalisé ou archivé ($propStatus).")
+            val row = PropertyInquiriesTable.selectAll()
+                .where { (PropertyInquiriesTable.id eq inquiryId) and PropertyInquiriesTable.deletedAt.isNull() }
+                .singleOrNull() ?: throw NotFoundException("Offre/demande #$inquiryId introuvable.")
+
+            val isApplicant = row[PropertyInquiriesTable.userId].value == principal.userId
+            val isManager = row[PropertyInquiriesTable.ownerId].value == principal.userId ||
+                row[PropertyInquiriesTable.agentId]?.value == principal.userId
+            val isAdmin = principal.role == "ADMIN"
+
+            if (newStatus == "CANCELLED") {
+                if (!isApplicant && !isAdmin) {
+                    throw ForbiddenException("Seul le demandeur ou un administrateur peut annuler cette offre.")
+                }
+            } else if (!isManager && !isAdmin) {
+                throw ForbiddenException("Seul le propriétaire, l'agent mandaté ou l'administrateur peut traiter cette offre.")
             }
-        }
-        if (newStatus == "REJECTED" && request.rejectionReason.isNullOrBlank()) {
-            throw BadRequestException("Un motif de refus est recommandé/requis lors du rejet d'une offre.")
-        }
 
-        // CRITICAL DOMAIN RULE: Accepting an inquiry NEVER marks the property RENTED or SOLD!
-        // Finalization exclusively goes through PropertyContracts + confirmed payments.
-        val now = DateTimeUtils.nowUtc()
-        PropertyInquiriesTable.update({ PropertyInquiriesTable.id eq inquiryId }) {
-            it[status] = newStatus
-            it[processedByUserId] = principal.userId
-            if (request.rejectionReason != null) {
-                it[rejectionReason] = request.rejectionReason.trim()
+            val currentStatus = row[PropertyInquiriesTable.status]
+            if (currentStatus in setOf("COMPLETED", "CANCELLED")) {
+                throw ConflictException("Une offre déjà finalisée ou annulée ($currentStatus) ne peut plus être modifiée.")
             }
-            it[updatedAt] = now
+            if (newStatus == "ACCEPTED") {
+                val propStatus = PropertiesTable.selectAll()
+                    .where { PropertiesTable.id eq row[PropertyInquiriesTable.propertyId].value }
+                    .singleOrNull()
+                    ?.get(PropertiesTable.status)
+                if (propStatus != null && propStatus !in setOf("PUBLISHED", "RESERVED")) {
+                    throw ConflictException("Impossible d'accepter une offre sur un bien déjà finalisé ou archivé ($propStatus).")
+                }
+            }
+            if (newStatus == "REJECTED" && request.rejectionReason.isNullOrBlank()) {
+                throw BadRequestException("Un motif de refus est recommandé/requis lors du rejet d'une offre.")
+            }
+
+            // CRITICAL DOMAIN RULE: Accepting an inquiry NEVER marks the property RENTED or SOLD!
+            // Finalization exclusively goes through PropertyContracts + confirmed payments.
+            val now = DateTimeUtils.nowUtc()
+            PropertyInquiriesTable.update({ PropertyInquiriesTable.id eq inquiryId }) {
+                it[status] = newStatus
+                it[processedByUserId] = principal.userId
+                if (request.rejectionReason != null) {
+                    it[rejectionReason] = request.rejectionReason.trim()
+                }
+                it[updatedAt] = now
+            }
+
+            val title = loadPropertyTitle(row[PropertyInquiriesTable.propertyId].value)
+            val applicantId = row[PropertyInquiriesTable.userId].value
+            val notifTitle = "Mise à jour de votre demande"
+            val notifBody = "Votre demande sur '${title ?: "bien"}' est passée au statut $newStatus."
+            val notifId = insertNotification(
+                userId = applicantId,
+                title = notifTitle,
+                message = notifBody,
+                type = "PROPERTY_STATUS",
+                entityType = "INQUIRY",
+                entityId = inquiryId
+            )
+
+            val updated = PropertyInquiriesTable.selectAll().where { PropertyInquiriesTable.id eq inquiryId }.single()
+            mapInquiry(updated, title) to NotificationDispatchCommand(
+                userId = applicantId,
+                notificationId = notifId,
+                eventType = "INQUIRY_STATUS_$newStatus",
+                title = notifTitle,
+                body = notifBody,
+                data = mapOf("inquiryId" to inquiryId.toString()),
+                sendEmail = true,
+                sendSms = newStatus in setOf("ACCEPTED", "REJECTED"),
+                sendPush = true
+            )
         }
-
-        val title = loadPropertyTitle(row[PropertyInquiriesTable.propertyId].value)
-        insertNotification(
-            userId = row[PropertyInquiriesTable.userId].value,
-            title = "Mise à jour de votre demande",
-            message = "Votre demande sur '${title ?: "bien"}' est passée au statut $newStatus.",
-            type = "PROPERTY_STATUS",
-            entityType = "INQUIRY",
-            entityId = inquiryId
-        )
-
-        val updated = PropertyInquiriesTable.selectAll().where { PropertyInquiriesTable.id eq inquiryId }.single()
-        mapInquiry(updated, title)
+        messagingGateway?.dispatchNotification(command)
+        return dto
     }
 
     override fun deleteInquiry(principal: AuthPrincipal, inquiryId: Long): MessageResponseDto = transaction {
@@ -244,9 +303,12 @@ class ExposedInteractionService : InteractionService {
             .where { (PropertyInquiriesTable.id eq inquiryId) and PropertyInquiriesTable.deletedAt.isNull() }
             .singleOrNull() ?: throw NotFoundException("Offre #$inquiryId introuvable.")
 
-        val allowed = principal.role == "ADMIN" || row[PropertyInquiriesTable.userId].value == principal.userId
+        val allowed = principal.role == "ADMIN" ||
+            row[PropertyInquiriesTable.userId].value == principal.userId ||
+            row[PropertyInquiriesTable.ownerId].value == principal.userId ||
+            row[PropertyInquiriesTable.agentId]?.value == principal.userId
         if (!allowed) {
-            throw ForbiddenException("Vous ne pouvez supprimer que vos propres offres.")
+            throw ForbiddenException("Accès refusé pour supprimer cette offre.")
         }
         val now = DateTimeUtils.nowUtc()
         PropertyInquiriesTable.update({ PropertyInquiriesTable.id eq inquiryId }) {
@@ -256,70 +318,92 @@ class ExposedInteractionService : InteractionService {
         MessageResponseDto("Offre #$inquiryId supprimée.")
     }
 
-    override fun createVisit(principal: AuthPrincipal, request: CreateVisitRequestDto): VisitDto = transaction {
-        val requestedDate = DateTimeUtils.parseLocalDate(request.requestedDate)
-        val requestedTime = request.requestedTime.trim()
-        if (requestedTime.isBlank()) throw BadRequestException("L'heure souhaitée est obligatoire.")
+    override fun createVisit(principal: AuthPrincipal, request: CreateVisitRequestDto): VisitDto {
+        val (dto, commands) = transaction {
+            val requestedDate = DateTimeUtils.parseLocalDate(request.requestedDate)
+            val requestedTime = request.requestedTime.trim()
+            if (requestedTime.isBlank()) throw BadRequestException("L'heure souhaitée est obligatoire.")
 
-        val mutationUuid = DateTimeUtils.parseUuidOrNull(request.clientMutationUuid)
-        if (mutationUuid != null) {
-            val existing = VisitRequestsTable.selectAll()
-                .where { VisitRequestsTable.clientMutationUuid eq mutationUuid }
-                .singleOrNull()
-            if (existing != null) return@transaction mapVisit(existing)
+            val mutationUuid = DateTimeUtils.parseUuidOrNull(request.clientMutationUuid)
+            if (mutationUuid != null) {
+                val existing = VisitRequestsTable.selectAll()
+                    .where { VisitRequestsTable.clientMutationUuid eq mutationUuid }
+                    .singleOrNull()
+                if (existing != null) return@transaction mapVisit(existing) to emptyList<NotificationDispatchCommand>()
+            }
+
+            val prop = PropertiesTable.selectAll()
+                .where { (PropertiesTable.id eq request.propertyId) and PropertiesTable.deletedAt.isNull() }
+                .singleOrNull() ?: throw NotFoundException("Bien immobilier #${request.propertyId} introuvable.")
+
+            val propStatus = prop[PropertiesTable.status]
+            if (propStatus !in setOf("PUBLISHED", "RESERVED")) {
+                throw ConflictException("Ce bien n'accepte pas de demandes de visite dans son statut actuel ($propStatus).")
+            }
+
+            val ownerId = prop[PropertiesTable.ownerId].value
+            val agentId = prop[PropertiesTable.managedByAgentId]?.value
+            if (principal.userId == ownerId || (agentId != null && principal.userId == agentId)) {
+                throw ForbiddenException("Le propriétaire ou l'agent mandaté ne peut pas demander une visite client sur ce bien.")
+            }
+
+            val slotBusy = VisitRequestsTable.selectAll().where {
+                (VisitRequestsTable.propertyId eq request.propertyId) and
+                    (VisitRequestsTable.requestedDate eq requestedDate) and
+                    (VisitRequestsTable.requestedTime eq requestedTime) and
+                    (VisitRequestsTable.status inList listOf("PENDING", "ACCEPTED"))
+            }.any()
+            if (slotBusy) {
+                throw ConflictException("Ce créneau ($requestedDate à $requestedTime) est déjà réservé sur ce bien.")
+            }
+
+            val now = DateTimeUtils.nowUtc()
+            val id = VisitRequestsTable.insertAndGetId {
+                it[userId] = principal.userId
+                it[propertyId] = request.propertyId
+                it[VisitRequestsTable.ownerId] = ownerId
+                it[VisitRequestsTable.agentId] = agentId
+                it[VisitRequestsTable.requestedDate] = requestedDate
+                it[VisitRequestsTable.requestedTime] = requestedTime
+                it[message] = request.message.trim()
+                it[status] = "PENDING"
+                it[clientMutationUuid] = mutationUuid
+                it[createdAt] = now
+                it[updatedAt] = now
+            }.value
+
+            val recipients = buildSet {
+                add(ownerId)
+                if (agentId != null) add(agentId)
+            }
+            val notifTitle = "Nouvelle demande de visite"
+            val notifBody = "Visite souhaitée le $requestedDate à $requestedTime pour '${prop[PropertiesTable.title]}'."
+            val pendingCommands = recipients.map { targetId ->
+                val notifId = insertNotification(
+                    userId = targetId,
+                    title = notifTitle,
+                    message = notifBody,
+                    type = "VISIT_REQUEST",
+                    entityType = "VISIT",
+                    entityId = id
+                )
+                NotificationDispatchCommand(
+                    userId = targetId,
+                    notificationId = notifId,
+                    eventType = "VISIT_REQUEST_CREATED",
+                    title = notifTitle,
+                    body = notifBody,
+                    data = mapOf("visitId" to id.toString(), "propertyId" to request.propertyId.toString()),
+                    sendEmail = true,
+                    sendSms = false,
+                    sendPush = true
+                )
+            }
+
+            mapVisit(VisitRequestsTable.selectAll().where { VisitRequestsTable.id eq id }.single()) to pendingCommands
         }
-
-        val prop = PropertiesTable.selectAll()
-            .where { (PropertiesTable.id eq request.propertyId) and PropertiesTable.deletedAt.isNull() }
-            .singleOrNull() ?: throw NotFoundException("Bien immobilier #${request.propertyId} introuvable.")
-
-        val ownerId = prop[PropertiesTable.ownerId].value
-        val agentId = prop[PropertiesTable.managedByAgentId]?.value
-        if (principal.userId == ownerId || (agentId != null && principal.userId == agentId)) {
-            throw ForbiddenException("Le propriétaire ou l'agent mandaté ne peut pas demander une visite client sur ce bien.")
-        }
-
-        val slotBusy = VisitRequestsTable.selectAll().where {
-            (VisitRequestsTable.propertyId eq request.propertyId) and
-                (VisitRequestsTable.requestedDate eq requestedDate) and
-                (VisitRequestsTable.requestedTime eq requestedTime) and
-                (VisitRequestsTable.status inList listOf("PENDING", "ACCEPTED"))
-        }.any()
-        if (slotBusy) {
-            throw ConflictException("Ce créneau ($requestedDate à $requestedTime) est déjà réservé sur ce bien.")
-        }
-
-        val now = DateTimeUtils.nowUtc()
-        val id = VisitRequestsTable.insertAndGetId {
-            it[userId] = principal.userId
-            it[propertyId] = request.propertyId
-            it[VisitRequestsTable.ownerId] = ownerId
-            it[VisitRequestsTable.agentId] = agentId
-            it[VisitRequestsTable.requestedDate] = requestedDate
-            it[VisitRequestsTable.requestedTime] = requestedTime
-            it[message] = request.message.trim()
-            it[status] = "PENDING"
-            it[clientMutationUuid] = mutationUuid
-            it[createdAt] = now
-            it[updatedAt] = now
-        }.value
-
-        val recipients = buildSet {
-            add(ownerId)
-            if (agentId != null) add(agentId)
-        }
-        recipients.forEach { targetId ->
-            insertNotification(
-                userId = targetId,
-                title = "Nouvelle demande de visite",
-                message = "Visite souhaitée le $requestedDate à $requestedTime pour '${prop[PropertiesTable.title]}'.",
-                type = "VISIT_REQUEST",
-                entityType = "VISIT",
-                entityId = id
-            )
-        }
-
-        mapVisit(VisitRequestsTable.selectAll().where { VisitRequestsTable.id eq id }.single())
+        commands.forEach { messagingGateway?.dispatchNotification(it) }
+        return dto
     }
 
     override fun listVisits(principal: AuthPrincipal): List<VisitDto> = transaction {
@@ -337,92 +421,163 @@ class ExposedInteractionService : InteractionService {
         principal: AuthPrincipal,
         visitId: Long,
         request: UpdateVisitStatusRequestDto
-    ): VisitDto = transaction {
-        val newStatus = request.status.trim().uppercase()
-        if (newStatus !in ALLOWED_VISIT_STATUSES) {
-            throw BadRequestException("Statut de visite invalide : $newStatus.")
-        }
-
-        val row = VisitRequestsTable.selectAll().where { VisitRequestsTable.id eq visitId }.singleOrNull()
-            ?: throw NotFoundException("Visite #$visitId introuvable.")
-
-        val isApplicant = row[VisitRequestsTable.userId].value == principal.userId
-        val isManager = row[VisitRequestsTable.ownerId].value == principal.userId ||
-            row[VisitRequestsTable.agentId]?.value == principal.userId
-        val isAdmin = principal.role == "ADMIN"
-
-        if (newStatus == "CANCELLED") {
-            if (!isApplicant && !isManager && !isAdmin) {
-                throw ForbiddenException("Accès refusé pour annuler cette visite.")
+    ): VisitDto {
+        val (dto, command) = transaction {
+            val newStatus = request.status.trim().uppercase()
+            if (newStatus !in ALLOWED_VISIT_STATUSES) {
+                throw BadRequestException("Statut de visite invalide : $newStatus.")
             }
-        } else if (!isManager && !isAdmin) {
-            throw ForbiddenException("Seul le propriétaire, l'agent mandaté ou l'administrateur peut modifier ce statut.")
-        }
 
-        val now = DateTimeUtils.nowUtc()
-        VisitRequestsTable.update({ VisitRequestsTable.id eq visitId }) {
-            it[status] = newStatus
-            if (newStatus in setOf("REJECTED", "CANCELLED") && request.reason.isNotBlank()) {
-                it[cancellationReason] = request.reason.trim()
+            val row = VisitRequestsTable.selectAll().where { VisitRequestsTable.id eq visitId }.singleOrNull()
+                ?: throw NotFoundException("Visite #$visitId introuvable.")
+
+            val isApplicant = row[VisitRequestsTable.userId].value == principal.userId
+            val isManager = row[VisitRequestsTable.ownerId].value == principal.userId ||
+                row[VisitRequestsTable.agentId]?.value == principal.userId
+            val isAdmin = principal.role == "ADMIN"
+
+            if (newStatus == "CANCELLED") {
+                if (!isApplicant && !isManager && !isAdmin) {
+                    throw ForbiddenException("Accès refusé pour annuler cette visite.")
+                }
+            } else if (!isManager && !isAdmin) {
+                throw ForbiddenException("Seul le propriétaire, l'agent mandaté ou l'administrateur peut modifier ce statut.")
             }
-            if (newStatus == "COMPLETED") {
-                it[completedNotes] = request.completedNotes.trim()
-                it[completedAt] = now
+
+            validateVisitStatusTransition(row[VisitRequestsTable.status], newStatus)
+
+            val now = DateTimeUtils.nowUtc()
+            VisitRequestsTable.update({ VisitRequestsTable.id eq visitId }) {
+                it[status] = newStatus
+                if (newStatus in setOf("REJECTED", "CANCELLED") && request.reason.isNotBlank()) {
+                    it[cancellationReason] = request.reason.trim()
+                }
+                if (newStatus == "COMPLETED") {
+                    it[completedNotes] = request.completedNotes.trim()
+                    it[completedAt] = now
+                }
+                it[updatedAt] = now
             }
-            it[updatedAt] = now
+
+            val visitorId = row[VisitRequestsTable.userId].value
+            val notifTitle = "Statut de visite mis à jour"
+            val notifBody = "Votre demande de visite du ${row[VisitRequestsTable.requestedDate]} est maintenant $newStatus."
+            val notifId = insertNotification(
+                userId = visitorId,
+                title = notifTitle,
+                message = notifBody,
+                type = "VISIT_REQUEST",
+                entityType = "VISIT",
+                entityId = visitId
+            )
+
+            mapVisit(VisitRequestsTable.selectAll().where { VisitRequestsTable.id eq visitId }.single()) to
+                NotificationDispatchCommand(
+                    userId = visitorId,
+                    notificationId = notifId,
+                    eventType = "VISIT_STATUS_$newStatus",
+                    title = notifTitle,
+                    body = notifBody,
+                    data = mapOf("visitId" to visitId.toString()),
+                    sendEmail = true,
+                    sendSms = newStatus in setOf("ACCEPTED", "REJECTED", "CANCELLED"),
+                    sendPush = true
+                )
         }
-
-        insertNotification(
-            userId = row[VisitRequestsTable.userId].value,
-            title = "Statut de visite mis à jour",
-            message = "Votre demande de visite du ${row[VisitRequestsTable.requestedDate]} est maintenant $newStatus.",
-            type = "VISIT_REQUEST",
-            entityType = "VISIT",
-            entityId = visitId
-        )
-
-        mapVisit(VisitRequestsTable.selectAll().where { VisitRequestsTable.id eq visitId }.single())
+        messagingGateway?.dispatchNotification(command)
+        return dto
     }
 
     override fun rescheduleVisit(
         principal: AuthPrincipal,
         visitId: Long,
         request: RescheduleVisitRequestDto
-    ): VisitDto = transaction {
-        val oldRow = VisitRequestsTable.selectAll().where { VisitRequestsTable.id eq visitId }.singleOrNull()
-            ?: throw NotFoundException("Visite #$visitId introuvable.")
-        val isAllowed = principal.role == "ADMIN" ||
-            oldRow[VisitRequestsTable.userId].value == principal.userId ||
-            oldRow[VisitRequestsTable.ownerId].value == principal.userId ||
-            oldRow[VisitRequestsTable.agentId]?.value == principal.userId
-        if (!isAllowed) throw ForbiddenException("Accès refusé pour reprogrammer cette visite.")
+    ): VisitDto {
+        val (dto, commands) = transaction {
+            val oldRow = VisitRequestsTable.selectAll().where { VisitRequestsTable.id eq visitId }.singleOrNull()
+                ?: throw NotFoundException("Visite #$visitId introuvable.")
+            val isAllowed = principal.role == "ADMIN" ||
+                oldRow[VisitRequestsTable.userId].value == principal.userId ||
+                oldRow[VisitRequestsTable.ownerId].value == principal.userId ||
+                oldRow[VisitRequestsTable.agentId]?.value == principal.userId
+            if (!isAllowed) throw ForbiddenException("Accès refusé pour reprogrammer cette visite.")
 
-        val newDate = DateTimeUtils.parseLocalDate(request.requestedDate)
-        val newTime = request.requestedTime.trim()
-        if (newTime.isBlank()) throw BadRequestException("L'heure souhaitée est obligatoire.")
+            validateVisitReschedulable(oldRow[VisitRequestsTable.status])
 
-        val now = DateTimeUtils.nowUtc()
-        VisitRequestsTable.update({ VisitRequestsTable.id eq visitId }) {
-            it[status] = "CANCELLED"
-            it[cancellationReason] = request.reason.ifBlank { "Reprogrammée" }
-            it[updatedAt] = now
+            val newDate = DateTimeUtils.parseLocalDate(request.requestedDate)
+            val newTime = request.requestedTime.trim()
+            if (newTime.isBlank()) throw BadRequestException("L'heure souhaitée est obligatoire.")
+
+            val propId = oldRow[VisitRequestsTable.propertyId].value
+            val slotBusy = VisitRequestsTable.selectAll().where {
+                (VisitRequestsTable.propertyId eq propId) and
+                    (VisitRequestsTable.id neq visitId) and
+                    (VisitRequestsTable.requestedDate eq newDate) and
+                    (VisitRequestsTable.requestedTime eq newTime) and
+                    (VisitRequestsTable.status inList listOf("PENDING", "ACCEPTED"))
+            }.any()
+            if (slotBusy) {
+                throw ConflictException("Ce créneau ($newDate à $newTime) est déjà réservé sur ce bien.")
+            }
+
+            val now = DateTimeUtils.nowUtc()
+            VisitRequestsTable.update({ VisitRequestsTable.id eq visitId }) {
+                it[status] = "CANCELLED"
+                it[cancellationReason] = request.reason.ifBlank { "Reprogrammée" }
+                it[updatedAt] = now
+            }
+
+            val visitorId = oldRow[VisitRequestsTable.userId].value
+            val ownerId = oldRow[VisitRequestsTable.ownerId].value
+            val agentId = oldRow[VisitRequestsTable.agentId]?.value
+
+            val newId = VisitRequestsTable.insertAndGetId {
+                it[userId] = visitorId
+                it[propertyId] = propId
+                it[VisitRequestsTable.ownerId] = ownerId
+                it[VisitRequestsTable.agentId] = agentId
+                it[requestedDate] = newDate
+                it[requestedTime] = newTime
+                it[message] = oldRow[VisitRequestsTable.message]
+                it[status] = "PENDING"
+                it[rescheduledFromVisitId] = visitId
+                it[createdAt] = now
+                it[updatedAt] = now
+            }.value
+
+            val recipients = buildSet {
+                add(visitorId)
+                add(ownerId)
+                if (agentId != null) add(agentId)
+            }.filter { it != principal.userId }
+            val notifTitle = "Visite reprogrammée"
+            val notifBody = "La visite a été reprogrammée pour le $newDate à $newTime."
+            val pendingCommands = recipients.map { targetId ->
+                val notifId = insertNotification(
+                    userId = targetId,
+                    title = notifTitle,
+                    message = notifBody,
+                    type = "VISIT_REQUEST",
+                    entityType = "VISIT",
+                    entityId = newId
+                )
+                NotificationDispatchCommand(
+                    userId = targetId,
+                    notificationId = notifId,
+                    eventType = "VISIT_RESCHEDULED",
+                    title = notifTitle,
+                    body = notifBody,
+                    data = mapOf("visitId" to newId.toString()),
+                    sendEmail = true,
+                    sendSms = false,
+                    sendPush = true
+                )
+            }
+
+            mapVisit(VisitRequestsTable.selectAll().where { VisitRequestsTable.id eq newId }.single()) to pendingCommands
         }
-
-        val newId = VisitRequestsTable.insertAndGetId {
-            it[userId] = oldRow[VisitRequestsTable.userId].value
-            it[propertyId] = oldRow[VisitRequestsTable.propertyId].value
-            it[ownerId] = oldRow[VisitRequestsTable.ownerId].value
-            it[agentId] = oldRow[VisitRequestsTable.agentId]?.value
-            it[requestedDate] = newDate
-            it[requestedTime] = newTime
-            it[message] = oldRow[VisitRequestsTable.message]
-            it[status] = "PENDING"
-            it[rescheduledFromVisitId] = visitId
-            it[createdAt] = now
-            it[updatedAt] = now
-        }.value
-
-        mapVisit(VisitRequestsTable.selectAll().where { VisitRequestsTable.id eq newId }.single())
+        commands.forEach { messagingGateway?.dispatchNotification(it) }
+        return dto
     }
 
     override fun startOrGetConversation(
@@ -532,57 +687,74 @@ class ExposedInteractionService : InteractionService {
         principal: AuthPrincipal,
         conversationId: Long,
         request: SendMessageRequestDto
-    ): MessageDto = transaction {
-        assertConversationAccess(principal, conversationId)
-        val content = request.content.trim()
-        if (content.isBlank()) throw BadRequestException("Le contenu du message ne peut pas être vide.")
+    ): MessageDto {
+        val (dto, commands) = transaction {
+            assertConversationAccess(principal, conversationId)
+            val content = request.content.trim()
+            if (content.isBlank()) throw BadRequestException("Le contenu du message ne peut pas être vide.")
 
-        val mutationUuid = DateTimeUtils.parseUuidOrNull(request.clientMutationUuid)
-        if (mutationUuid != null) {
-            val existing = MessagesTable.selectAll()
-                .where { MessagesTable.clientMutationUuid eq mutationUuid }
-                .singleOrNull()
-            if (existing != null) {
-                val senderName = loadUserFullNames(listOf(existing[MessagesTable.senderId].value))[existing[MessagesTable.senderId].value] ?: ""
-                return@transaction mapMessage(existing, senderName)
+            val mutationUuid = DateTimeUtils.parseUuidOrNull(request.clientMutationUuid)
+            if (mutationUuid != null) {
+                val existing = MessagesTable.selectAll()
+                    .where { MessagesTable.clientMutationUuid eq mutationUuid }
+                    .singleOrNull()
+                if (existing != null) {
+                    val senderName = loadUserFullNames(listOf(existing[MessagesTable.senderId].value))[existing[MessagesTable.senderId].value] ?: ""
+                    return@transaction mapMessage(existing, senderName) to emptyList<NotificationDispatchCommand>()
+                }
             }
+
+            val now = DateTimeUtils.nowUtc()
+            val msgId = MessagesTable.insertAndGetId {
+                it[MessagesTable.conversationId] = conversationId
+                it[senderId] = principal.userId
+                it[MessagesTable.content] = content
+                it[isRead] = false
+                it[isEdited] = false
+                it[clientMutationUuid] = mutationUuid
+                it[createdAt] = now
+                it[updatedAt] = now
+            }.value
+
+            ConversationsTable.update({ ConversationsTable.id eq conversationId }) {
+                it[updatedAt] = now
+            }
+
+            val participants = ConversationParticipantsTable.selectAll()
+                .where { ConversationParticipantsTable.conversationId eq conversationId }
+                .map { it[ConversationParticipantsTable.userId].value }
+                .filter { it != principal.userId }
+            val senderName = loadUserFullNames(listOf(principal.userId))[principal.userId] ?: "Utilisateur"
+
+            val notifTitle = "Nouveau message de $senderName"
+            val notifBody = content.take(120)
+            val pendingCommands = participants.map { targetId ->
+                val notifId = insertNotification(
+                    userId = targetId,
+                    title = notifTitle,
+                    message = notifBody,
+                    type = "MESSAGE",
+                    entityType = "CONVERSATION",
+                    entityId = conversationId
+                )
+                NotificationDispatchCommand(
+                    userId = targetId,
+                    notificationId = notifId,
+                    eventType = "NEW_MESSAGE",
+                    title = notifTitle,
+                    body = notifBody,
+                    data = mapOf("conversationId" to conversationId.toString()),
+                    sendEmail = false,
+                    sendSms = false,
+                    sendPush = true
+                )
+            }
+
+            val row = MessagesTable.selectAll().where { MessagesTable.id eq msgId }.single()
+            mapMessage(row, senderName) to pendingCommands
         }
-
-        val now = DateTimeUtils.nowUtc()
-        val msgId = MessagesTable.insertAndGetId {
-            it[MessagesTable.conversationId] = conversationId
-            it[senderId] = principal.userId
-            it[MessagesTable.content] = content
-            it[isRead] = false
-            it[isEdited] = false
-            it[clientMutationUuid] = mutationUuid
-            it[createdAt] = now
-            it[updatedAt] = now
-        }.value
-
-        ConversationsTable.update({ ConversationsTable.id eq conversationId }) {
-            it[updatedAt] = now
-        }
-
-        val participants = ConversationParticipantsTable.selectAll()
-            .where { ConversationParticipantsTable.conversationId eq conversationId }
-            .map { it[ConversationParticipantsTable.userId].value }
-            .filter { it != principal.userId }
-        val senderName = loadUserFullNames(listOf(principal.userId))[principal.userId] ?: "Utilisateur"
-
-        participants.forEach { targetId ->
-            insertNotification(
-                userId = targetId,
-                title = "Nouveau message de $senderName",
-                message = content.take(120),
-                type = "MESSAGE",
-                entityType = "CONVERSATION",
-                entityId = conversationId
-            )
-        }
-
-        val row = MessagesTable.selectAll().where { MessagesTable.id eq msgId }.single()
-        mapMessage(row, senderName)
+        commands.forEach { messagingGateway?.dispatchNotification(it) }
+        return dto
     }
 
     override fun editMessage(
@@ -739,25 +911,36 @@ class ExposedInteractionService : InteractionService {
         MessageResponseDto("Alerte #$alertId supprimée.")
     }
 
-    override fun createReport(principal: AuthPrincipal, request: CreateReportRequestDto): ReportDto = transaction {
+    override fun createReport(principal: AuthPrincipal, request: CreateReportRequestDto): ReportDto {
         val reason = request.reason.trim()
         if (reason.isBlank()) throw BadRequestException("Le motif du signalement est obligatoire.")
-        val propExists = PropertiesTable.selectAll()
-            .where { (PropertiesTable.id eq request.propertyId) and PropertiesTable.deletedAt.isNull() }
-            .any()
-        if (!propExists) throw NotFoundException("Bien immobilier #${request.propertyId} introuvable.")
+        val reportDto = transaction {
+            val propExists = PropertiesTable.selectAll()
+                .where { (PropertiesTable.id eq request.propertyId) and PropertiesTable.deletedAt.isNull() }
+                .any()
+            if (!propExists) throw NotFoundException("Bien immobilier #${request.propertyId} introuvable.")
 
-        val now = DateTimeUtils.nowUtc()
-        val id = ReportsTable.insertAndGetId {
-            it[userId] = principal.userId
-            it[propertyId] = request.propertyId
-            it[ReportsTable.reason] = reason
-            it[description] = request.description.trim()
-            it[status] = "PENDING"
-            it[createdAt] = now
-            it[updatedAt] = now
-        }.value
-        mapReport(ReportsTable.selectAll().where { ReportsTable.id eq id }.single())
+            val now = DateTimeUtils.nowUtc()
+            val id = ReportsTable.insertAndGetId {
+                it[userId] = principal.userId
+                it[propertyId] = request.propertyId
+                it[ReportsTable.reason] = reason
+                it[description] = request.description.trim()
+                it[status] = "PENDING"
+                it[createdAt] = now
+                it[updatedAt] = now
+            }.value
+            mapReport(ReportsTable.selectAll().where { ReportsTable.id eq id }.single())
+        }
+        messagingGateway?.dispatchToActiveAdmins(
+            eventType = "PROPERTY_REPORTED",
+            title = "Nouveau signalement d'annonce (#${request.propertyId})",
+            body = "Motif : $reason",
+            sendEmail = true,
+            sendSms = false,
+            sendPush = true
+        )
+        return reportDto
     }
 
     override fun listReports(principal: AuthPrincipal): List<ReportDto> = transaction {
@@ -844,18 +1027,16 @@ class ExposedInteractionService : InteractionService {
         type: String,
         entityType: String?,
         entityId: Long?
-    ) {
-        NotificationsTable.insert {
-            it[NotificationsTable.userId] = userId
-            it[NotificationsTable.title] = title.take(255)
-            it[NotificationsTable.message] = message
-            it[NotificationsTable.type] = type
-            it[isRead] = false
-            it[relatedEntityType] = entityType
-            it[relatedEntityId] = entityId
-            it[createdAt] = DateTimeUtils.nowUtc()
-        }
-    }
+    ): Long = NotificationsTable.insertAndGetId {
+        it[NotificationsTable.userId] = userId
+        it[NotificationsTable.title] = title.take(255)
+        it[NotificationsTable.message] = message
+        it[NotificationsTable.type] = type
+        it[isRead] = false
+        it[relatedEntityType] = entityType
+        it[relatedEntityId] = entityId
+        it[createdAt] = DateTimeUtils.nowUtc()
+    }.value
 
     private fun loadPropertyTitle(propertyId: Long): String? =
         PropertiesTable.selectAll()
